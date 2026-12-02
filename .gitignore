@@ -1,0 +1,26 @@
+# Python artifacts & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+wheels/
+
+# Virtual environments & secrets
+.venv/
+venv/
+.env
+.env.local
+
+# Local runtime telemetry & databases
+.agy/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db

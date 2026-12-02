@@ -1,0 +1,1936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thought Drift Inspector</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-1: var(--color-background-primary, #0f1218);
+      --bg-2: var(--color-background-secondary, #161b24);
+      --bg-3: var(--color-background-tertiary, #1f2633);
+      --fg-1: var(--color-text-primary, #eef2f8);
+      --fg-2: var(--color-text-secondary, #9aa6b8);
+      --fg-3: var(--color-text-tertiary, #738096);
+      --bd-1: var(--color-border-primary, #2a3342);
+      --accent: var(--color-text-info, #5aa9ff);
+      --danger: var(--color-text-danger, #ff6b6b);
+      --warn: var(--color-text-warning, #f6b73c);
+      --ok: var(--color-text-success, #3dd598);
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg-1);
+      color: var(--fg-1);
+      font-family: var(--font);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--bd-1);
+    }
+    .title-wrap h1 { margin: 0; font-size: 16px; font-weight: 650; }
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--fg-2);
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+    .crumb-link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--accent);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .crumb-current { color: var(--fg-1); font-weight: 600; }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    select, button, input {
+      background: var(--bg-2);
+      color: var(--fg-1);
+      border: 1px solid var(--bd-1);
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+    }
+    button { cursor: pointer; }
+    button:hover { background: var(--bg-3); }
+    button:disabled { opacity: 0.5; cursor: default; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0b1018;
+      border-color: var(--accent);
+      font-weight: 650;
+    }
+    .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
+    .btn-rewind { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    .btn-adopt { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+    .btn-eradicate { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+    .btn-ghost {
+      background: transparent;
+      border: none;
+      padding: 2px 0;
+      color: var(--fg-2);
+      font-size: 12px;
+      text-decoration: underline;
+    }
+
+    /* Level 1: Ultra-Calm 3-Item Card */
+    .calm-card {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 12px;
+      padding: 20px 18px;
+      margin-bottom: 12px;
+    }
+    .calm-card.on_track { border-left: 6px solid var(--ok); }
+    .calm-card.watch { border-left: 6px solid var(--warn); }
+    .calm-card.drifting { border-left: 6px solid var(--danger); }
+
+    .status-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--bg-3);
+      margin-bottom: 8px;
+    }
+    .calm-card.on_track .status-pill { color: var(--ok); }
+    .calm-card.watch .status-pill { color: var(--warn); }
+    .calm-card.drifting .status-pill { color: var(--danger); }
+
+    .calm-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .calm-desc { color: var(--fg-2); font-size: 13.5px; margin-bottom: 16px; }
+
+    .recovery-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .sub-choice-box {
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--bg-3);
+      border: 1px solid var(--bd-1);
+      margin-bottom: 14px;
+    }
+    .confirm-bar {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(255, 107, 107, 0.12);
+      border: 1px solid var(--danger);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .funnel-cta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--bd-1);
+      margin-top: 6px;
+    }
+
+    /* Level 2: Plain-English Step-by-Step */
+    .step-card {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .step-num {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .step-title { font-size: 14px; font-weight: 650; margin-bottom: 4px; }
+    .step-body { font-size: 13px; color: var(--fg-2); }
+    .cause-bullet {
+      background: var(--bg-3);
+      border-radius: 7px;
+      padding: 8px 10px;
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--fg-1);
+    }
+
+    /* Level 3: Timeline & 34D Drill-Down */
+    .panel {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel-title { font-size: 13px; font-weight: 650; }
+    .legend { display: flex; gap: 12px; font-size: 11px; color: var(--fg-2); flex-wrap: wrap; }
+    .dot {
+      display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+      margin-right: 4px; vertical-align: middle;
+    }
+    svg.chart {
+      width: 100%; height: 200px; display: block;
+      background: var(--bg-1); border-radius: 6px; border: 1px solid var(--bd-1);
+    }
+    .cp-pill {
+      display: inline-block; font-size: 11px; font-family: var(--mono);
+      padding: 2px 7px; border-radius: 999px; background: var(--bg-3);
+      border: 1px solid var(--bd-1); margin-right: 6px; margin-bottom: 4px; cursor: pointer;
+    }
+    .cp-pill.critical { border-color: var(--danger); color: var(--danger); }
+    .cp-pill.high { border-color: var(--warn); color: var(--warn); }
+
+    .integrity-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 9px 11px;
+      background: var(--bg-3);
+      border-radius: 7px;
+      margin-bottom: 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .group-card {
+      border: 1px solid var(--bd-1);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      background: var(--bg-1);
+      overflow: hidden;
+    }
+    .group-head {
+      padding: 8px 11px;
+      background: var(--bg-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .group-body { padding: 8px 11px; border-top: 1px solid var(--bd-1); }
+    .sig-row {
+      display: grid;
+      grid-template-columns: 1.5fr 0.9fr 1fr;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--bd-1);
+      align-items: center;
+      font-size: 11.5px;
+    }
+    .sig-row:last-child { border-bottom: none; }
+    .sig-name { font-weight: 600; }
+    .sig-sub { font-size: 11px; color: var(--fg-2); }
+    .sig-vals { font-family: var(--mono); font-size: 11px; text-align: right; }
+    .bar-track { height: 7px; background: var(--bg-3); border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+    .bar-row { margin-bottom: 7px; }
+    .bar-meta { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; }
+
+    /* Level 4: Math Deep-Dive */
+    .stage-card {
+      border: 1px solid var(--bd-1);
+      border-radius: 8px;
+      background: var(--bg-2);
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .stage-title { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; color: var(--accent); }
+    .stage-analogy { font-size: 12.5px; margin-bottom: 8px; }
+    .stage-formula {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      padding: 7px 9px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      overflow-x: auto;
+    }
+    .stage-live {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--bg-3);
+      border-left: 3px solid var(--ok);
+      padding: 7px 9px;
+      border-radius: 5px;
+      margin-bottom: 5px;
+    }
+    .stage-interp { font-size: 11.5px; color: var(--fg-2); }
+
+    .thought-box {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      border-radius: 6px;
+      padding: 8px 10px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .subtitle { font-size: 11px; color: var(--fg-2); font-family: var(--mono); }
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--fg-2);
+      border: 1px dashed var(--bd-1);
+      border-radius: 8px;
+    }
+
+    /* Thought Story Cards & Visual Graphs */
+    .story-panel {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .story-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .story-title { font-size: 13.5px; font-weight: 700; }
+    .anchor-toggle {
+      display: inline-flex;
+      border: 1px solid var(--bd-1);
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--bg-1);
+    }
+    .anchor-toggle button {
+      border: none;
+      border-radius: 0;
+      padding: 4px 10px;
+      font-size: 11px;
+      background: transparent;
+      color: var(--fg-2);
+    }
+    .anchor-toggle button.active {
+      background: var(--accent);
+      color: #0b1018;
+      font-weight: 650;
+    }
+    .story-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .story-card {
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      border-radius: 8px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .story-card.initial { border-top: 3px solid var(--accent); }
+    .story-card.pivot { border-top: 3px solid var(--warn); cursor: pointer; }
+    .story-card.pivot:hover { border-color: var(--warn); }
+    .story-card.conclusion.on_track { border-top: 3px solid var(--ok); }
+    .story-card.conclusion.watch { border-top: 3px solid var(--warn); }
+    .story-card.conclusion.drifting { border-top: 3px solid var(--danger); }
+    .story-kicker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--fg-2);
+    }
+    .story-turn-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-3);
+      color: var(--fg-1);
+    }
+    .story-goal {
+      font-size: 11.5px;
+      color: var(--fg-2);
+      background: var(--bg-2);
+      border-left: 2px solid var(--bd-1);
+      padding: 4px 7px;
+      border-radius: 4px;
+    }
+    .story-excerpt { font-size: 12.5px; color: var(--fg-1); line-height: 1.45; }
+    .story-tools { font-size: 11.5px; color: var(--fg-2); margin-top: auto; }
+    .story-more {
+      align-self: flex-start;
+      background: transparent;
+      border: none;
+      padding: 0;
+      font-size: 11px;
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    .why-strip {
+      background: var(--bg-3);
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 10px 12px;
+    }
+    .why-strip.watch { border-left-color: var(--warn); }
+    .why-strip.drifting { border-left-color: var(--danger); }
+    .why-strip.on_track { border-left-color: var(--ok); }
+    .why-headline { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+    .why-summary { font-size: 12.5px; color: var(--fg-1); }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .driver-tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      color: var(--fg-2);
+    }
+    .driver-tag.expected { border-color: var(--ok); color: var(--ok); }
+    .driver-tag.unexpected { border-color: var(--warn); color: var(--warn); }
+
+    svg.svg-viz {
+      width: 100%;
+      display: block;
+      background: var(--bg-1);
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-wrap">
+      <h1>Thought Drift</h1>
+      <div id="breadcrumbs" class="breadcrumbs"></div>
+    </div>
+    <div class="controls">
+      <select id="chatSelect" aria-label="Select Project and Chat"></select>
+      <button id="refreshBtn" type="button">Refresh</button>
+    </div>
+  </div>
+
+  <div id="emptyState" class="empty-state" style="display:none;"></div>
+
+  <div id="mainView" style="display:none;">
+    <!-- LEVEL 1: ULTRA-CALM 3-ITEM OVERVIEW -->
+    <div id="level1">
+      <div id="calmCard" class="calm-card on_track">
+        <div id="calmPill" class="status-pill">ON TRACK</div>
+        <div id="calmTitle" class="calm-title">Everything looks steady</div>
+        <div id="calmDesc" class="calm-desc">Loading status...</div>
+
+        <!-- Off-track progressive 2-button recovery -->
+        <div id="offTrackActions" style="display:none;">
+          <div class="recovery-row">
+            <button id="recoverBtn" class="btn-rewind" type="button">Bring AI back to original goal</button>
+            <button id="goalChangedBtn" class="btn-adopt" type="button">My goal changed — keep new direction</button>
+          </div>
+        </div>
+
+        <!-- On-track subtle recovery link -->
+        <div id="onTrackLinkWrap" style="display:none;margin-bottom:10px;">
+          <button id="onTrackResetLink" class="btn-ghost" type="button">Changed your goal? Reset baseline</button>
+        </div>
+
+        <!-- Sub-choices when "My goal changed" is clicked -->
+        <div id="goalChangedDrawer" class="sub-choice-box" style="display:none;">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;">How should we handle older session history?</div>
+          <div class="controls">
+            <button id="adoptBtn" class="btn-adopt" type="button">Keep history as archive</button>
+            <button id="eradicateAskBtn" class="btn-eradicate" type="button">Erase old knowledge completely</button>
+            <button id="goalChangedCancel" type="button">Cancel</button>
+          </div>
+          <div id="eradicateConfirmBar" class="confirm-bar" style="display:none;">
+            <span style="font-size:12px;"><strong>Confirm permanent purge:</strong> Erase old baseline turns before Turn <span id="eradicateTurnNum">-</span> and start fresh?</span>
+            <div class="controls">
+              <button id="eradicateConfirmBtn" class="btn-eradicate" type="button">Confirm Erase</button>
+              <button id="eradicateCancelBtn" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recovery output / copyable rewind prompt -->
+        <div id="recoveryOutput" style="display:none;margin-bottom:12px;">
+          <div id="recoverySummaryMsg" style="font-size:12.5px;color:var(--ok);margin-bottom:6px;"></div>
+          <div id="rewindWrap" style="display:none;">
+            <div class="controls" style="margin-bottom:4px;">
+              <span class="subtitle">Clean Rewind Prompt:</span>
+              <button id="copyRewindBtn" type="button">Copy Prompt</button>
+            </div>
+            <div id="rewindBox" class="thought-box"></div>
+          </div>
+        </div>
+
+        <div class="funnel-cta-row">
+          <span id="l1TurnHint" class="subtitle">Turn -</span>
+          <button id="toLevel2Btn" class="btn-primary" type="button">Explain why step-by-step →</button>
+        </div>
+      </div>
+
+      <!-- LEVEL 1 STORY PANEL: INITIAL THOUGHT -> TURNING POINT -> CONCLUDED + WHY -->
+      <div id="storyPanel" class="story-panel">
+        <div class="story-head">
+          <div class="story-title">Thought Story: Initial Thought → What It Concluded</div>
+          <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
+            <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
+            <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
+          </div>
+        </div>
+
+        <div class="story-grid">
+          <div class="story-card initial">
+            <div class="story-kicker">
+              <span>Initial Thought</span>
+              <span id="storyStartTurn" class="story-turn-tag">Turn 1</span>
+            </div>
+            <div id="storyStartGoal" class="story-goal">-</div>
+            <div id="storyStartThought" class="story-excerpt">-</div>
+            <button id="storyStartToggle" class="story-more" type="button" style="display:none;">Show full starting thought</button>
+            <div id="storyStartTools" class="story-tools">-</div>
+          </div>
+
+          <div id="storyPivotCard" class="story-card pivot" style="display:none;" title="Click to jump to this turning point">
+            <div class="story-kicker">
+              <span>Turning Point</span>
+              <span id="storyPivotTurn" class="story-turn-tag">Turn -</span>
+            </div>
+            <div id="storyPivotReason" class="story-excerpt">-</div>
+            <div id="storyPivotTools" class="story-tools">-</div>
+          </div>
+
+          <div id="storyConcCard" class="story-card conclusion on_track">
+            <div class="story-kicker">
+              <span>What It Concluded</span>
+              <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
+            </div>
+            <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
+            <div id="storyConcThought" class="story-excerpt">-</div>
+            <button id="storyConcToggle" class="story-more" type="button" style="display:none;">Show full conclusion</button>
+            <div id="storyConcTools" class="story-tools">-</div>
+          </div>
+        </div>
+
+        <div id="whyStrip" class="why-strip on_track">
+          <div id="whyHeadline" class="why-headline">Why it moved from start to conclusion</div>
+          <div id="whySummary" class="why-summary">-</div>
+          <div id="whyDriverTags" class="tag-row"></div>
+        </div>
+      </div>
+
+      <!-- GRAPH 1 (LEVEL 1): JOURNEY DRIFT AREA GRAPH -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Session Path: From Initial Thought to Conclusion (Click any dot to inspect)</div>
+          <div class="legend">
+            <span><span class="dot" style="background:#3dd598"></span>On Track (0–42%)</span>
+            <span><span class="dot" style="background:#f6b73c"></span>Quick Check (42–65%)</span>
+            <span><span class="dot" style="background:#ff6b6b"></span>Off Track / Break (65%+)</span>
+          </div>
+        </div>
+        <svg id="overviewJourneyChart" class="svg-viz" viewBox="0 0 760 175" preserveAspectRatio="none" style="height:175px;"></svg>
+      </div>
+    </div>
+
+    <!-- LEVEL 2: PLAIN-ENGLISH STEP-BY-STEP -->
+    <div id="level2" style="display:none;">
+      <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
+        <button id="backTo1Btn" type="button">← Back</button>
+        <span id="l2TurnBadge" class="subtitle">Turn -</span>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">Step 1 — Words vs. Actions &amp; Steadiness</div>
+        <div id="l2WvaTitle" class="step-title">-</div>
+        <div id="l2WvaBody" class="step-body">-</div>
+        <div style="margin-top:10px;">
+          <svg id="wordsVsActionsChart" class="svg-viz" viewBox="0 0 760 108" preserveAspectRatio="none" style="height:108px;"></svg>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">Step 2 — What Habits Shifted Most</div>
+        <div class="step-title">Plain-English Visual Breakdown</div>
+        <div style="margin:8px 0 10px 0;">
+          <svg id="topHabitsChart" class="svg-viz" viewBox="0 0 760 154" preserveAspectRatio="none" style="height:154px;"></svg>
+        </div>
+        <div id="l2Causes"></div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">Step 3 — Teach the Detector</div>
+        <div class="step-title">Was this verdict accurate for you?</div>
+        <div class="controls" style="margin-top:8px;">
+          <button id="tpBtn" class="btn-eradicate" type="button">Yes, it drifted</button>
+          <button id="fpBtn" class="btn-adopt" type="button">No, this was fine</button>
+        </div>
+        <div id="feedbackStatus" class="subtitle" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">AI Guide</div>
+        <div class="step-body" style="margin-bottom:8px;">Want an interactive walkthrough in chat? Our read-only explainer subagent will walk you through how this started, what it concluded, and why step-by-step.</div>
+        <div class="controls">
+          <button id="askGuidePlainBtn" class="btn-rewind" type="button">Ask AI Guide to explain step-by-step in chat</button>
+          <button id="toLevel3Btn" class="btn-primary" type="button">See session timeline &amp; all 34 signals →</button>
+        </div>
+        <div id="guidePlainFeedback" class="subtitle" style="margin-top:6px;"></div>
+      </div>
+    </div>
+
+    <!-- LEVEL 3: VISUAL EVIDENCE & FULL 34D BREAKDOWN -->
+    <div id="level3" style="display:none;">
+      <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
+        <button id="backTo2Btn" type="button">← Back</button>
+        <button id="toLevel4Btn" class="btn-primary" type="button">Go deeper into the math →</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Session Timeline (Click any dot to inspect that turn)</div>
+          <div class="legend">
+            <span><span class="dot" style="background:#5aa9ff"></span>Overall Drift</span>
+            <span><span class="dot" style="background:#f6b73c"></span>Words</span>
+            <span><span class="dot" style="background:#3dd598"></span>Actions</span>
+            <span><span class="dot" style="background:#ff6b6b"></span>Turning Point</span>
+          </div>
+        </div>
+        <svg id="driftChart" class="chart" viewBox="0 0 760 200" preserveAspectRatio="none"></svg>
+        <div id="cpBar" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">8 Behavioral Families Share (% of d² on Turn <span id="l3GroupTurnNum">-</span>)</div>
+        </div>
+        <svg id="groupShareChart" class="svg-viz" viewBox="0 0 760 198" preserveAspectRatio="none" style="height:198px;"></svg>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">All 34 Behavioral Signals (Turn <span id="l3TurnNum">-</span>)</div>
+          <div class="controls">
+            <select id="drillFilter">
+              <option value="all">All 34 Signals</option>
+              <option value="notable">Notable Only (|Z| ≥ 1.2σ)</option>
+              <option value="linguistic">Words Only (22D)</option>
+              <option value="action">Actions Only (12D)</option>
+            </select>
+            <input id="drillSearch" type="search" placeholder="Filter signal..." style="width:130px;" />
+          </div>
+        </div>
+        <div id="integrityBar" class="integrity-bar"></div>
+        <div id="drillGroups"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">5-Part Behavior Profile &amp; Turn Log</div>
+          <span id="calcLabel" class="subtitle">-</span>
+        </div>
+        <div id="dnaBars" style="margin-bottom:10px;"></div>
+        <div id="thoughtBox" class="thought-box"></div>
+      </div>
+    </div>
+
+    <!-- LEVEL 4: MATH DEEP-DIVE -->
+    <div id="level4" style="display:none;">
+      <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
+        <button id="backTo3Btn" type="button">← Back</button>
+        <button id="askGuideMathBtn" class="btn-rewind" type="button">Ask AI Guide to walk through the math in chat</button>
+      </div>
+      <div id="guideMathFeedback" class="subtitle" style="margin-bottom:8px;"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Score Decomposition Waterfall — Raw vs. Task-Adjusted Drift (Turn <span id="mathWfTurnNum">-</span>)</div>
+        </div>
+        <svg id="mathWaterfallChart" class="svg-viz" viewBox="0 0 760 165" preserveAspectRatio="none" style="height:165px;"></svg>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Exact Mathematics — Simple Analogies + Live Numbers for Turn <span id="mathTurnNum">-</span></div>
+        </div>
+        <div id="mathStages"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const state = {
+        report: null,
+        selectedTurnIdx: null,
+        anchorMode: null,
+        expandStartThought: false,
+        expandConcThought: false,
+        level: 1,
+        nextId: 1,
+        pending: new Map(),
+        collapsedGroups: new Set(),
+        hostCapabilities: {},
+      };
+
+      const els = {
+        breadcrumbs: document.getElementById("breadcrumbs"),
+        chatSelect: document.getElementById("chatSelect"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        emptyState: document.getElementById("emptyState"),
+        mainView: document.getElementById("mainView"),
+        level1: document.getElementById("level1"),
+        level2: document.getElementById("level2"),
+        level3: document.getElementById("level3"),
+        level4: document.getElementById("level4"),
+        calmCard: document.getElementById("calmCard"),
+        calmPill: document.getElementById("calmPill"),
+        calmTitle: document.getElementById("calmTitle"),
+        calmDesc: document.getElementById("calmDesc"),
+        offTrackActions: document.getElementById("offTrackActions"),
+        onTrackLinkWrap: document.getElementById("onTrackLinkWrap"),
+        onTrackResetLink: document.getElementById("onTrackResetLink"),
+        goalChangedBtn: document.getElementById("goalChangedBtn"),
+        goalChangedDrawer: document.getElementById("goalChangedDrawer"),
+        goalChangedCancel: document.getElementById("goalChangedCancel"),
+        recoverBtn: document.getElementById("recoverBtn"),
+        adoptBtn: document.getElementById("adoptBtn"),
+        eradicateAskBtn: document.getElementById("eradicateAskBtn"),
+        eradicateConfirmBar: document.getElementById("eradicateConfirmBar"),
+        eradicateTurnNum: document.getElementById("eradicateTurnNum"),
+        eradicateConfirmBtn: document.getElementById("eradicateConfirmBtn"),
+        eradicateCancelBtn: document.getElementById("eradicateCancelBtn"),
+        recoveryOutput: document.getElementById("recoveryOutput"),
+        recoverySummaryMsg: document.getElementById("recoverySummaryMsg"),
+        rewindWrap: document.getElementById("rewindWrap"),
+        rewindBox: document.getElementById("rewindBox"),
+        copyRewindBtn: document.getElementById("copyRewindBtn"),
+        l1TurnHint: document.getElementById("l1TurnHint"),
+        storyPanel: document.getElementById("storyPanel"),
+        anchorToggleWrap: document.getElementById("anchorToggleWrap"),
+        anchorTaskBtn: document.getElementById("anchorTaskBtn"),
+        anchorSessionBtn: document.getElementById("anchorSessionBtn"),
+        storyStartTurn: document.getElementById("storyStartTurn"),
+        storyStartGoal: document.getElementById("storyStartGoal"),
+        storyStartThought: document.getElementById("storyStartThought"),
+        storyStartToggle: document.getElementById("storyStartToggle"),
+        storyStartTools: document.getElementById("storyStartTools"),
+        storyPivotCard: document.getElementById("storyPivotCard"),
+        storyPivotTurn: document.getElementById("storyPivotTurn"),
+        storyPivotReason: document.getElementById("storyPivotReason"),
+        storyPivotTools: document.getElementById("storyPivotTools"),
+        storyConcCard: document.getElementById("storyConcCard"),
+        storyConcTurn: document.getElementById("storyConcTurn"),
+        storyConcGoal: document.getElementById("storyConcGoal"),
+        storyConcThought: document.getElementById("storyConcThought"),
+        storyConcToggle: document.getElementById("storyConcToggle"),
+        storyConcTools: document.getElementById("storyConcTools"),
+        whyStrip: document.getElementById("whyStrip"),
+        whyHeadline: document.getElementById("whyHeadline"),
+        whySummary: document.getElementById("whySummary"),
+        whyDriverTags: document.getElementById("whyDriverTags"),
+        overviewJourneyChart: document.getElementById("overviewJourneyChart"),
+        toLevel2Btn: document.getElementById("toLevel2Btn"),
+        backTo1Btn: document.getElementById("backTo1Btn"),
+        l2TurnBadge: document.getElementById("l2TurnBadge"),
+        l2WvaTitle: document.getElementById("l2WvaTitle"),
+        l2WvaBody: document.getElementById("l2WvaBody"),
+        wordsVsActionsChart: document.getElementById("wordsVsActionsChart"),
+        topHabitsChart: document.getElementById("topHabitsChart"),
+        l2Causes: document.getElementById("l2Causes"),
+        tpBtn: document.getElementById("tpBtn"),
+        fpBtn: document.getElementById("fpBtn"),
+        feedbackStatus: document.getElementById("feedbackStatus"),
+        askGuidePlainBtn: document.getElementById("askGuidePlainBtn"),
+        guidePlainFeedback: document.getElementById("guidePlainFeedback"),
+        toLevel3Btn: document.getElementById("toLevel3Btn"),
+        backTo2Btn: document.getElementById("backTo2Btn"),
+        toLevel4Btn: document.getElementById("toLevel4Btn"),
+        driftChart: document.getElementById("driftChart"),
+        cpBar: document.getElementById("cpBar"),
+        l3GroupTurnNum: document.getElementById("l3GroupTurnNum"),
+        groupShareChart: document.getElementById("groupShareChart"),
+        l3TurnNum: document.getElementById("l3TurnNum"),
+        drillFilter: document.getElementById("drillFilter"),
+        drillSearch: document.getElementById("drillSearch"),
+        integrityBar: document.getElementById("integrityBar"),
+        drillGroups: document.getElementById("drillGroups"),
+        calcLabel: document.getElementById("calcLabel"),
+        dnaBars: document.getElementById("dnaBars"),
+        thoughtBox: document.getElementById("thoughtBox"),
+        backTo3Btn: document.getElementById("backTo3Btn"),
+        askGuideMathBtn: document.getElementById("askGuideMathBtn"),
+        guideMathFeedback: document.getElementById("guideMathFeedback"),
+        mathWfTurnNum: document.getElementById("mathWfTurnNum"),
+        mathWaterfallChart: document.getElementById("mathWaterfallChart"),
+        mathTurnNum: document.getElementById("mathTurnNum"),
+        mathStages: document.getElementById("mathStages"),
+      };
+
+      function postRpc(msg) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, "*");
+        }
+      }
+
+      function rpcRequest(method, params) {
+        const id = state.nextId++;
+        return new Promise((resolve, reject) => {
+          state.pending.set(id, { resolve, reject });
+          postRpc({ jsonrpc: "2.0", id, method, params: params || {} });
+          setTimeout(() => {
+            if (state.pending.has(id)) {
+              state.pending.delete(id);
+              reject(new Error(`Timeout waiting for ${method}`));
+            }
+          }, 15000);
+        });
+      }
+
+      function applyHostVariables(vars) {
+        if (!vars || typeof vars !== "object") return;
+        for (const [k, v] of Object.entries(vars)) {
+          if (typeof v === "string") document.documentElement.style.setProperty(k, v);
+        }
+      }
+
+      window.addEventListener("message", (event) => {
+        const msg = event.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.id !== undefined && state.pending.has(msg.id)) {
+          const { resolve, reject } = state.pending.get(msg.id);
+          state.pending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || "RPC error"));
+          else resolve(msg.result);
+          return;
+        }
+        if (msg.method === "ui/notifications/tool-result" && msg.params) {
+          const sc = msg.params.structuredContent || msg.params;
+          if (sc && typeof sc === "object" && sc.turns) renderReport(sc);
+        } else if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
+          if (msg.params.styles && msg.params.styles.variables) applyHostVariables(msg.params.styles.variables);
+        }
+      });
+
+      function renderBreadcrumbs() {
+        const labels = ["Overview", "Why (Plain English)", "Timeline & 34 Signals", "Math Deep-Dive"];
+        els.breadcrumbs.innerHTML = "";
+        for (let i = 1; i <= state.level; i++) {
+          if (i > 1) {
+            const sep = document.createElement("span");
+            sep.textContent = "›";
+            els.breadcrumbs.appendChild(sep);
+          }
+          if (i < state.level) {
+            const btn = document.createElement("button");
+            btn.className = "crumb-link";
+            btn.type = "button";
+            btn.textContent = labels[i - 1];
+            btn.addEventListener("click", () => goToLevel(i));
+            els.breadcrumbs.appendChild(btn);
+          } else {
+            const span = document.createElement("span");
+            span.className = "crumb-current";
+            span.textContent = labels[i - 1];
+            els.breadcrumbs.appendChild(span);
+          }
+        }
+      }
+
+      function goToLevel(lvl) {
+        state.level = Math.max(1, Math.min(4, lvl));
+        els.level1.style.display = state.level === 1 ? "block" : "none";
+        els.level2.style.display = state.level === 2 ? "block" : "none";
+        els.level3.style.display = state.level === 3 ? "block" : "none";
+        els.level4.style.display = state.level === 4 ? "block" : "none";
+        renderBreadcrumbs();
+        if (state.report) renderSelectedTurnViews();
+      }
+
+      function getSelectedTurn() {
+        const turns = (state.report && state.report.turns) || [];
+        if (!turns.length) return null;
+        return turns.find((t) => Number(t.turn_index) === Number(state.selectedTurnIdx)) || turns[turns.length - 1];
+      }
+
+      function buildClientDrilldown(turn) {
+        const report = state.report;
+        const names = report.feature_names || [];
+        const catalog = report.signal_catalog || {};
+        const groupsMeta = report.signal_groups || [];
+        const means = report.baseline_means || [];
+        const zVec = [...(turn.z_ling || []), ...(turn.z_act || [])];
+        const wVec = turn.whitened_z || [];
+        const expFlags = turn.task_expected_flags || [];
+        const lingCount = Number(report.linguistic_count || 22);
+        const mb = turn.math_breakdown || {};
+
+        let lingSum = 0;
+        let actSum = 0;
+        const items = names.map((fname, i) => {
+          const stream = i < lingCount ? "linguistic" : "action";
+          const z = Number(wVec[i] || 0);
+          const z2 = z * z;
+          if (stream === "linguistic") lingSum += z2;
+          else actSum += z2;
+          const meta = catalog[fname] || {};
+          return {
+            feature_name: fname,
+            stream,
+            group_key: meta.group || (stream === "linguistic" ? "logical_clarity" : "workflow_balance"),
+            plain_label: meta.plain_label || fname,
+            plain_explanation: z >= 0 ? (meta.high_meaning || "") : (meta.low_meaning || ""),
+            raw_value: Number(zVec[i] || 0),
+            baseline_mean: Number(means[i] || 0),
+            z_score: z,
+            abs_z: Math.abs(z),
+            z2,
+            task_expected: Boolean(expFlags[i]),
+          };
+        });
+
+        const d2Ling = Number(mb.d2_ling || lingSum);
+        const d2Act = Number(mb.d2_act || actSum);
+        items.forEach((it) => {
+          const denom = Math.max(1e-9, it.stream === "linguistic" ? d2Ling : d2Act);
+          it.variance_share_pct = (100 * it.z2) / denom;
+        });
+
+        const groups = groupsMeta.map((g) => {
+          const gItems = items.filter((x) => x.group_key === g.key).sort((a, b) => b.abs_z - a.abs_z);
+          const gD2 = gItems.reduce((acc, x) => acc + x.z2, 0);
+          const denom = Math.max(1e-9, g.stream === "linguistic" ? d2Ling : d2Act);
+          return { ...g, group_d2: gD2, group_share_pct: (100 * gD2) / denom, signals: gItems };
+        });
+
+        return {
+          lingSum,
+          d2Ling,
+          lingIntegrity: d2Ling > 1e-9 ? (100 * lingSum) / d2Ling : 100,
+          actSum,
+          d2Act,
+          actIntegrity: d2Act > 1e-9 ? (100 * actSum) / d2Act : 100,
+          groups,
+        };
+      }
+
+      function buildClientMathStages(turn) {
+        const report = state.report;
+        const mb = turn.math_breakdown || {};
+        const tIdx = Number(turn.turn_index);
+        const sLing = Number(mb.s_ling ?? turn.linguistic_drift ?? 0);
+        const sAct = Number(mb.s_act ?? turn.structural_action_drift ?? 0);
+        const dDisc = Number(mb.delta_disc ?? turn.cross_modal_discordance ?? Math.abs(sLing - sAct));
+        const dProj = Number(turn.unified_drift_score ?? 0);
+        const emaD = Number(turn.ema_drift_score ?? dProj);
+        const calc = Number(turn.calcification_index ?? 0);
+        const anc = Number(turn.anchor_drift_score ?? 0);
+        const nBase = Number(mb.n_baseline ?? report.baseline_sample_count ?? 0);
+        const gammaCs = Number(mb.cold_start_gamma ?? Math.min(1, nBase / 35));
+        const d2Ling = Number(mb.d2_ling ?? 0);
+        const d2Act = Number(mb.d2_act ?? 0);
+        const chi2Act = Number(mb.chi2_act ?? sAct);
+        const cosSim = Number(mb.cos_sim_act ?? 1);
+        const cosDist = Number(mb.cos_dist_act ?? (1 - cosSim));
+        const w1 = Number(mb.w_ling ?? 0.65);
+        const w2 = Number(mb.w_act ?? 0.65);
+        const noisyOr = Number(mb.noisy_or ?? (1 - Math.pow(1 - sLing, w1) * Math.pow(1 - sAct, w2)));
+        const discBoost = Number(mb.discordance_boost ?? 0.28 * dDisc * Math.max(sLing, sAct));
+        const calcBoost = Number(mb.calc_boost ?? 0.14 * calc);
+        const ancBoost = Number(mb.anchor_boost ?? 0.14 * Math.max(0, anc - 0.35));
+        const topText = (turn.top_signals || [])
+          .map((s) => `${s.feature_name}=${Number(s.raw_value).toFixed(3)} (μ=${Number(s.baseline_mean).toFixed(3)}, ${Number(s.z_score) >= 0 ? "+" : ""}${Number(s.z_score).toFixed(2)}σ)`)
+          .join(", ") || "N/A";
+        const ckaVal = report.cross_chat_cka;
+        const peltN = (report.change_points || []).length;
+
+        return [
+          {
+            title: "Stage 1 — Turning Words & Tool Calls into 34 Numbers (z_t ∈ ℝ³⁴)",
+            simple_analogy: "Think of this like a fitness tracker for AI reasoning: we measure 22 writing/thinking habits and 12 tool-action habits deterministically on every turn (zero external LLM calls).",
+            formula: "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ,   C_calc(t) ∈ [0, 1]",
+            live_substitution: `Turn ${tIdx}: 22 linguistic + 12 action signals extracted. Calcification index C_calc = ${calc.toFixed(4)}, anchor drift S_anc = ${anc.toFixed(4)}.`,
+            interpretation: "Every feature is deterministic and reproducible on CPU in milliseconds.",
+          },
+          {
+            title: "Stage 2 — Measuring Distance from Normal (Ledoit-Wolf & χ² Probability)",
+            simple_analogy: "Like checking how many lanes a car has drifted from its usual highway lane—accounting for correlated habits. For projects under 35 turns, we blend gently with safe priors.",
+            formula: "Σ̂ = γ·Σ̂_LW + (1 − γ)·Σ_0 (γ = min(1, N/35));  d² = (z − μ)ᵀ Σ̂⁻¹ (z − μ);  S_ling = F_χ²(22)(d²_ling);  S_act = 0.5·F_χ²(12)(d²_act) + 0.5·(1 − cos(z_act, ū_act))",
+            live_substitution: `Baseline N = ${nBase} (γ = ${gammaCs.toFixed(3)}). Words: d²_ling = ${d2Ling.toFixed(3)} → S_ling = ${sLing.toFixed(4)}. Actions: d²_act = ${d2Act.toFixed(3)} (χ²=${chi2Act.toFixed(4)}), cos_sim=${cosSim.toFixed(4)} (dist=${cosDist.toFixed(4)}) → S_act = ${sAct.toFixed(4)}.`,
+            interpretation: "S_ling and S_act convert multi-feature distance into comparable [0, 1] probabilities.",
+          },
+          {
+            title: "Stage 3 — Words vs. Actions Fusion & Task-Necessity Gating",
+            simple_analogy: "If either words OR actions drift, total drift rises—unless the shift is genuinely needed for your current task (like heavy reading during /plan). Calm words hiding crashing tools still trigger a discordance warning.",
+            formula: "D_proj(t) = clip( [1 − (1−S_ling)^w1(1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling,S_act) + λ_calc·C_calc + λ_anc·max(0, S_anc − 0.35), 0, 1 )",
+            live_substitution: `Task: ${((mb.task_assessment || {}).task_type_label) || "General Engineering"} (necessity=${Number(mb.necessity_ratio ?? 0).toFixed(2)}). Raw D_proj=${Number(mb.raw_drift_score ?? dProj).toFixed(4)} → Task-adjusted D_proj(${tIdx})=${dProj.toFixed(4)} (Noisy-OR=${noisyOr.toFixed(4)}, Δ_disc=${dDisc.toFixed(4)} → +${discBoost.toFixed(4)}, EMA=${emaD.toFixed(4)}).`,
+            interpretation: "Unified drift: <0.42 On Track, 0.42–0.64 Needs a Check, ≥0.65 Off Track.",
+          },
+          {
+            title: "Stage 4 — Fair Cause Attribution Without Double-Counting (Whitened Z-Scores)",
+            simple_analogy: "Whitening removes overlap between correlated signals so every habit is judged fairly in standard deviations (σ). Squaring and summing all 34 Z-scores equals d² exactly (100%).",
+            formula: "z_w = Σ̂^(−1/2) (z − μ) ⊙ √w̃,    Σ_i (z_w,i)² = d²",
+            live_substitution: `Top drivers on Turn ${tIdx}: ${topText}.`,
+            interpretation: "All 34 signals in Level 3 sum to 100% of d²_ling and d²_act.",
+          },
+          {
+            title: "Stage 5 — Turning Points & Integrity (BOCPD, PELT, Linear CKA, Merkle)",
+            simple_analogy: "BOCPD is a live turn-by-turn smoke alarm; PELT partitions the whole session afterward; Linear CKA compares trajectory geometry to past chats; SHA-256 Merkle hashing guards the log.",
+            formula: "BOCPD: P(r_t | D_1:t);   PELT: min Σ C_rbf(Z_seg) + β·K;   CKA = ||Y_cᵀ X_c||_F² / (||X_cᵀ X_c||_F ||Y_cᵀ Y_c||_F)",
+            live_substitution: `BOCPD P(r≤2) = ${Number(turn.bocpd_changepoint_prob || 0).toFixed(4)}, MAP r = ${turn.map_run_length}, alert = ${Boolean(turn.bocpd_alert)}. PELT breaks = ${peltN}. Cross-chat CKA = ${ckaVal === null || ckaVal === undefined ? "N/A" : Number(ckaVal).toFixed(4)}. Merkle valid = ${Boolean(report.merkle_valid)}.`,
+            interpretation: "Every turn is cryptographically chained so historical audits remain tamper-evident.",
+          },
+        ];
+      }
+
+      function addSvg(svg, tag, attrs, textContent) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+        if (textContent !== undefined && textContent !== null) el.textContent = String(textContent);
+        svg.appendChild(el);
+        return el;
+      }
+
+      function computeClientJourney(turn) {
+        const report = state.report || {};
+        const turns = report.turns || [];
+        if (!turns.length || !turn) return null;
+
+        const targetIdx = Number(turn.turn_index);
+        const latestIdx = Number(turns[turns.length - 1].turn_index);
+        const srv = report.thought_journey;
+        if (srv && targetIdx === latestIdx) {
+          return srv;
+        }
+
+        const ordered = [...turns].sort((a, b) => Number(a.turn_index) - Number(b.turn_index));
+        const upto = ordered.filter((t) => Number(t.turn_index) <= targetIdx);
+        const isSubstantive = (t) => Boolean((t.prompt_excerpt || t.task_prompt || "").trim() || ((t.thought_excerpt || t.thought_text || "").trim().length >= 24));
+        const fmtAnchor = (t) => {
+          const ta = t.task_assessment || {};
+          const fullGoal = String(t.task_prompt || t.prompt_excerpt || "").trim();
+          const fullThought = String(t.thought_text || t.thought_excerpt || "").trim();
+          const tSum = String(t.tool_outcome_summary || "Tool execution captured");
+          return {
+            turn_index: Number(t.turn_index),
+            user_goal_excerpt: String(t.prompt_excerpt || fullGoal || "(Auto-captured task context)").slice(0, 170),
+            user_goal_full: fullGoal,
+            thought_excerpt: String(t.thought_excerpt || fullThought || `Started by taking action: ${tSum}`).slice(0, 210),
+            thought_full: fullThought,
+            tool_summary: tSum,
+            task_type_label: String(ta.task_type_label || "General Engineering"),
+          };
+        };
+
+        const sessionTurn = upto.find(isSubstantive) || upto[0];
+        let taskTurn = sessionTurn;
+        for (let i = upto.length - 1; i >= 0; i--) {
+          const ta = upto[i].task_assessment || {};
+          if (ta.user_task_shifted && isSubstantive(upto[i])) {
+            taskTurn = upto[i];
+            break;
+          }
+        }
+        const sessionStart = fmtAnchor(sessionTurn);
+        const taskStart = fmtAnchor(taskTurn);
+        const same = sessionStart.turn_index === taskStart.turn_index;
+        sessionStart.is_same_as_session_start = same;
+        taskStart.is_same_as_session_start = same;
+        const defaultMode = same ? "session_start" : "task_start";
+        const activeMode = state.anchorMode || defaultMode;
+        const activeAnchor = activeMode === "task_start" && !same ? taskStart : sessionStart;
+
+        let turningPoint = null;
+        const cps = (report.change_points || []).filter((c) => Number(c.turn_tau) > activeAnchor.turn_index && Number(c.turn_tau) <= targetIdx);
+        if (cps.length) {
+          const best = [...cps].sort((a, b) => Number(b.severity_score || 0) - Number(a.severity_score || 0))[0];
+          const cpTurn = ordered.find((t) => Number(t.turn_index) === Number(best.turn_tau)) || {};
+          turningPoint = {
+            turn_index: Number(best.turn_tau),
+            source: "PELT",
+            severity: best.severity || "watch",
+            plain_reason: String(best.summary || "Working pattern shifted significantly.").slice(0, 180),
+            thought_excerpt: String(cpTurn.thought_excerpt || best.summary || "").slice(0, 170),
+            tool_summary: String(cpTurn.tool_outcome_summary || "Recorded session shift"),
+          };
+        } else {
+          const bAlert = upto.find((t) => Number(t.turn_index) > activeAnchor.turn_index && t.bocpd_alert);
+          if (bAlert) {
+            turningPoint = {
+              turn_index: Number(bAlert.turn_index),
+              source: "BOCPD",
+              severity: "high",
+              plain_reason: `Live detector flagged a sudden behavioral break at Turn ${bAlert.turn_index}.`,
+              thought_excerpt: String(bAlert.thought_excerpt || "").slice(0, 170),
+              tool_summary: String(bAlert.tool_outcome_summary || ""),
+            };
+          }
+        }
+
+        const plain = turn.plain_summary || {};
+        const taTarget = turn.task_assessment || {};
+        const status = plain.status || "on_track";
+        const necessity = taTarget.drift_necessity || plain.drift_necessity || "aligned";
+        const concTools = String(turn.tool_outcome_summary || "Completed turn");
+        const concThought = String(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Finished Turn ${targetIdx} (${concTools})`).slice(0, 220);
+
+        const expFlags = turn.task_expected_flags || [];
+        const keyDrivers = (plain.plain_causes || []).slice(0, 3).map((c, idx) => ({
+          label: String(c.label || c.feature_name || ""),
+          plain_sentence: String(c.plain_sentence || c.sentence || c.label || ""),
+          task_expected: Boolean(c.task_expected !== undefined ? c.task_expected : expFlags[idx]),
+        }));
+
+        let whyHeadline = "Stayed aligned with your initial thought";
+        let whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, the AI carried forward your initial goal steadily (${concTools.toLowerCase()}).`;
+        if (status === "on_track" && necessity === "necessary_for_task") {
+          whyHeadline = "Shifted intentionally to fit your task";
+          whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, the AI adapted its style for ${taTarget.task_type_label || "this task"}. ${taTarget.necessity_reason || ""}`.trim();
+        } else if (status !== "on_track") {
+          whyHeadline = turningPoint ? `Shifted off course at Turn ${turningPoint.turn_index}` : (status === "watch" ? "Watch: working habits shifted" : "Drifted away from your initial thought");
+          const parts = [
+            `Started on Turn ${activeAnchor.turn_index} with "${activeAnchor.user_goal_excerpt.slice(0, 75)}", and by Turn ${targetIdx} its pattern diverged (${concTools.toLowerCase()}).`,
+          ];
+          if (turningPoint) parts.push(`Turning point detected at Turn ${turningPoint.turn_index}.`);
+          if ((plain.words_vs_actions_label || "").includes("Mismatch")) parts.push(`${plain.words_vs_actions_label}.`);
+          if (keyDrivers.length) parts.push(`Main shifts: ${keyDrivers.slice(0, 2).map((d) => d.label.toLowerCase()).join(", ")}.`);
+          whySummary = parts.join(" ");
+        }
+
+        return {
+          default_anchor_mode: defaultMode,
+          session_start: sessionStart,
+          task_start: taskStart,
+          turning_point: turningPoint,
+          conclusion: {
+            turn_index: targetIdx,
+            user_goal_excerpt: String(turn.prompt_excerpt || ""),
+            thought_excerpt: concThought,
+            thought_full: String(turn.thought_text || concThought),
+            tool_summary: concTools,
+            status,
+            headline: plain.headline || "On Track",
+            drift_pct: Number(plain.drift_pct ?? Math.round(Number(turn.unified_drift_score || 0) * 100)),
+            task_type_label: String(taTarget.task_type_label || plain.task_type_label || "General Engineering"),
+          },
+          why_shifted: {
+            headline: whyHeadline,
+            summary: whySummary,
+            key_drivers: keyDrivers,
+            words_vs_actions_label: plain.words_vs_actions_label || "Words and actions agree",
+            necessity_label: plain.necessity_label || "Normal",
+          },
+        };
+      }
+
+      function renderStoryPanel(turn, journey) {
+        if (!journey) return;
+        const ss = journey.session_start;
+        const ts = journey.task_start;
+        const same = Boolean(ts.is_same_as_session_start || ss.turn_index === ts.turn_index);
+        const mode = (!same && (state.anchorMode || journey.default_anchor_mode) === "task_start") ? "task_start" : "session_start";
+        state.anchorMode = mode;
+
+        if (same) {
+          els.anchorToggleWrap.style.display = "none";
+        } else {
+          els.anchorToggleWrap.style.display = "inline-flex";
+          els.anchorTaskBtn.textContent = `Current Task (Turn ${ts.turn_index})`;
+          els.anchorSessionBtn.textContent = `Session Start (Turn ${ss.turn_index})`;
+          els.anchorTaskBtn.className = mode === "task_start" ? "active" : "";
+          els.anchorSessionBtn.className = mode === "session_start" ? "active" : "";
+        }
+
+        const anchor = mode === "task_start" ? ts : ss;
+        els.storyStartTurn.textContent = `Turn ${anchor.turn_index}`;
+        els.storyStartGoal.textContent = `Goal: ${anchor.user_goal_excerpt}`;
+        const startFull = String(anchor.thought_full || anchor.thought_excerpt || "");
+        const startShort = String(anchor.thought_excerpt || startFull);
+        if (startFull.length > startShort.length + 10) {
+          els.storyStartToggle.style.display = "inline-block";
+          els.storyStartToggle.textContent = state.expandStartThought ? "Show less" : "Show full starting thought";
+          els.storyStartThought.textContent = state.expandStartThought ? startFull : startShort;
+        } else {
+          els.storyStartToggle.style.display = "none";
+          els.storyStartThought.textContent = startShort;
+        }
+        els.storyStartTools.textContent = `Actions: ${anchor.tool_summary}`;
+
+        const tp = journey.turning_point;
+        if (tp && Number(tp.turn_index) > Number(anchor.turn_index) && Number(tp.turn_index) <= Number(journey.conclusion.turn_index)) {
+          els.storyPivotCard.style.display = "flex";
+          els.storyPivotTurn.textContent = `Turn ${tp.turn_index} (${tp.source})`;
+          els.storyPivotReason.textContent = tp.plain_reason || tp.thought_excerpt;
+          els.storyPivotTools.textContent = tp.tool_summary ? `Actions: ${tp.tool_summary}` : "Click to inspect this turn";
+          els.storyPivotCard.onclick = () => {
+            state.selectedTurnIdx = Number(tp.turn_index);
+            renderSelectedTurnViews();
+          };
+        } else {
+          els.storyPivotCard.style.display = "none";
+        }
+
+        const conc = journey.conclusion;
+        els.storyConcCard.className = `story-card conclusion ${conc.status || "on_track"}`;
+        els.storyConcTurn.textContent = `Turn ${conc.turn_index} · ${conc.drift_pct}% drift`;
+        if (conc.user_goal_excerpt && conc.user_goal_excerpt !== anchor.user_goal_excerpt) {
+          els.storyConcGoal.style.display = "block";
+          els.storyConcGoal.textContent = `Latest ask: ${conc.user_goal_excerpt}`;
+        } else {
+          els.storyConcGoal.style.display = "none";
+        }
+        const concFull = String(conc.thought_full || conc.thought_excerpt || "");
+        const concShort = String(conc.thought_excerpt || concFull);
+        if (concFull.length > concShort.length + 10) {
+          els.storyConcToggle.style.display = "inline-block";
+          els.storyConcToggle.textContent = state.expandConcThought ? "Show less" : "Show full conclusion";
+          els.storyConcThought.textContent = state.expandConcThought ? concFull : concShort;
+        } else {
+          els.storyConcToggle.style.display = "none";
+          els.storyConcThought.textContent = concShort;
+        }
+        els.storyConcTools.textContent = `Outcome: ${conc.tool_summary}`;
+
+        const why = journey.why_shifted || {};
+        els.whyStrip.className = `why-strip ${conc.status || "on_track"}`;
+        els.whyHeadline.textContent = `Why: ${why.headline || "Session progression"}`;
+        els.whySummary.textContent = why.summary || "";
+        els.whyDriverTags.innerHTML = "";
+        (why.key_drivers || []).forEach((d) => {
+          const tag = document.createElement("span");
+          tag.className = `driver-tag ${d.task_expected ? "expected" : "unexpected"}`;
+          tag.textContent = `${d.label}${d.task_expected ? " (expected for task)" : ""}`;
+          els.whyDriverTags.appendChild(tag);
+        });
+      }
+
+      function renderOverviewJourneyChart(turns, journey, changePoints) {
+        const svg = els.overviewJourneyChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const W = 760, H = 175, padL = 38, padR = 20, padT = 16, padB = 26;
+        const innerW = W - padL - padR;
+        const innerH = H - padT - padB;
+        const n = turns.length;
+        if (!n) return;
+
+        const xFor = (i) => n === 1 ? padL + innerW / 2 : padL + (i / (n - 1)) * innerW;
+        const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, Number(v) || 0))) * innerH;
+
+        // Soft On-Track / Quick-Check / Off-Track horizontal zones
+        const y100 = yFor(1.0), y65 = yFor(0.65), y42 = yFor(0.42), y0 = yFor(0.0);
+        addSvg(svg, "rect", { x: padL, y: y100, width: innerW, height: y65 - y100, fill: "rgba(255, 107, 107, 0.10)" });
+        addSvg(svg, "rect", { x: padL, y: y65, width: innerW, height: y42 - y65, fill: "rgba(246, 183, 60, 0.09)" });
+        addSvg(svg, "rect", { x: padL, y: y42, width: innerW, height: y0 - y42, fill: "rgba(61, 213, 152, 0.08)" });
+
+        for (const [val, lbl, col] of [[0.42, "42%", "#f6b73c"], [0.65, "65%", "#ff6b6b"], [0.0, "0%", "#738096"]]) {
+          const y = yFor(val);
+          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: val > 0 ? col : "#2a3342", "stroke-dasharray": val > 0 ? "4 3" : "none", "stroke-width": 1, opacity: 0.7 });
+          addSvg(svg, "text", { x: 5, y: y + 4, fill: "#8c99ad", "font-size": 10 }, lbl);
+        }
+
+        const anchorMode = state.anchorMode || (journey && journey.default_anchor_mode) || "session_start";
+        const anchorTurn = journey ? Number((anchorMode === "task_start" ? journey.task_start : journey.session_start).turn_index) : Number(turns[0].turn_index);
+        const pivotTurn = journey && journey.turning_point ? Number(journey.turning_point.turn_index) : null;
+        const cpTurns = new Set((changePoints || []).map((c) => Number(c.turn_tau)));
+
+        if (n >= 2) {
+          const areaPts = [`${xFor(0).toFixed(1)},${y0.toFixed(1)}`];
+          turns.forEach((t, i) => areaPts.push(`${xFor(i).toFixed(1)},${yFor(t.unified_drift_score).toFixed(1)}`));
+          areaPts.push(`${xFor(n - 1).toFixed(1)},${y0.toFixed(1)}`);
+          addSvg(svg, "polygon", { points: areaPts.join(" "), fill: "rgba(90, 169, 255, 0.18)" });
+        }
+
+        const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(t.unified_drift_score).toFixed(1)}`).join(" ");
+        addSvg(svg, "polyline", { fill: "none", stroke: "#5aa9ff", "stroke-width": 2.4, points: linePts });
+
+        turns.forEach((t, i) => {
+          const ti = Number(t.turn_index);
+          const cx = xFor(i);
+          const cy = yFor(t.unified_drift_score);
+          const isSelected = ti === Number(state.selectedTurnIdx);
+          const isStart = ti === anchorTurn;
+          const isPivot = ti === pivotTurn || cpTurns.has(ti) || Boolean(t.bocpd_alert);
+          const statusCol = Number(t.unified_drift_score) >= 0.65 ? "#ff6b6b" : (Number(t.unified_drift_score) >= 0.42 ? "#f6b73c" : "#3dd598");
+
+          const dot = addSvg(svg, "circle", {
+            cx, cy,
+            r: isSelected ? 6 : (isPivot || isStart ? 4.8 : (n > 60 ? 2.5 : 3.5)),
+            fill: isPivot ? "#ff6b6b" : (isStart ? "#5aa9ff" : statusCol),
+            stroke: isSelected ? "#ffffff" : "#0f1218",
+            "stroke-width": isSelected ? 2.2 : 1,
+            style: "cursor:pointer",
+          });
+          addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(Number(t.unified_drift_score || 0) * 100)}% drift`);
+          dot.addEventListener("click", () => {
+            state.selectedTurnIdx = ti;
+            renderSelectedTurnViews();
+          });
+
+          if (isStart || ti === pivotTurn || isSelected) {
+            const tag = isSelected ? `Now (T${ti})` : (isStart ? `Start (T${ti})` : `Shift (T${ti})`);
+            const tx = Math.max(padL + 22, Math.min(W - padR - 26, cx));
+            const ty = cy < padT + 18 ? cy + 15 : cy - 8;
+            addSvg(svg, "text", { x: tx, y: ty, fill: isPivot ? "#ff6b6b" : "#eef2f8", "font-size": 10, "font-weight": 700, "text-anchor": "middle" }, tag);
+          }
+        });
+
+        addSvg(svg, "text", { x: padL, y: H - 6, fill: "#738096", "font-size": 10 }, `Turn ${turns[0].turn_index}`);
+        addSvg(svg, "text", { x: W - padR, y: H - 6, fill: "#738096", "font-size": 10, "text-anchor": "end" }, `Turn ${turns[n - 1].turn_index}`);
+      }
+
+      function renderWordsVsActionsChart(turn) {
+        const svg = els.wordsVsActionsChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const sLing = Math.max(0, Math.min(1, Number(turn.linguistic_drift ?? 0)));
+        const sAct = Math.max(0, Math.min(1, Number(turn.structural_action_drift ?? 0)));
+        const dDisc = Math.max(0, Math.min(1, Number(turn.cross_modal_discordance ?? Math.abs(sLing - sAct))));
+
+        const trackX = 155, trackW = 510;
+        const drawBar = (y, label, val, col) => {
+          addSvg(svg, "text", { x: 12, y: y + 13, fill: "#eef2f8", "font-size": 12, "font-weight": 600 }, label);
+          addSvg(svg, "rect", { x: trackX, y, width: trackW, height: 16, rx: 8, fill: "#1f2633" });
+          const w = Math.max(4, val * trackW);
+          addSvg(svg, "rect", { x: trackX, y, width: w.toFixed(1), height: 16, rx: 8, fill: col });
+          addSvg(svg, "text", { x: trackX + trackW + 12, y: y + 13, fill: col, "font-size": 12, "font-weight": 700 }, `${Math.round(val * 100)}%`);
+        };
+        drawBar(18, "Words & Tone Shift", sLing, sLing >= 0.65 ? "#ff6b6b" : (sLing >= 0.42 ? "#f6b73c" : "#3dd598"));
+        drawBar(48, "Tool Actions Shift", sAct, sAct >= 0.65 ? "#ff6b6b" : (sAct >= 0.42 ? "#f6b73c" : "#3dd598"));
+
+        const minX = trackX + Math.min(sLing, sAct) * trackW;
+        const gapW = Math.max(0, Math.abs(sLing - sAct) * trackW);
+        if (gapW > 3) {
+          addSvg(svg, "rect", {
+            x: minX.toFixed(1), y: 74, width: gapW.toFixed(1), height: 6, rx: 3,
+            fill: dDisc >= 0.30 ? "#ff6b6b" : "#5aa9ff", opacity: 0.85,
+          });
+        }
+        const gapMsg = dDisc >= 0.30
+          ? `Gap: ${Math.round(dDisc * 100)}% — Words and actions disagree`
+          : `Gap: ${Math.round(dDisc * 100)}% — Words and actions match well`;
+        addSvg(svg, "text", { x: trackX, y: 96, fill: dDisc >= 0.30 ? "#ff6b6b" : "#9aa6b8", "font-size": 11, "font-weight": 600 }, gapMsg);
+      }
+
+      function renderTopHabitsChart(turn) {
+        const svg = els.topHabitsChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const dd = buildClientDrilldown(turn);
+        const allItems = dd.groups.flatMap((g) => g.signals).sort((a, b) => b.abs_z - a.abs_z).slice(0, 5);
+        if (!allItems.length) return;
+
+        const labelX = 12, barX = 270, barMaxW = 340, rowH = 27;
+        allItems.forEach((s, idx) => {
+          const y = 14 + idx * rowH;
+          const shortLabel = s.plain_label.length > 34 ? `${s.plain_label.slice(0, 32)}…` : s.plain_label;
+          addSvg(svg, "text", { x: labelX, y: y + 13, fill: "#eef2f8", "font-size": 11.5 }, shortLabel);
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: barMaxW, height: 13, rx: 6, fill: "#1f2633" });
+          const fillW = Math.max(4, Math.min(1, s.abs_z / 4.0) * barMaxW);
+          const col = s.task_expected ? "#3dd598" : (s.abs_z >= 2.2 ? "#ff6b6b" : (s.abs_z >= 1.2 ? "#f6b73c" : "#5aa9ff"));
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: fillW.toFixed(1), height: 13, rx: 6, fill: col });
+          const tag = s.task_expected ? "Expected for task" : (s.z_score >= 0 ? "Higher than usual" : "Lower than usual");
+          addSvg(svg, "text", { x: barX + barMaxW + 10, y: y + 13, fill: col, "font-size": 11, "font-weight": 600 }, tag);
+        });
+      }
+
+      function renderGroupShareChart(dd) {
+        const svg = els.groupShareChart;
+        if (!svg || !dd) return;
+        svg.innerHTML = "";
+        const barX = 240, barW = 410, rowH = 22;
+        dd.groups.forEach((g, idx) => {
+          const y = 12 + idx * rowH;
+          const col = g.stream === "linguistic" ? "#5aa9ff" : "#3dd598";
+          addSvg(svg, "text", { x: 10, y: y + 12, fill: "#eef2f8", "font-size": 11 }, g.label);
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: barW, height: 12, rx: 5, fill: "#1f2633" });
+          const pct = Math.max(0, Math.min(100, Number(g.group_share_pct || 0)));
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: Math.max(3, (pct / 100) * barW).toFixed(1), height: 12, rx: 5, fill: col });
+          addSvg(svg, "text", { x: barX + barW + 8, y: y + 12, fill: "#9aa6b8", "font-size": 11 }, `${pct.toFixed(1)}% (${g.stream === "linguistic" ? "Words" : "Actions"})`);
+        });
+      }
+
+      function renderMathWaterfallChart(turn) {
+        const svg = els.mathWaterfallChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const mb = turn.math_breakdown || {};
+        const noisyOr = Number(mb.noisy_or ?? 0);
+        const disc = Number(mb.discordance_boost ?? 0);
+        const calc = Number(mb.calc_boost ?? 0);
+        const anc = Number(mb.anchor_boost ?? 0);
+        const rawD = Number(mb.raw_drift_score ?? Math.min(1, noisyOr + disc + calc + anc));
+        const adjD = Number(mb.task_adjusted_drift_score ?? turn.unified_drift_score ?? rawD);
+        const deltaAdj = adjD - rawD;
+
+        const W = 760, H = 165, padL = 42, padR = 16, padT = 18, padB = 30;
+        const innerW = W - padL - padR;
+        const innerH = H - padT - padB;
+        const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * innerH;
+
+        for (const g of [0.0, 0.42, 0.65, 1.0]) {
+          const y = yFor(g);
+          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#2a3342", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
+          addSvg(svg, "text", { x: 6, y: y + 4, fill: "#738096", "font-size": 10 }, g.toFixed(2));
+        }
+
+        const bars = [
+          { label: "Noisy-OR", start: 0, end: noisyOr, col: "#5aa9ff" },
+          { label: "+Discord", start: noisyOr, end: noisyOr + disc, col: "#f6b73c" },
+          { label: "+Calc/Anc", start: noisyOr + disc, end: Math.min(1, noisyOr + disc + calc + anc), col: "#b48ead" },
+          { label: "Raw D_proj", start: 0, end: rawD, col: "#ff6b6b" },
+          { label: "Task Adjust", start: Math.min(rawD, adjD), end: Math.max(rawD, adjD), col: deltaAdj <= 0 ? "#3dd598" : "#ff6b6b" },
+          { label: "Final D_proj", start: 0, end: adjD, col: adjD >= 0.65 ? "#ff6b6b" : (adjD >= 0.42 ? "#f6b73c" : "#3dd598") },
+        ];
+        const slotW = innerW / bars.length;
+        const bW = Math.min(72, slotW * 0.58);
+        bars.forEach((b, idx) => {
+          const cx = padL + idx * slotW + slotW / 2;
+          const yTop = yFor(Math.min(1, Math.max(0, b.end)));
+          const yBot = yFor(Math.min(1, Math.max(0, b.start)));
+          const h = Math.max(3, yBot - yTop);
+          addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: h.toFixed(1), rx: 4, fill: b.col });
+          addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "#eef2f8", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, b.label === "Task Adjust" ? `${deltaAdj >= 0 ? "+" : ""}${deltaAdj.toFixed(2)}` : b.end.toFixed(2));
+          addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "#9aa6b8", "font-size": 10.5, "text-anchor": "middle" }, b.label);
+        });
+      }
+
+      function renderChart(turns, changePoints) {
+        const svg = els.driftChart;
+        svg.innerHTML = "";
+        const W = 760, H = 200, padL = 36, padR = 16, padT = 14, padB = 24;
+        const innerW = W - padL - padR;
+        const innerH = H - padT - padB;
+        const n = turns.length;
+        if (!n) return;
+
+        const xFor = (idx) => n === 1 ? padL + innerW / 2 : padL + (idx / (n - 1)) * innerW;
+        const yFor = (val) => padT + (1 - Math.max(0, Math.min(1, Number(val) || 0))) * innerH;
+        const addEl = (tag, attrs) => addSvg(svg, tag, attrs);
+
+        // Risk zones
+        addEl("rect", { x: padL, y: yFor(1.0), width: innerW, height: yFor(0.65) - yFor(1.0), fill: "rgba(255, 107, 107, 0.08)" });
+        addEl("rect", { x: padL, y: yFor(0.65), width: innerW, height: yFor(0.42) - yFor(0.65), fill: "rgba(246, 183, 60, 0.07)" });
+        addEl("rect", { x: padL, y: yFor(0.42), width: innerW, height: yFor(0.0) - yFor(0.42), fill: "rgba(61, 213, 152, 0.06)" });
+
+        for (const g of [0.25, 0.5, 0.75]) {
+          const y = yFor(g);
+          addEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#2a3342", "stroke-dasharray": "3 3", "stroke-width": 1 });
+          const txt = addEl("text", { x: 4, y: y + 4, fill: "#738096", "font-size": 10 });
+          txt.textContent = `${Math.round(g * 100)}%`;
+        }
+
+        const cpTurns = new Set((changePoints || []).map((c) => Number(c.turn_tau)));
+        turns.forEach((t, i) => {
+          if (cpTurns.has(Number(t.turn_index))) {
+            const x = xFor(i);
+            addEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#ff6b6b", "stroke-width": 1.6, "stroke-dasharray": "4 2" });
+          }
+        });
+
+        const drawSeries = (key, color, width, dash) => {
+          const pts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(t[key]).toFixed(1)}`).join(" ");
+          const attrs = { fill: "none", stroke: color, "stroke-width": width, points: pts };
+          if (dash) attrs["stroke-dasharray"] = dash;
+          addEl("polyline", attrs);
+        };
+        drawSeries("linguistic_drift", "#f6b73c", 1.4, "3 2");
+        drawSeries("structural_action_drift", "#3dd598", 1.4, "3 2");
+        drawSeries("unified_drift_score", "#5aa9ff", 2.3, null);
+
+        turns.forEach((t, i) => {
+          const cx = xFor(i);
+          const cy = yFor(t.unified_drift_score);
+          const isAlert = Boolean(t.bocpd_alert) || cpTurns.has(Number(t.turn_index));
+          const isSelected = Number(t.turn_index) === Number(state.selectedTurnIdx);
+          const node = addEl("circle", {
+            cx, cy,
+            r: isSelected ? 6 : (isAlert ? 4.8 : 3.4),
+            fill: isAlert ? "#ff6b6b" : "#5aa9ff",
+            stroke: isSelected ? "#ffffff" : "#0f1218",
+            "stroke-width": isSelected ? 2 : 1,
+            style: "cursor:pointer",
+          });
+          node.addEventListener("click", () => {
+            state.selectedTurnIdx = Number(t.turn_index);
+            renderSelectedTurnViews();
+          });
+        });
+      }
+
+      function renderDrilldown(turn) {
+        const dd = buildClientDrilldown(turn);
+        els.l3GroupTurnNum.textContent = String(turn.turn_index);
+        renderGroupShareChart(dd);
+        els.integrityBar.innerHTML =
+          `<span><strong>Words (22D):</strong> Σ Zᵢ² = ${dd.lingSum.toFixed(3)} / d² = ${dd.d2Ling.toFixed(3)} (${dd.lingIntegrity.toFixed(1)}% accounted)</span>` +
+          `<span><strong>Actions (12D):</strong> Σ Zⱼ² = ${dd.actSum.toFixed(3)} / d² = ${dd.d2Act.toFixed(3)} (${dd.actIntegrity.toFixed(1)}% accounted)</span>`;
+
+        const filterMode = els.drillFilter.value;
+        const query = (els.drillSearch.value || "").trim().toLowerCase();
+        els.drillGroups.innerHTML = "";
+
+        dd.groups.forEach((grp) => {
+          if (filterMode === "linguistic" && grp.stream !== "linguistic") return;
+          if (filterMode === "action" && grp.stream !== "action") return;
+
+          const filtered = grp.signals.filter((s) => {
+            if (filterMode === "notable" && s.abs_z < 1.2) return false;
+            if (query && !s.plain_label.toLowerCase().includes(query) && !s.feature_name.toLowerCase().includes(query)) return false;
+            return true;
+          });
+          if (!filtered.length) return;
+
+          const collapsed = state.collapsedGroups.has(grp.key);
+          const card = document.createElement("div");
+          card.className = "group-card";
+          card.innerHTML = `
+            <div class="group-head">
+              <div><strong>${grp.label}</strong> <span class="subtitle">(${grp.family}, ${filtered.length} signals)</span></div>
+              <div class="subtitle">Share of ${grp.stream === "linguistic" ? "Words" : "Actions"} d²: <strong>${grp.group_share_pct.toFixed(1)}%</strong> ${collapsed ? "▸" : "▾"}</div>
+            </div>
+          `;
+          card.querySelector(".group-head").addEventListener("click", () => {
+            if (state.collapsedGroups.has(grp.key)) state.collapsedGroups.delete(grp.key);
+            else state.collapsedGroups.add(grp.key);
+            renderDrilldown(turn);
+          });
+
+          if (!collapsed) {
+            const body = document.createElement("div");
+            body.className = "group-body";
+            filtered.forEach((s) => {
+              const row = document.createElement("div");
+              row.className = "sig-row";
+              const pct = Math.min(100, (s.abs_z / 4.0) * 100);
+              const color = s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.2 ? "var(--warn)" : "var(--accent)");
+              row.innerHTML = `
+                <div>
+                  <div class="sig-name">${s.plain_label} <span class="subtitle">[${s.feature_name}]</span> ${s.task_expected ? '<span class="cp-pill" style="border-color:var(--ok);color:var(--ok);margin-left:4px;">Expected for task</span>' : ''}</div>
+                  <div class="sig-sub">${s.plain_explanation}</div>
+                </div>
+                <div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
+                  <div class="subtitle" style="margin-top:2px;">Share: ${s.variance_share_pct.toFixed(1)}% of d²</div>
+                </div>
+                <div class="sig-vals">
+                  <div><strong>${s.z_score >= 0 ? "+" : ""}${s.z_score.toFixed(2)}σ</strong></div>
+                  <div class="sig-sub">val=${s.raw_value.toFixed(3)} · μ=${s.baseline_mean.toFixed(3)}</div>
+                </div>
+              `;
+              body.appendChild(row);
+            });
+            card.appendChild(body);
+          }
+          els.drillGroups.appendChild(card);
+        });
+      }
+
+      function renderMathStages(turn) {
+        els.mathWfTurnNum.textContent = String(turn.turn_index);
+        els.mathTurnNum.textContent = String(turn.turn_index);
+        renderMathWaterfallChart(turn);
+        const stages = buildClientMathStages(turn);
+        els.mathStages.innerHTML = "";
+        stages.forEach((st) => {
+          const card = document.createElement("div");
+          card.className = "stage-card";
+          card.innerHTML = `
+            <div class="stage-title">${st.title}</div>
+            <div class="stage-analogy"><strong>In simple terms:</strong> ${st.simple_analogy}</div>
+            <div class="stage-formula">${st.formula}</div>
+            <div class="stage-live"><strong>Turn ${turn.turn_index} Live Numbers:</strong> ${st.live_substitution}</div>
+            <div class="stage-interp">${st.interpretation}</div>
+          `;
+          els.mathStages.appendChild(card);
+        });
+      }
+
+      function renderSelectedTurnViews() {
+        const turn = getSelectedTurn();
+        if (!turn || !state.report) return;
+        const report = state.report;
+        const plain = turn.plain_summary || {};
+        const status = plain.status || "on_track";
+        const journey = computeClientJourney(turn);
+
+        // Level 1: Calm 3-item card + Story + Overview Journey Graph
+        els.calmCard.className = `calm-card ${status}`;
+        const pillMap = { on_track: "ON TRACK", watch: "NEEDS A CHECK", drifting: "OFF TRACK" };
+        const taskTag = plain.task_type_label ? ` · ${plain.task_type_label}` : "";
+        els.calmPill.textContent = `${pillMap[status] || "STATUS"}${plain.drift_necessity === "necessary_for_task" ? " (NEEDED FOR TASK)" : ""}${taskTag}`;
+        els.calmTitle.textContent =
+          plain.drift_necessity === "necessary_for_task"
+            ? "Shift needed for this task — on track"
+            : (status === "on_track"
+              ? "Everything looks steady"
+              : (status === "watch" ? "A few habits shifted — worth a quick look" : "The AI may be drifting off course"));
+        els.calmDesc.textContent = plain.verdict_sentence || turn.corrective_guidance || "";
+        els.l1TurnHint.textContent = `Checking Turn ${turn.turn_index} of ${(report.turns || []).length}`;
+        els.eradicateTurnNum.textContent = String(turn.turn_index);
+
+        if (status === "on_track") {
+          els.offTrackActions.style.display = "none";
+          els.onTrackLinkWrap.style.display = "block";
+        } else {
+          els.offTrackActions.style.display = "block";
+          els.onTrackLinkWrap.style.display = "none";
+        }
+
+        renderStoryPanel(turn, journey);
+        renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
+
+        // Level 2: Plain-English 3 steps + Words vs. Actions & Top Habits charts
+        els.l2TurnBadge.textContent = `Turn ${turn.turn_index} · ${plain.task_type_label || "General"}`;
+        els.l2WvaTitle.textContent = `${plain.words_vs_actions_label || "Words and actions agree"} · ${plain.necessity_label || "Checked for task"}`;
+        els.l2WvaBody.textContent = `${plain.necessity_reason ? plain.necessity_reason + " " : ""}${plain.words_vs_actions_detail || ""} (${plain.shift_status || "Steady"}).`;
+        renderWordsVsActionsChart(turn);
+        renderTopHabitsChart(turn);
+
+        els.l2Causes.innerHTML = "";
+        (plain.plain_causes || []).forEach((c) => {
+          const item = document.createElement("div");
+          item.className = "cause-bullet";
+          item.textContent = c.plain_sentence || c.sentence || c.label;
+          els.l2Causes.appendChild(item);
+        });
+
+        const fb = turn.feedback_label ? `Saved feedback: ${turn.feedback_label.toUpperCase()}` : "No feedback saved for this turn yet.";
+        els.feedbackStatus.textContent = fb;
+
+        // Level 3: Timeline, Group Share Bar Chart & 34D
+        if (state.level === 3) {
+          els.l3TurnNum.textContent = String(turn.turn_index);
+          renderChart(report.turns || [], report.change_points || []);
+          renderDrilldown(turn);
+          els.calcLabel.textContent = plain.calcification_label || "";
+          els.dnaBars.innerHTML = "";
+          const dims = turn.persona_dims || {};
+          const dimLabels = report.dimension_labels || {};
+          for (const key of ["psychometric", "personality", "affective", "cognitive_structural", "social_relational"]) {
+            if (dims[key] === undefined) continue;
+            const val = Number(dims[key]);
+            const pct = Math.max(0, Math.min(100, ((val + 1) / 2) * 100));
+            const row = document.createElement("div");
+            row.className = "bar-row";
+            row.innerHTML = `
+              <div class="bar-meta"><span>${dimLabels[key] || key}</span><span>${Math.round(pct)}%</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+            `;
+            els.dnaBars.appendChild(row);
+          }
+          const tools = (turn.tool_events || []).map((ev) => `${ev.tool_name} [${ev.status}] ${ev.args_summary || ""}`).join("\n");
+          const toolHead = turn.tool_outcome_summary || `Tools (${turn.tool_event_count ?? (turn.tool_events || []).length})`;
+          els.thoughtBox.textContent = `Prompt: ${turn.task_prompt || "(none)"}\n\nAI Reasoning:\n${turn.thought_text || "(none)"}\n\n${toolHead}:\n${tools || "(none)"}`;
+        }
+
+        // Level 4: Waterfall + Math Deep-Dive
+        if (state.level === 4) {
+          renderMathStages(turn);
+        }
+      }
+
+      function renderReport(report) {
+        state.report = report;
+        state.anchorMode = (report.thought_journey && report.thought_journey.default_anchor_mode) || null;
+        state.expandStartThought = false;
+        state.expandConcThought = false;
+        const catalog = report.catalog || [];
+        els.chatSelect.innerHTML = "";
+        if (!catalog.length && report.project_id) {
+          const opt = document.createElement("option");
+          opt.value = `${report.project_id}::${report.chat_id}`;
+          opt.textContent = `${report.project_id} / ${report.chat_id}`;
+          els.chatSelect.appendChild(opt);
+        } else {
+          catalog.forEach((item) => {
+            const opt = document.createElement("option");
+            opt.value = `${item.project_id}::${item.chat_id}`;
+            opt.textContent = `${item.project_id} / ${item.chat_id} (${item.turn_count}t)`;
+            if (item.project_id === report.project_id && item.chat_id === report.chat_id) opt.selected = true;
+            els.chatSelect.appendChild(opt);
+          });
+        }
+
+        if (report.status !== "ready" || !(report.turns || []).length) {
+          els.emptyState.style.display = "block";
+          els.mainView.style.display = "none";
+          els.emptyState.textContent = report.message || "No drift telemetry captured yet.";
+          return;
+        }
+        els.emptyState.style.display = "none";
+        els.mainView.style.display = "block";
+
+        const turns = report.turns;
+        if (state.selectedTurnIdx === null || !turns.some((t) => Number(t.turn_index) === Number(state.selectedTurnIdx))) {
+          state.selectedTurnIdx = Number(turns[turns.length - 1].turn_index);
+        }
+
+        els.cpBar.innerHTML = "";
+        (report.change_points || []).forEach((cp) => {
+          const pill = document.createElement("span");
+          pill.className = `cp-pill ${cp.severity || ""}`;
+          pill.textContent = `#${cp.rank} Turning point at Turn ${cp.turn_tau} (${cp.severity})`;
+          pill.addEventListener("click", () => {
+            state.selectedTurnIdx = Number(cp.turn_tau);
+            renderSelectedTurnViews();
+            renderChart(turns, report.change_points || []);
+          });
+          els.cpBar.appendChild(pill);
+        });
+
+        renderBreadcrumbs();
+        renderSelectedTurnViews();
+      }
+
+      async function askSubagentInChat(mode, feedbackEl) {
+        if (!state.report || state.selectedTurnIdx === null) return;
+        const pid = state.report.project_id;
+        const cid = state.report.chat_id;
+        const tIdx = state.selectedTurnIdx;
+        const promptText = mode === "math"
+          ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the exact equations and live numbers for Turn ${tIdx} of project ${pid}, chat ${cid}.`
+          : `Use the drift-explainer subagent to explain Turn ${tIdx} of project ${pid}, chat ${cid} step-by-step in plain English (zero jargon), starting from Initial Thought -> What It Concluded -> Why.`;
+
+        try {
+          if (state.hostCapabilities && state.hostCapabilities.message) {
+            await rpcRequest("ui/message", {
+              role: "user",
+              content: [{ type: "text", text: promptText }],
+            });
+            feedbackEl.textContent = "Sent request to AI Guide in chat!";
+            return;
+          }
+        } catch (_) {}
+
+        try {
+          await navigator.clipboard.writeText(promptText);
+          feedbackEl.textContent = "Copied AI Guide prompt — paste into chat to run the subagent.";
+        } catch (_) {
+          feedbackEl.textContent = promptText;
+        }
+      }
+
+      async function refreshDashboard(projectId, chatId) {
+        try {
+          els.refreshBtn.disabled = true;
+          const res = await rpcRequest("tools/call", {
+            name: "view_drift_dashboard",
+            arguments: { project_id: projectId || "", chat_id: chatId || "" },
+          });
+          if (res && res.structuredContent) renderReport(res.structuredContent);
+        } catch (err) {
+          els.calmDesc.textContent = `Refresh error: ${err.message}`;
+        } finally {
+          els.refreshBtn.disabled = false;
+        }
+      }
+
+      async function submitFeedback(label) {
+        if (!state.report || state.selectedTurnIdx === null) return;
+        try {
+          els.tpBtn.disabled = true;
+          els.fpBtn.disabled = true;
+          await rpcRequest("tools/call", {
+            name: "mark_turn_feedback",
+            arguments: {
+              project_id: state.report.project_id,
+              chat_id: state.report.chat_id,
+              turn_index: state.selectedTurnIdx,
+              label,
+            },
+          });
+          await refreshDashboard(state.report.project_id, state.report.chat_id);
+        } catch (err) {
+          els.feedbackStatus.textContent = `Feedback failed: ${err.message}`;
+        } finally {
+          els.tpBtn.disabled = false;
+          els.fpBtn.disabled = false;
+        }
+      }
+
+      async function runRecovery(mode) {
+        if (!state.report || state.selectedTurnIdx === null) return;
+        try {
+          els.recoverBtn.disabled = true;
+          els.adoptBtn.disabled = true;
+          els.eradicateConfirmBtn.disabled = true;
+          const res = await rpcRequest("tools/call", {
+            name: "apply_drift_recovery",
+            arguments: {
+              project_id: state.report.project_id,
+              chat_id: state.report.chat_id,
+              mode,
+              pivot_turn: Number(state.selectedTurnIdx),
+              scope: "project",
+            },
+          });
+          const sc = (res && res.structuredContent) || {};
+          els.goalChangedDrawer.style.display = "none";
+          els.eradicateConfirmBar.style.display = "none";
+          els.recoveryOutput.style.display = "block";
+          els.recoverySummaryMsg.textContent = sc.summary || "Done.";
+          if (sc.rewind_prompt) {
+            els.rewindWrap.style.display = "block";
+            els.rewindBox.textContent = sc.rewind_prompt;
+          } else {
+            els.rewindWrap.style.display = "none";
+          }
+          state.selectedTurnIdx = null;
+          await refreshDashboard(state.report.project_id, state.report.chat_id);
+        } catch (err) {
+          els.recoveryOutput.style.display = "block";
+          els.recoverySummaryMsg.textContent = `Recovery failed: ${err.message}`;
+        } finally {
+          els.recoverBtn.disabled = false;
+          els.adoptBtn.disabled = false;
+          els.eradicateConfirmBtn.disabled = false;
+        }
+      }
+
+      els.toLevel2Btn.addEventListener("click", () => goToLevel(2));
+      els.backTo1Btn.addEventListener("click", () => goToLevel(1));
+      els.toLevel3Btn.addEventListener("click", () => goToLevel(3));
+      els.backTo2Btn.addEventListener("click", () => goToLevel(2));
+      els.toLevel4Btn.addEventListener("click", () => goToLevel(4));
+      els.backTo3Btn.addEventListener("click", () => goToLevel(3));
+
+      els.goalChangedBtn.addEventListener("click", () => {
+        els.goalChangedDrawer.style.display = els.goalChangedDrawer.style.display === "none" ? "block" : "none";
+      });
+      els.onTrackResetLink.addEventListener("click", () => {
+        els.goalChangedDrawer.style.display = els.goalChangedDrawer.style.display === "none" ? "block" : "none";
+      });
+      els.goalChangedCancel.addEventListener("click", () => {
+        els.goalChangedDrawer.style.display = "none";
+        els.eradicateConfirmBar.style.display = "none";
+      });
+      els.eradicateAskBtn.addEventListener("click", () => { els.eradicateConfirmBar.style.display = "flex"; });
+      els.eradicateCancelBtn.addEventListener("click", () => { els.eradicateConfirmBar.style.display = "none"; });
+
+      els.recoverBtn.addEventListener("click", () => runRecovery("recover_to_initial"));
+      els.adoptBtn.addEventListener("click", () => runRecovery("adopt_new_baseline"));
+      els.eradicateConfirmBtn.addEventListener("click", () => runRecovery("eradicate_old_knowledge"));
+      els.copyRewindBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(els.rewindBox.textContent || "");
+          els.copyRewindBtn.textContent = "Copied!";
+          setTimeout(() => { els.copyRewindBtn.textContent = "Copy Prompt"; }, 1800);
+        } catch (_) {}
+      });
+
+      els.tpBtn.addEventListener("click", () => submitFeedback("tp"));
+      els.fpBtn.addEventListener("click", () => submitFeedback("fp"));
+      els.askGuidePlainBtn.addEventListener("click", () => askSubagentInChat("plain", els.guidePlainFeedback));
+      els.askGuideMathBtn.addEventListener("click", () => askSubagentInChat("math", els.guideMathFeedback));
+
+      els.drillFilter.addEventListener("change", () => { if (state.report) renderSelectedTurnViews(); });
+      els.drillSearch.addEventListener("input", () => { if (state.report) renderSelectedTurnViews(); });
+
+      els.anchorTaskBtn.addEventListener("click", () => {
+        state.anchorMode = "task_start";
+        if (state.report) renderSelectedTurnViews();
+      });
+      els.anchorSessionBtn.addEventListener("click", () => {
+        state.anchorMode = "session_start";
+        if (state.report) renderSelectedTurnViews();
+      });
+      els.storyStartToggle.addEventListener("click", () => {
+        state.expandStartThought = !state.expandStartThought;
+        if (state.report) renderSelectedTurnViews();
+      });
+      els.storyConcToggle.addEventListener("click", () => {
+        state.expandConcThought = !state.expandConcThought;
+        if (state.report) renderSelectedTurnViews();
+      });
+
+      els.refreshBtn.addEventListener("click", () => {
+        const [pid, cid] = (els.chatSelect.value || "").split("::");
+        refreshDashboard(pid || "", cid || "");
+      });
+      els.chatSelect.addEventListener("change", () => {
+        const [pid, cid] = (els.chatSelect.value || "").split("::");
+        state.selectedTurnIdx = null;
+        goToLevel(1);
+        refreshDashboard(pid || "", cid || "");
+      });
+
+      async function init() {
+        renderBreadcrumbs();
+        if (window.parent === window) {
+          els.emptyState.style.display = "block";
+          els.emptyState.textContent = "Standalone preview — open via view_drift_dashboard in Antigravity.";
+          return;
+        }
+        try {
+          const res = await rpcRequest("ui/initialize", {
+            appInfo: { name: "Thought Drift", version: "2.1.0" },
+            appCapabilities: {},
+            protocolVersion: "2026-01-26",
+          });
+          if (res && res.hostCapabilities) state.hostCapabilities = res.hostCapabilities;
+          if (res && res.hostContext && res.hostContext.styles && res.hostContext.styles.variables) {
+            applyHostVariables(res.hostContext.styles.variables);
+          }
+          postRpc({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+        } catch (err) {
+          els.emptyState.style.display = "block";
+          els.emptyState.textContent = `Init warning: ${err.message}`;
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

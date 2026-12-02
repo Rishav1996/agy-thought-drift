@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agy-thought-drift"
+version = "2.1.0"
+description = "Research-grounded Antigravity plugin and MCP server for 34D behavioral thought drift scoring, Linear CKA, online BOCPD, and offline PELT change-point detection."
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [
+  {name = "Rishav Saigal"}
+]
+dependencies = [
+  "mcp>=1.0.0",
+  "numpy>=1.26.0",
+  "scipy>=1.11.0",
+  "scikit-learn>=1.4.0",
+  "ruptures>=1.1.9",
+  "pydantic>=2.5.0",
+]
+
+[project.optional-dependencies]
+embeddings = ["sentence-transformers>=3.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+agy-thought-drift = "agy_thought_drift.server:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agy_thought_drift = ["ui/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "agy-thought-drift": {
+      "command": "python",
+      "args": [
+        "-m",
+        "agy_thought_drift.server"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONPATH": "${PLUGIN_ROOT}/src"
+      }
+    }
+  }
+}

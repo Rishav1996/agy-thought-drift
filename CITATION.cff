@@ -1,0 +1,72 @@
+cff-version: 1.2.0
+message: "If you use agy-thought-drift in research or agent telemetry workflows, please cite it using the metadata below."
+authors:
+  - family-names: "Saigal"
+    given-names: "Rishav"
+    orcid: "https://orcid.org/0009-0005-5548-3016"
+title: "agy-thought-drift: 34D Behavioral Thought Drift & Change-Point Inspector for Google Antigravity"
+abstract: "agy-thought-drift is a zero-LLM-cost Antigravity plugin and MCP App that quantifies behavioral and reasoning drift across coding-agent turns using 22 Persona DNA linguistic signals and 12 Behavioral Consistency Metric (BCM) structural action signals, Ledoit-Wolf shrinkage covariance, cross-modal Noisy-OR discordance fusion, task-intelligent necessity gating, online BOCPD and offline PELT change-point detection, Linear CKA cross-chat trajectory comparison, and SHA-256 Merkle hash-chained SQLite telemetry."
+version: 2.1.0
+date-released: 2026-12-03
+url: "https://github.com/Rishav1996/agy-thought-drift"
+repository-code: "https://github.com/Rishav1996/agy-thought-drift"
+keywords:
+  - thought drift
+  - coding agents
+  - mcp-server
+  - mcp-app
+  - antigravity
+  - ledoit-wolf
+  - bocpd
+  - pelt
+  - linear-cka
+  - persona-dna
+  - behavioral-consistency
+license: Apache-2.0
+references:
+  - type: software
+    title: "Measuring Behavioral Drift in LLMs: 22 Signals, 5 Dimensions, and the Calcification Effect (LLMDriftExperiment)"
+    authors:
+      - family-names: "Saigal"
+        given-names: "Rishav"
+        orcid: "https://orcid.org/0009-0005-5548-3016"
+    doi: "10.5281/zenodo.20032071"
+    year: 2026
+  - type: article
+    title: "Bayesian Online Changepoint Detection"
+    authors:
+      - family-names: "Adams"
+        given-names: "Ryan Prescott"
+      - family-names: "MacKay"
+        given-names: "David J. C."
+    year: 2007
+  - type: article
+    title: "Optimal Detection of Changepoints with a Linear Computational Cost"
+    authors:
+      - family-names: "Killick"
+        given-names: "Rebecca"
+      - family-names: "Fearnhead"
+        given-names: "Paul"
+      - family-names: "Eckley"
+        given-names: "Idris A."
+    year: 2012
+  - type: article
+    title: "A well-conditioned estimator for large-dimensional covariance matrices"
+    authors:
+      - family-names: "Ledoit"
+        given-names: "Olivier"
+      - family-names: "Wolf"
+        given-names: "Michael"
+    year: 2004
+  - type: conference-paper
+    title: "Similarity of Neural Network Representations Revisited"
+    authors:
+      - family-names: "Kornblith"
+        given-names: "Simon"
+      - family-names: "Norouzi"
+        given-names: "Mohammad"
+      - family-names: "Lee"
+        given-names: "Honglak"
+      - family-names: "Hinton"
+        given-names: "Geoffrey"
+    year: 2019

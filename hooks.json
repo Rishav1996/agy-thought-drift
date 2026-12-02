@@ -1,0 +1,23 @@
+{
+  "thought-drift-telemetry": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/log_trace.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/log_trace.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,8 +1,8 @@
 {
   "name": "agy-thought-drift",
   "displayName": "Thought Drift Inspector",
-  "version": "2.1.0",
-  "logo": "assets/logo.svg",
+  "version": "2.1.1",
+  "logo": "assets/logo.png",
   "description": "Research-grounded Antigravity plugin that quantifies 34D linguistic/action thought drift (Ledoit-Wolf, Noisy-OR discordance, Linear CKA) and detects regime change points via online BOCPD and offline PELT with an interactive MCP App dashboard.",
   "author": {
     "name": "Rishav Saigal",

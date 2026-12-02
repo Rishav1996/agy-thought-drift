@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agy-thought-drift"
-version = "2.1.0"
+version = "2.1.1"
 description = "Research-grounded Antigravity plugin and MCP server for 34D behavioral thought drift scoring, Linear CKA, online BOCPD, and offline PELT change-point detection."
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}

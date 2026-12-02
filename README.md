@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/logo.png" width="56" alt="Thought Drift Inspector Logo" />
+</p>
+
 # agy-thought-drift (`Thought Drift Inspector`)
 
 **`agy-thought-drift`** is a research-grounded Antigravity plugin, MCP server, and progressive-disclosure MCP App (`ui://drift-viewer`) that measures whether an AI coding agent stays aligned with your goal or drifts off track — **with zero external LLM API calls** (`<5 ms/turn` on CPU).

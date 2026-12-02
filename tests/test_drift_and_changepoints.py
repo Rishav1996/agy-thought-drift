@@ -857,8 +857,12 @@ def test_ui_html_has_story_and_inline_svg_graphs() -> None:
     ):
         assert graph_id in html, f"Missing SVG graph element {graph_id!r}"
 
-    for phrase in ("Initial Thought", "What It Concluded", "Why:", "computeClientJourney", "renderStoryPanel"):
+    for phrase in ("Initial Thought", "What It Concluded", "Why:", "computeClientJourney", "renderStoryPanel", "brand-logo"):
         assert phrase in html, f"Missing story UI piece {phrase!r}"
+
+    manifest = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["logo"] == "assets/logo.png"
+    assert (REPO_ROOT / manifest["logo"]).is_file()
 
     assert "<script src=" not in html.lower()
     assert "https://" not in html.lower()

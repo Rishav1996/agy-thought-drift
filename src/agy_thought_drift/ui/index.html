@@ -43,6 +43,17 @@
       border-bottom: 1px solid var(--bd-1);
     }
     .title-wrap h1 { margin: 0; font-size: 16px; font-weight: 650; }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      display: block;
+    }
     .breadcrumbs {
       display: flex;
       align-items: center;
@@ -452,7 +463,25 @@
 <body>
   <div class="header">
     <div class="title-wrap">
-      <h1>Thought Drift</h1>
+      <div class="brand-row">
+        <svg class="brand-logo" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="hdrBgGrad" x1="128" y1="26" x2="128" y2="230" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#2563EB"/>
+              <stop offset="50%" stop-color="#4338CA"/>
+              <stop offset="100%" stop-color="#1E298A"/>
+            </linearGradient>
+          </defs>
+          <rect x="26" y="26" width="204" height="204" rx="49" fill="url(#hdrBgGrad)" stroke="#38BDF8" stroke-width="8"/>
+          <circle cx="128" cy="128" r="70" stroke="#BFDBFE" stroke-opacity="0.32" stroke-width="3"/>
+          <line x1="142" y1="54" x2="142" y2="200" stroke="#FB7185" stroke-width="4.5" stroke-dasharray="8 7" stroke-linecap="round"/>
+          <path d="M 52 140 L 74 130 L 92 140 L 114 130 L 142 111" stroke="#E0F2FE" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M 142 111 L 160 84 L 180 103 L 204 76" stroke="#FBBF24" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="142" cy="111" r="11" fill="#FB7185" stroke="#FFFFFF" stroke-width="4"/>
+          <circle cx="204" cy="76" r="8" fill="#FBBF24" stroke="#FFFFFF" stroke-width="2.5"/>
+        </svg>
+        <h1>Thought Drift</h1>
+      </div>
       <div id="breadcrumbs" class="breadcrumbs"></div>
     </div>
     <div class="controls">
@@ -1914,7 +1943,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "2.1.0" },
+            appInfo: { name: "Thought Drift", version: "2.1.1" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

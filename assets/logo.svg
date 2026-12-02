@@ -1,51 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="128" height="128" fill="none" role="img" aria-label="Thought Drift Inspector">
   <defs>
-    <linearGradient id="bgGrad" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#111827"/>
-      <stop offset="100%" stop-color="#1E293B"/>
-    </linearGradient>
-    <linearGradient id="ringGrad" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.7"/>
-      <stop offset="50%" stop-color="#818CF8" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.7"/>
+    <linearGradient id="bgGrad" x1="128" y1="26" x2="128" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="50%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#1E298A"/>
     </linearGradient>
     <linearGradient id="breakGrad" x1="142" y1="54" x2="142" y2="202" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#FB7185" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#FB7185" stop-opacity="0.15"/>
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#FB7185" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#FB7185" stop-opacity="0.25"/>
     </linearGradient>
   </defs>
 
-  <!-- 10% empty margin: badge sits inside 24..232 -->
-  <rect x="24" y="24" width="208" height="208" rx="44" fill="url(#bgGrad)" stroke="url(#ringGrad)" stroke-width="4"/>
+  <!-- ~10% outer transparent margin -->
+  <rect x="26" y="26" width="204" height="204" rx="49" fill="url(#bgGrad)" stroke="#38BDF8" stroke-width="6.5"/>
 
-  <!-- Subtle compass & telemetry grid -->
-  <circle cx="128" cy="128" r="74" stroke="#334155" stroke-width="2" stroke-dasharray="5 5"/>
-  <line x1="48" y1="128" x2="208" y2="128" stroke="#334155" stroke-width="1.5"/>
-  <line x1="128" y1="48" x2="128" y2="62" stroke="#64748B" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="128" y1="194" x2="128" y2="208" stroke="#64748B" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="48" y1="128" x2="62" y2="128" stroke="#64748B" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="194" y1="128" x2="208" y2="128" stroke="#64748B" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Subtle compass reticle -->
+  <circle cx="128" cy="128" r="72" stroke="#BFDBFE" stroke-opacity="0.28" stroke-width="2.5"/>
+  <line x1="45" y1="128" x2="211" y2="128" stroke="#BFDBFE" stroke-opacity="0.22" stroke-width="2"/>
+  <line x1="128" y1="44" x2="128" y2="58" stroke="#93C5FD" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+  <line x1="128" y1="198" x2="128" y2="212" stroke="#93C5FD" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+  <line x1="44" y1="128" x2="58" y2="128" stroke="#93C5FD" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+  <line x1="198" y1="128" x2="212" y2="128" stroke="#93C5FD" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
 
-  <!-- Change-point regime split line (tau*) -->
-  <line x1="142" y1="54" x2="142" y2="202" stroke="url(#breakGrad)" stroke-width="3.5" stroke-dasharray="6 5" stroke-linecap="round"/>
+  <!-- Turning-point regime split line -->
+  <line x1="142" y1="54" x2="142" y2="200" stroke="url(#breakGrad)" stroke-width="4" stroke-dasharray="8 7" stroke-linecap="round"/>
 
-  <!-- Aligned baseline reasoning trajectory (cyan) -->
-  <path d="M 52 140 C 68 140, 74 126, 90 128 C 106 130, 114 142, 128 134 C 134 130, 138 124, 142 114"
-        stroke="#38BDF8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Aligned baseline trajectory -->
+  <path d="M 52 140 L 74 130 L 92 140 L 114 130 L 142 111"
+        stroke="#E0F2FE" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="140" r="4.5" fill="#38BDF8"/>
 
-  <!-- Drifted post-changepoint trajectory (amber) -->
-  <path d="M 142 114 C 152 88, 162 74, 174 96 C 184 114, 192 78, 204 82"
-        stroke="#F59E0B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Drifted trajectory -->
+  <path d="M 142 111 L 160 84 L 180 103 L 204 76"
+        stroke="#FBBF24" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Baseline anchor nodes -->
-  <circle cx="52" cy="140" r="5" fill="#38BDF8"/>
-  <circle cx="90" cy="128" r="5" fill="#38BDF8"/>
+  <!-- Turning-point alert node -->
+  <circle cx="142" cy="111" r="16" fill="#FB7185" fill-opacity="0.35"/>
+  <circle cx="142" cy="111" r="10.5" fill="#FB7185" stroke="#FFFFFF" stroke-width="3.5"/>
 
-  <!-- BOCPD / PELT Change-point alert node -->
-  <circle cx="142" cy="114" r="13" fill="#FB7185" fill-opacity="0.25"/>
-  <circle cx="142" cy="114" r="7.5" fill="#FB7185" stroke="#FFFFFF" stroke-width="2.5"/>
-
-  <!-- Drifted endpoint node -->
-  <circle cx="204" cy="82" r="5.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.5"/>
+  <!-- Endpoint node -->
+  <circle cx="204" cy="76" r="7.5" fill="#FBBF24" stroke="#FFFFFF" stroke-width="2.5"/>
 </svg>

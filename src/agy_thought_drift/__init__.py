@@ -1,5 +1,10 @@
-"""agy-thought-drift: Research-grounded 34D thought drift & change-point engine."""
+"""agy-thought-drift: Research-grounded Tri-Modal Drift (Thought 34D + Prompt 16D + Prompt-vs-Task 14D + LLM Judge)."""
 
+from .alignment_drift import (
+    ALIGNMENT_FEATURE_NAMES,
+    PromptTaskAlignmentExtractor,
+    PromptTaskAlignmentScorer,
+)
 from .anchors import ContrastiveAnchorScorer
 from .changepoint import OfflinePELTSegmenter, OnlineBOCPD
 from .db import TelemetryStore
@@ -11,18 +16,29 @@ from .extractors import (
     StructuralActionExtractor,
 )
 from .fusion import UnifiedProjectDriftScorer
+from .prompt_drift import (
+    PROMPT_FEATURE_NAMES,
+    PromptDriftScorer,
+    PromptExtractor,
+)
 
-__version__ = "2.1.1"
+__version__ = "3.0.0"
 
 __all__ = [
     "__version__",
     "ACTION_FEATURE_NAMES",
+    "ALIGNMENT_FEATURE_NAMES",
     "ALL_FEATURE_NAMES",
     "LINGUISTIC_FEATURE_NAMES",
+    "PROMPT_FEATURE_NAMES",
     "ContrastiveAnchorScorer",
     "LinguisticExtractor",
     "OfflinePELTSegmenter",
     "OnlineBOCPD",
+    "PromptDriftScorer",
+    "PromptExtractor",
+    "PromptTaskAlignmentExtractor",
+    "PromptTaskAlignmentScorer",
     "StructuralActionExtractor",
     "TelemetryStore",
     "UnifiedProjectDriftScorer",

@@ -3,7 +3,7 @@
 Grounded in:
 - Ledoit & Wolf (2004): Well-conditioned shrinkage covariance estimation.
 - Kornblith et al. (2019): Linear Centered Kernel Alignment (CKA).
-- Saigal (2026): 22-signal Persona DNA & Calcification variance-collapse penalty.
+- Saigal (2026): 22-signal, 5-dimension Persona DNA linguistic representation.
 - Nautilus Compass (2026): Contrastive behavioral anchor fusion & multiplicative signal weights.
 """
 
@@ -116,6 +116,64 @@ def _resample_trajectory(mat: np.ndarray, target_rows: int) -> np.ndarray:
     return out
 
 
+def fit_ledoit_wolf_stream(
+    samples: list[list[float]] | np.ndarray,
+    prior_mean: np.ndarray,
+    prior_var: np.ndarray,
+    cold_start_threshold: int = 35,
+) -> dict[str, Any]:
+    """Fit ground-level empirical variance + Ledoit-Wolf shrinkage blended with diagonal priors."""
+    dims = int(prior_mean.shape[0])
+    arr = (
+        np.nan_to_num(np.asarray(samples, dtype=np.float64), nan=0.0, posinf=1.0, neginf=-1.0)
+        if len(samples)
+        else np.empty((0, dims), dtype=np.float64)
+    )
+    if arr.ndim == 1:
+        arr = arr.reshape(1, -1)
+    n_samples = int(arr.shape[0]) if arr.size else 0
+    gamma = min(1.0, float(n_samples) / float(max(1, cold_start_threshold)))
+    prior_cov = np.diag(np.asarray(prior_var, dtype=np.float64))
+
+    if n_samples > 0:
+        emp_mean = np.mean(arr, axis=0)
+        emp_var_diag = np.var(arr, axis=0, ddof=0)
+    else:
+        emp_mean = np.asarray(prior_mean, dtype=np.float64).copy()
+        emp_var_diag = np.asarray(prior_var, dtype=np.float64).copy()
+    m_trace = float(np.mean(emp_var_diag)) if emp_var_diag.size else 0.0
+
+    if n_samples < 5:
+        lw_shrinkage = 1.0
+        mu = prior_mean.copy()
+        cov = prior_cov.copy()
+        if n_samples > 0:
+            mu = gamma * emp_mean + (1.0 - gamma) * prior_mean
+    else:
+        lw = LedoitWolf(assume_centered=False).fit(arr)
+        lw_shrinkage = float(getattr(lw, "shrinkage_", 1.0))
+        if n_samples < cold_start_threshold:
+            mu = gamma * lw.location_ + (1.0 - gamma) * prior_mean
+            cov = gamma * lw.covariance_ + (1.0 - gamma) * prior_cov
+        else:
+            mu = lw.location_
+            cov = lw.covariance_
+
+    cov_inv, inv_sqrt = _inv_sqrt_cov(cov)
+    return {
+        "n_samples": n_samples,
+        "cold_start_active": n_samples < cold_start_threshold,
+        "cold_start_gamma": round(gamma, 4),
+        "mu": mu,
+        "cov": cov,
+        "cov_inv": cov_inv,
+        "inv_sqrt": inv_sqrt,
+        "emp_var_diag": emp_var_diag,
+        "emp_trace_mean": round(m_trace, 6),
+        "lw_shrinkage_delta": round(lw_shrinkage, 4),
+    }
+
+
 class UnifiedProjectDriftScorer:
     """Fuses 22D linguistic and 12D structural action streams into `[0, 1]` project drift."""
 
@@ -125,7 +183,6 @@ class UnifiedProjectDriftScorer:
         w_ling: float = 0.65,
         w_act: float = 0.65,
         discordance_lambda: float = 0.28,
-        calcification_lambda: float = 0.14,
         anchor_lambda: float = 0.14,
         ema_alpha: float = 0.45,
     ) -> None:
@@ -133,7 +190,6 @@ class UnifiedProjectDriftScorer:
         self.w_ling = w_ling
         self.w_act = w_act
         self.discordance_lambda = discordance_lambda
-        self.calcification_lambda = calcification_lambda
         self.anchor_lambda = anchor_lambda
         self.ema_alpha = ema_alpha
 
@@ -143,40 +199,30 @@ class UnifiedProjectDriftScorer:
         accepted_act: list[list[float]] | np.ndarray,
     ) -> dict[str, Any]:
         """Estimate Ledoit-Wolf shrinkage covariance blended with diagonal priors for N < 35."""
-        ling_arr = np.asarray(accepted_ling, dtype=np.float64) if len(accepted_ling) else np.empty((0, 22), dtype=np.float64)
-        act_arr = np.asarray(accepted_act, dtype=np.float64) if len(accepted_act) else np.empty((0, 12), dtype=np.float64)
+        ling_arr = (
+            np.nan_to_num(np.asarray(accepted_ling, dtype=np.float64), nan=0.0, posinf=1.0, neginf=-1.0)
+            if len(accepted_ling)
+            else np.empty((0, 22), dtype=np.float64)
+        )
+        act_arr = (
+            np.nan_to_num(np.asarray(accepted_act, dtype=np.float64), nan=0.0, posinf=1.0, neginf=0.0)
+            if len(accepted_act)
+            else np.empty((0, 12), dtype=np.float64)
+        )
 
         n_samples = int(min(ling_arr.shape[0], act_arr.shape[0]))
-        prior_cov_ling = np.diag(PRIOR_VAR_LING)
-        prior_cov_act = np.diag(PRIOR_VAR_ACT)
-
-        if n_samples < 5:
-            mu_ling = PRIOR_MEAN_LING.copy()
-            cov_ling = prior_cov_ling.copy()
-            mu_act = PRIOR_MEAN_ACT.copy()
-            cov_act = prior_cov_act.copy()
-            if n_samples > 0:
-                blend = n_samples / float(self.cold_start_threshold)
-                mu_ling = blend * np.mean(ling_arr, axis=0) + (1.0 - blend) * mu_ling
-                mu_act = blend * np.mean(act_arr, axis=0) + (1.0 - blend) * mu_act
-        else:
-            lw_ling = LedoitWolf(assume_centered=False).fit(ling_arr)
-            lw_act = LedoitWolf(assume_centered=False).fit(act_arr)
-
-            if n_samples < self.cold_start_threshold:
-                gamma = n_samples / float(self.cold_start_threshold)
-                mu_ling = gamma * lw_ling.location_ + (1.0 - gamma) * PRIOR_MEAN_LING
-                cov_ling = gamma * lw_ling.covariance_ + (1.0 - gamma) * prior_cov_ling
-                mu_act = gamma * lw_act.location_ + (1.0 - gamma) * PRIOR_MEAN_ACT
-                cov_act = gamma * lw_act.covariance_ + (1.0 - gamma) * prior_cov_act
-            else:
-                mu_ling = lw_ling.location_
-                cov_ling = lw_ling.covariance_
-                mu_act = lw_act.location_
-                cov_act = lw_act.covariance_
-
-        cov_inv_ling, inv_sqrt_ling = _inv_sqrt_cov(cov_ling)
-        cov_inv_act, inv_sqrt_act = _inv_sqrt_cov(cov_act)
+        ling_fit = fit_ledoit_wolf_stream(
+            ling_arr[:n_samples] if n_samples else ling_arr,
+            PRIOR_MEAN_LING,
+            PRIOR_VAR_LING,
+            cold_start_threshold=self.cold_start_threshold,
+        )
+        act_fit = fit_ledoit_wolf_stream(
+            act_arr[:n_samples] if n_samples else act_arr,
+            PRIOR_MEAN_ACT,
+            PRIOR_VAR_ACT,
+            cold_start_threshold=self.cold_start_threshold,
+        )
 
         if n_samples > 0:
             raw_centroid = np.mean(act_arr, axis=0)
@@ -191,12 +237,16 @@ class UnifiedProjectDriftScorer:
         return {
             "n_samples": n_samples,
             "cold_start_active": n_samples < self.cold_start_threshold,
-            "mu_ling": mu_ling,
-            "cov_inv_ling": cov_inv_ling,
-            "inv_sqrt_ling": inv_sqrt_ling,
-            "mu_act": mu_act,
-            "cov_inv_act": cov_inv_act,
-            "inv_sqrt_act": inv_sqrt_act,
+            "mu_ling": ling_fit["mu"],
+            "cov_inv_ling": ling_fit["cov_inv"],
+            "inv_sqrt_ling": ling_fit["inv_sqrt"],
+            "emp_trace_mean_ling": ling_fit["emp_trace_mean"],
+            "lw_shrinkage_ling": ling_fit["lw_shrinkage_delta"],
+            "mu_act": act_fit["mu"],
+            "cov_inv_act": act_fit["cov_inv"],
+            "inv_sqrt_act": act_fit["inv_sqrt"],
+            "emp_trace_mean_act": act_fit["emp_trace_mean"],
+            "lw_shrinkage_act": act_fit["lw_shrinkage_delta"],
             "u_bar_act": u_bar_act,
         }
 
@@ -205,7 +255,6 @@ class UnifiedProjectDriftScorer:
         z_ling: np.ndarray,
         z_act: np.ndarray,
         baseline: dict[str, Any],
-        calcification_index: float = 0.0,
         anchor_drift_score: float = 0.0,
         prev_ema: float | None = None,
         signal_weights: dict[str, float] | None = None,
@@ -240,9 +289,8 @@ class UnifiedProjectDriftScorer:
         raw_delta_disc = abs(raw_s_ling - raw_s_act)
         raw_noisy_or = 1.0 - ((1.0 - raw_s_ling) ** self.w_ling) * ((1.0 - raw_s_act) ** self.w_act)
         raw_disc_boost = self.discordance_lambda * raw_delta_disc * max(raw_s_ling, raw_s_act)
-        calc_boost = self.calcification_lambda * float(np.clip(calcification_index, 0.0, 1.0))
         anchor_boost = self.anchor_lambda * max(0.0, float(anchor_drift_score) - 0.35)
-        raw_d_proj = float(np.clip(raw_noisy_or + raw_disc_boost + calc_boost + anchor_boost, 0.0, 1.0))
+        raw_d_proj = float(np.clip(raw_noisy_or + raw_disc_boost + anchor_boost, 0.0, 1.0))
 
         expected_set: set[str] = set()
         if task_context is not None:
@@ -268,7 +316,7 @@ class UnifiedProjectDriftScorer:
             delta_disc = abs(s_ling - s_act)
             noisy_or = 1.0 - ((1.0 - s_ling) ** self.w_ling) * ((1.0 - s_act) ** self.w_act)
             discordance_boost = self.discordance_lambda * delta_disc * max(s_ling, s_act)
-            d_proj = float(np.clip(noisy_or + discordance_boost + calc_boost + anchor_boost, 0.0, 1.0))
+            d_proj = float(np.clip(noisy_or + discordance_boost + anchor_boost, 0.0, 1.0))
         else:
             task_profile = {"task_type_key": "general_coding", "task_type_label": "General Engineering"}
             user_task_shifted = False
@@ -309,7 +357,6 @@ class UnifiedProjectDriftScorer:
             raw_d2_total=raw_d2_ling + raw_d2_act,
             task_expected_d2=task_expected_d2,
             discordance=delta_disc,
-            calcification=calcification_index,
             task_profile=task_profile,
             user_task_shifted=user_task_shifted,
             harmful_z_max=harmful_z_max,
@@ -368,6 +415,7 @@ class UnifiedProjectDriftScorer:
                 "raw_d2_ling": round(raw_d2_ling, 4),
                 "df_ling": len(LINGUISTIC_FEATURE_NAMES),
                 "s_ling": round(s_ling, 4),
+                "raw_s_ling": round(raw_s_ling, 4),
                 "d2_act": round(d2_act, 4),
                 "raw_d2_act": round(raw_d2_act, 4),
                 "df_act": len(ACTION_FEATURE_NAMES),
@@ -375,20 +423,26 @@ class UnifiedProjectDriftScorer:
                 "cos_sim_act": round(cos_sim, 4),
                 "cos_dist_act": round(cos_dist, 4),
                 "s_act": round(s_act, 4),
+                "raw_s_act": round(raw_s_act, 4),
                 "delta_disc": round(delta_disc, 4),
+                "raw_delta_disc": round(raw_delta_disc, 4),
                 "noisy_or": round(noisy_or, 4),
+                "raw_noisy_or": round(raw_noisy_or, 4),
                 "discordance_boost": round(discordance_boost, 4),
-                "calc_boost": round(calc_boost, 4),
+                "raw_discordance_boost": round(raw_disc_boost, 4),
                 "anchor_boost": round(anchor_boost, 4),
                 "raw_drift_score": round(raw_d_proj, 4),
                 "task_adjusted_drift_score": round(d_proj, 4),
                 "task_expected_d2": round(task_expected_d2, 4),
                 "necessity_ratio": task_assessment["necessity_ratio"],
                 "task_assessment": task_assessment,
+                "lw_shrinkage_ling": float(baseline.get("lw_shrinkage_ling", 1.0)),
+                "lw_shrinkage_act": float(baseline.get("lw_shrinkage_act", 1.0)),
+                "emp_var_trace_ling": float(baseline.get("emp_trace_mean_ling", 0.0)),
+                "emp_var_trace_act": float(baseline.get("emp_trace_mean_act", 0.0)),
                 "w_ling": self.w_ling,
                 "w_act": self.w_act,
                 "discordance_lambda": self.discordance_lambda,
-                "calcification_lambda": self.calcification_lambda,
                 "anchor_lambda": self.anchor_lambda,
                 "ema_alpha": self.ema_alpha,
             },
@@ -409,6 +463,10 @@ class UnifiedProjectDriftScorer:
         if x.shape[0] < 2 or y.shape[0] < 2:
             mx = np.mean(x, axis=0)
             my = np.mean(y, axis=0)
+            if mx.shape[0] != my.shape[0]:
+                min_d = min(mx.shape[0], my.shape[0])
+                mx = mx[:min_d]
+                my = my[:min_d]
             denom = float(np.linalg.norm(mx) * np.linalg.norm(my))
             if denom <= 1e-12:
                 return 0.0

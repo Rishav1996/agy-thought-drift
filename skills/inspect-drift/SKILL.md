@@ -14,18 +14,21 @@ Calm, progressive-disclosure Thought Drift detector and guided recovery assistan
 ## Available MCP Tools (`agy-thought-drift`)
 
 1. **`view_drift_dashboard(project_id="", chat_id="", workspace_path="", selected_turn_index=None)`**
-   - Opens the `ui://drift-viewer` MCP App side panel at **Level 1 (Calm Overview)**, with clickable drill-down into **Level 2 (Why — Plain English)**, **Level 3 (Timeline & 34 Signals)**, and **Level 4 (Math Deep-Dive)**.
-2. **`check_project_drift(project_id="", chat_id="", workspace_path="")`**
-   - Flushes pending hook telemetry and returns both a plain-English verdict and full `structuredContent` telemetry.
-3. **`apply_drift_recovery(project_id="", chat_id="", mode="recover_to_initial", pivot_turn=None, scope="project", new_goal_note="", workspace_path="")`**
-   - Resolves flagged drift via:
-     - `"recover_to_initial"`: Bring the AI back to the original goal (reject drifted steps and generate a clean rewind prompt).
-     - `"adopt_new_baseline"`: Keep the new direction and archive old baseline turns.
-     - `"eradicate_old_knowledge"`: Keep the new direction and erase old turns/baselines/alerts completely (fresh `GENESIS` Merkle chain).
-4. **`get_pretask_briefing(project_id="", workspace_path="")`**
+   - Opens the `ui://drift-viewer` MCP App side panel with a **Tri-Drift Health Strip** and **3-Lens Switcher** (**Planner Thought 34D**, **User Prompt 16D**, **Prompt vs Task 14D + LLM**) across all 4 progressive-disclosure levels.
+2. **`check_project_drift(project_id="", chat_id="", workspace_path="", turn_index=None, drift_kind="all")`**
+   - Flushes pending hook telemetry (including `PreInvocation` prompt ingests) and returns plain-English verdicts + structured telemetry across all 3 drift engines.
+3. **`evaluate_turn_with_llm(project_id="", chat_id="", workspace_path="", turn_index=None, llm_result_json="")`**
+   - Runs or records the Tier-2 LLM-as-Evaluator atomic requirement checklist & 0–4 rubric and fuses it with Tier-1 statistical drift via Beta-posterior inverse-variance weighting (or emits the frozen Judge prompt for zero-key in-session evaluation).
+4. **`apply_drift_recovery(project_id="", chat_id="", mode="recover_to_initial", pivot_turn=None, scope="project", new_goal_note="", workspace_path="")`**
+   - Resolves flagged drift via `"recover_to_initial"`, `"adopt_new_baseline"`, or `"eradicate_old_knowledge"`.
+5. **`get_pretask_briefing(project_id="", workspace_path="")`**
    - Surfaces recurring watch signals and behavioral guardrails from prior chats.
-5. **`mark_turn_feedback(project_id, chat_id, turn_index, label, note="")`**
+6. **`mark_turn_feedback(project_id, chat_id, turn_index, label, note="")`**
    - Nautilus Compass signal feedback (`tp` = yes it drifted, `fp` = no this was fine).
+7. **`analyze_session_changepoints(project_id="", chat_id="", model="rbf", penalty=None, workspace_path="", drift_kind="thought")`**
+   - Runs offline PELT multivariate segmentation over the `thought` (`34D`), `prompt` (`16D`), or `prompt_vs_task` (`14D`) trajectory matrix $Z_{1:T}$.
+8. **`log_thought_turn(project_id, chat_id, thought_text, task_prompt="", tool_events=None, turn_index=None, anchor_backend=None, deliverable_text="")`**
+   - Explicitly logs and scores a single turn across all 3 drift streams with online BOCPD and SHA-256 Merkle hash-chaining.
 
 ## Progressive Funnel Workflow
 

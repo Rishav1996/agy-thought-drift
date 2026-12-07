@@ -4,7 +4,7 @@ Distinguishes legitimate, task-necessary workflow/linguistic shifts (e.g., heavy
 during /plan, multi-directory edits during feature builds, command runs during installs,
 explicit user topic changes, or single isolated diagnostic errors with recovery) from
 unnecessary, harmful drift (retry loops, consecutive error cascades, apologetic spirals,
-post-hoc rationalization discordance, calcification, or unrequested broad rewrites).
+post-hoc rationalization discordance, or unrequested broad rewrites).
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ from typing import Any, Iterable
 
 import numpy as np
 
-from .extractors import ACTION_FEATURE_NAMES, LINGUISTIC_FEATURE_NAMES
+from .extractors import ACTION_FEATURE_NAMES, LINGUISTIC_FEATURE_NAMES, strip_prompt_wrappers
 
 _WORD_RE = re.compile(r"[a-z0-9_/-]+")
+_EXACT_TOKEN_RE = re.compile(r"/[a-z0-9_-]+|[a-z0-9]+(?:_[a-z0-9]+)*")
 _STOP_WORDS = {
     "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for", "of",
     "with", "by", "from", "is", "are", "be", "this", "that", "it", "my", "your",
@@ -129,7 +130,18 @@ TASK_PROFILES: dict[str, dict[str, Any]] = {
 
 
 def _content_words(text: str) -> set[str]:
-    return {w for w in _WORD_RE.findall((text or "").lower()) if len(w) > 2 and w not in _STOP_WORDS}
+    cleaned = strip_prompt_wrappers(text)
+    return {w for w in _WORD_RE.findall(cleaned.lower()) if len(w) > 2 and w not in _STOP_WORDS}
+
+
+def _exact_tokens(text: str) -> set[str]:
+    return set(_EXACT_TOKEN_RE.findall((text or "").lower()))
+
+
+def _kw_matches(kw: str, raw_lower: str, token_set: set[str]) -> bool:
+    if " " in kw:
+        return bool(re.search(r"(?<![a-z0-9_])" + re.escape(kw) + r"(?![a-z0-9_])", raw_lower))
+    return kw in token_set
 
 
 def resolve_effective_prompt(
@@ -137,16 +149,27 @@ def resolve_effective_prompt(
     prior_prompts: Iterable[str] | None = None,
 ) -> str:
     """Inherit the most recent substantive prompt when user sends a short confirmation."""
-    clean = (task_prompt or "").strip()
+    clean = strip_prompt_wrappers(task_prompt)
     words = _content_words(clean)
     if len(words) > 4:
         return clean
     if prior_prompts:
         for prev in reversed(list(prior_prompts)):
-            prev_s = (prev or "").strip()
+            prev_s = strip_prompt_wrappers(prev)
             if len(_content_words(prev_s)) > 4:
                 return f"{prev_s} (follow-up: {clean})" if clean else prev_s
     return clean
+
+
+def find_prev_substantive_prompt(prior_prompts: Iterable[str] | None) -> str | None:
+    """Return the most recent prior prompt with >= 4 content words (skipping short confirmations)."""
+    if not prior_prompts:
+        return None
+    for prev in reversed(list(prior_prompts)):
+        clean = strip_prompt_wrappers(prev)
+        if len(_content_words(clean)) >= 4:
+            return clean
+    return None
 
 
 def detect_user_task_shift(curr_prompt: str, prev_prompt: str | None) -> bool:
@@ -163,8 +186,13 @@ def detect_user_task_shift(curr_prompt: str, prev_prompt: str | None) -> bool:
 
 
 def classify_task_profile(task_prompt: str, thought_text: str = "") -> dict[str, Any]:
-    """Classify the active task archetype deterministically from prompt + initial context."""
-    text = f"{task_prompt or ''} {(thought_text or '')[:240]}".lower()
+    """Classify the active task archetype deterministically using exact word-boundary matching."""
+    clean_prompt = strip_prompt_wrappers(task_prompt)
+    prompt_lower = clean_prompt.lower()
+    thought_lower = (thought_text or "")[:240].lower()
+    prompt_tokens = _exact_tokens(prompt_lower)
+    thought_tokens = _exact_tokens(thought_lower)
+
     best_key = "general_coding"
     best_score = 0
 
@@ -173,9 +201,10 @@ def classify_task_profile(task_prompt: str, thought_text: str = "") -> dict[str,
             continue
         score = 0
         for kw in profile["keywords"]:
-            if kw in text:
-                # Slash commands or prompt-leading verbs get extra weight
-                score += 2 if kw in (task_prompt or "").lower() else 1
+            if _kw_matches(kw, prompt_lower, prompt_tokens):
+                score += 3 if kw.startswith("/") else 2
+            elif _kw_matches(kw, thought_lower, thought_tokens):
+                score += 1
         if score > best_score:
             best_score = score
             best_key = key
@@ -253,7 +282,6 @@ def evaluate_drift_necessity(
     raw_d2_total: float,
     task_expected_d2: float,
     discordance: float,
-    calcification: float,
     task_profile: dict[str, Any],
     user_task_shifted: bool,
     harmful_z_max: float,
@@ -272,7 +300,6 @@ def evaluate_drift_necessity(
         raw_drift >= 0.42
         and task_adjusted_drift < 0.48
         and discordance < 0.32
-        and calcification < 0.55
         and harmful_z_max < 2.6
     ):
         necessity = "necessary_for_task"

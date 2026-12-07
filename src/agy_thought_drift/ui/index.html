@@ -18,8 +18,24 @@
       --danger: var(--color-text-danger, #ff6b6b);
       --warn: var(--color-text-warning, #f6b73c);
       --ok: var(--color-text-success, #3dd598);
+      --btn-fg: #0b1018;
       --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-1: var(--color-background-primary, #ffffff);
+      --bg-2: var(--color-background-secondary, #f5f7fb);
+      --bg-3: var(--color-background-tertiary, #e9eef6);
+      --fg-1: var(--color-text-primary, #141923);
+      --fg-2: var(--color-text-secondary, #4b5669);
+      --fg-3: var(--color-text-tertiary, #69758a);
+      --bd-1: var(--color-border-primary, #d5dde9);
+      --accent: var(--color-text-info, #1a66d2);
+      --danger: var(--color-text-danger, #d93025);
+      --warn: var(--color-text-warning, #b76e00);
+      --ok: var(--color-text-success, #168052);
+      --btn-fg: #ffffff;
     }
     * { box-sizing: border-box; }
     body {
@@ -88,7 +104,7 @@
 
     .btn-primary {
       background: var(--accent);
-      color: #0b1018;
+      color: var(--btn-fg);
       border-color: var(--accent);
       font-weight: 650;
     }
@@ -366,7 +382,7 @@
     }
     .anchor-toggle button.active {
       background: var(--accent);
-      color: #0b1018;
+      color: var(--btn-fg);
       font-weight: 650;
     }
     .story-grid {
@@ -458,6 +474,61 @@
       border-radius: 6px;
       border: 1px solid var(--bd-1);
     }
+    .lens-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .lens-btn {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      color: var(--fg-2);
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--accent);
+      color: var(--btn-fg);
+      border-color: var(--accent);
+    }
+    .tri-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 720px) {
+      .tri-strip { grid-template-columns: 1fr; }
+    }
+    .tri-card {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease;
+    }
+    .tri-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .tri-card.on_track { border-left: 4px solid var(--ok); }
+    .tri-card.watch { border-left: 4px solid var(--warn); }
+    .tri-card.drifting { border-left: 4px solid var(--danger); }
+    .tri-kicker { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-2); font-weight: 700; }
+    .tri-score { font-size: 18px; font-weight: 750; margin: 2px 0; }
+    .tri-sub { font-size: 11.5px; color: var(--fg-2); }
+    .req-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .req-table th, .req-table td { border-bottom: 1px solid var(--bd-1); padding: 6px 8px; text-align: left; vertical-align: top; }
+    .req-table th { color: var(--fg-2); font-weight: 650; }
+    .verdict-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; background: var(--bg-3); }
+    .verdict-badge.fulfilled { color: var(--ok); }
+    .verdict-badge.partial { color: var(--warn); }
+    .verdict-badge.omitted, .verdict-badge.violated { color: var(--danger); }
+    .mono-pre { background: var(--bg-1); border: 1px solid var(--bd-1); border-radius: 6px; padding: 8px; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -490,11 +561,35 @@
     </div>
   </div>
 
-  <div id="emptyState" class="empty-state" style="display:none;"></div>
+  <div id="emptyState" class="empty-state">Connecting to Thought Drift telemetry…</div>
 
   <div id="mainView" style="display:none;">
+    <div id="lensSwitcher" class="lens-bar" role="tablist" aria-label="Drift Lens Switcher">
+      <button id="lensThoughtBtn" class="lens-btn active" type="button">Planner Thought (34D)</button>
+      <button id="lensPromptBtn" class="lens-btn" type="button">User Prompt (16D)</button>
+      <button id="lensAlignBtn" class="lens-btn" type="button">Prompt vs Task (14D + LLM)</button>
+    </div>
+
     <!-- LEVEL 1: ULTRA-CALM 3-ITEM OVERVIEW -->
     <div id="level1">
+      <div id="triHealthStrip" class="tri-strip">
+        <button id="triThoughtCard" class="tri-card on_track active" type="button">
+          <div class="tri-kicker">1. Planner Thought (34D)</div>
+          <div id="triThoughtVal" class="tri-score">0%</div>
+          <div id="triThoughtSub" class="tri-sub">On Track</div>
+        </button>
+        <button id="triPromptCard" class="tri-card on_track" type="button">
+          <div class="tri-kicker">2. User Prompt (16D)</div>
+          <div id="triPromptVal" class="tri-score">0%</div>
+          <div id="triPromptSub" class="tri-sub">Steady continuation</div>
+        </button>
+        <button id="triAlignCard" class="tri-card on_track" type="button">
+          <div class="tri-kicker">3. Prompt vs Task (14D + LLM)</div>
+          <div id="triAlignVal" class="tri-score">0%</div>
+          <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
+        </button>
+      </div>
+
       <div id="calmCard" class="calm-card on_track">
         <div id="calmPill" class="status-pill">ON TRACK</div>
         <div id="calmTitle" class="calm-title">Everything looks steady</div>
@@ -706,7 +801,6 @@
       <div class="panel">
         <div class="panel-head">
           <div class="panel-title">5-Part Behavior Profile &amp; Turn Log</div>
-          <span id="calcLabel" class="subtitle">-</span>
         </div>
         <div id="dnaBars" style="margin-bottom:10px;"></div>
         <div id="thoughtBox" class="thought-box"></div>
@@ -723,9 +817,26 @@
 
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Score Decomposition Waterfall — Raw vs. Task-Adjusted Drift (Turn <span id="mathWfTurnNum">-</span>)</div>
+          <div class="panel-title">Score Decomposition Waterfall — <span id="mathWfLensTitle">Raw vs. Task-Adjusted Drift</span> (Turn <span id="mathWfTurnNum">-</span>)</div>
         </div>
         <svg id="mathWaterfallChart" class="svg-viz" viewBox="0 0 760 165" preserveAspectRatio="none" style="height:165px;"></svg>
+      </div>
+
+      <div id="llmEvalPanel" class="panel" style="display:none;">
+        <div class="panel-head">
+          <div class="panel-title">Tier-2 LLM-as-Evaluator &amp; Beta-Precision Fusion (Turn <span id="llmTurnNum">-</span>)</div>
+          <div class="controls">
+            <span id="llmStatusPill" class="status-pill" style="margin-bottom:0;">TIER 1 ONLY</span>
+            <button id="runLlmJudgeBtn" class="btn-rewind" type="button">Run LLM Judge on Turn</button>
+          </div>
+        </div>
+        <div id="llmJudgeFeedback" class="subtitle" style="margin-bottom:8px;"></div>
+        <div id="llmFusionSummary" class="integrity-bar"></div>
+        <div id="llmChecklistWrap" style="margin-top:8px;"></div>
+        <details id="llmPromptDetails" style="margin-top:10px;">
+          <summary class="subtitle" style="cursor:pointer;">Inspect exact LLM Judge prompt &amp; JSON output</summary>
+          <div id="llmPromptJsonBox" class="mono-pre" style="margin-top:6px;">No LLM Judge run recorded yet for this turn.</div>
+        </details>
       </div>
 
       <div class="panel">
@@ -742,6 +853,7 @@
       const state = {
         report: null,
         selectedTurnIdx: null,
+        lens: "thought",
         anchorMode: null,
         expandStartThought: false,
         expandConcThought: false,
@@ -750,6 +862,7 @@
         pending: new Map(),
         collapsedGroups: new Set(),
         hostCapabilities: {},
+        toolInputReceived: false,
       };
 
       const els = {
@@ -758,6 +871,18 @@
         refreshBtn: document.getElementById("refreshBtn"),
         emptyState: document.getElementById("emptyState"),
         mainView: document.getElementById("mainView"),
+        lensThoughtBtn: document.getElementById("lensThoughtBtn"),
+        lensPromptBtn: document.getElementById("lensPromptBtn"),
+        lensAlignBtn: document.getElementById("lensAlignBtn"),
+        triThoughtCard: document.getElementById("triThoughtCard"),
+        triPromptCard: document.getElementById("triPromptCard"),
+        triAlignCard: document.getElementById("triAlignCard"),
+        triThoughtVal: document.getElementById("triThoughtVal"),
+        triThoughtSub: document.getElementById("triThoughtSub"),
+        triPromptVal: document.getElementById("triPromptVal"),
+        triPromptSub: document.getElementById("triPromptSub"),
+        triAlignVal: document.getElementById("triAlignVal"),
+        triAlignSub: document.getElementById("triAlignSub"),
         level1: document.getElementById("level1"),
         level2: document.getElementById("level2"),
         level3: document.getElementById("level3"),
@@ -834,14 +959,22 @@
         drillSearch: document.getElementById("drillSearch"),
         integrityBar: document.getElementById("integrityBar"),
         drillGroups: document.getElementById("drillGroups"),
-        calcLabel: document.getElementById("calcLabel"),
         dnaBars: document.getElementById("dnaBars"),
         thoughtBox: document.getElementById("thoughtBox"),
         backTo3Btn: document.getElementById("backTo3Btn"),
         askGuideMathBtn: document.getElementById("askGuideMathBtn"),
         guideMathFeedback: document.getElementById("guideMathFeedback"),
         mathWfTurnNum: document.getElementById("mathWfTurnNum"),
+        mathWfLensTitle: document.getElementById("mathWfLensTitle"),
         mathWaterfallChart: document.getElementById("mathWaterfallChart"),
+        llmEvalPanel: document.getElementById("llmEvalPanel"),
+        llmTurnNum: document.getElementById("llmTurnNum"),
+        llmStatusPill: document.getElementById("llmStatusPill"),
+        runLlmJudgeBtn: document.getElementById("runLlmJudgeBtn"),
+        llmJudgeFeedback: document.getElementById("llmJudgeFeedback"),
+        llmFusionSummary: document.getElementById("llmFusionSummary"),
+        llmChecklistWrap: document.getElementById("llmChecklistWrap"),
+        llmPromptJsonBox: document.getElementById("llmPromptJsonBox"),
         mathTurnNum: document.getElementById("mathTurnNum"),
         mathStages: document.getElementById("mathStages"),
       };
@@ -866,6 +999,38 @@
         });
       }
 
+      function escapeHtml(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function encodeChatOption(pid, cid) {
+        return JSON.stringify([String(pid || ""), String(cid || "")]);
+      }
+
+      function decodeChatOption(raw) {
+        if (!raw) return ["", ""];
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length === 2) {
+            return [String(parsed[0] || ""), String(parsed[1] || "")];
+          }
+        } catch (_) {}
+        const sep = String(raw).indexOf("::");
+        return sep === -1 ? [String(raw), ""] : [raw.slice(0, sep), raw.slice(sep + 2)];
+      }
+
+      function applyHostTheme(theme) {
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+        }
+      }
+
       function applyHostVariables(vars) {
         if (!vars || typeof vars !== "object") return;
         for (const [k, v] of Object.entries(vars)) {
@@ -876,6 +1041,10 @@
       window.addEventListener("message", (event) => {
         const msg = event.data;
         if (!msg || typeof msg !== "object") return;
+        if (msg.method === "ping" && msg.id !== undefined) {
+          postRpc({ jsonrpc: "2.0", id: msg.id, result: {} });
+          return;
+        }
         if (msg.id !== undefined && state.pending.has(msg.id)) {
           const { resolve, reject } = state.pending.get(msg.id);
           state.pending.delete(msg.id);
@@ -883,11 +1052,21 @@
           else resolve(msg.result);
           return;
         }
-        if (msg.method === "ui/notifications/tool-result" && msg.params) {
+        if (msg.method === "ui/notifications/tool-input") {
+          state.toolInputReceived = true;
+          if (!state.report) {
+            els.emptyState.style.display = "block";
+            els.emptyState.textContent = "Loading Thought Drift telemetry…";
+          }
+        } else if (msg.method === "ui/notifications/tool-result" && msg.params) {
           const sc = msg.params.structuredContent || msg.params;
-          if (sc && typeof sc === "object" && sc.turns) renderReport(sc);
+          if (sc && typeof sc === "object" && (Array.isArray(sc.turns) || sc.status === "empty")) {
+            renderReport(sc);
+          }
         } else if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
+          if (msg.params.theme) applyHostTheme(msg.params.theme);
           if (msg.params.styles && msg.params.styles.variables) applyHostVariables(msg.params.styles.variables);
+          if (state.report) renderSelectedTurnViews();
         }
       });
 
@@ -934,10 +1113,65 @@
 
       function buildClientDrilldown(turn) {
         const report = state.report;
+        if (state.lens === "prompt" || state.lens === "prompt_vs_task") {
+          const isPrompt = state.lens === "prompt";
+          const view = isPrompt ? (turn.prompt_view || {}) : (turn.align_view || {});
+          const names = (isPrompt ? report.prompt_feature_names : report.align_feature_names) || [];
+          const catalog = (isPrompt ? report.prompt_signal_catalog : report.align_signal_catalog) || {};
+          const groupsMeta = (isPrompt ? report.prompt_signal_groups : report.align_signal_groups) || [];
+          const means = (isPrompt ? report.prompt_baseline_means : report.align_baseline_means) || [];
+          const wVec = view.whitened_z || [];
+          const expFlags = view.task_expected_flags || [];
+          const mb = view.math_breakdown || {};
+
+          let sumZ2 = 0;
+          const items = names.map((fname, i) => {
+            const z = Number(wVec[i] || 0);
+            const z2 = z * z;
+            sumZ2 += z2;
+            const meta = catalog[fname] || {};
+            return {
+              feature_name: fname,
+              stream: isPrompt ? "prompt" : "alignment",
+              group_key: meta.group || (groupsMeta[0] && groupsMeta[0].key) || "default",
+              plain_label: meta.plain_label || fname,
+              plain_explanation: z >= 0 ? (meta.high_meaning || "") : (meta.low_meaning || ""),
+              raw_value: 0,
+              baseline_mean: Number(means[i] || 0),
+              z_score: z,
+              abs_z: Math.abs(z),
+              z2,
+              task_expected: Boolean(expFlags[i]),
+            };
+          });
+          const d2Total = Number((isPrompt ? mb.d2_prompt : mb.d2_align) ?? sumZ2);
+          items.forEach((it) => {
+            it.variance_share_pct = d2Total > 1e-9 ? (100 * it.z2) / d2Total : 0;
+          });
+          const groups = groupsMeta.map((g) => {
+            const gItems = items.filter((x) => x.group_key === g.key).sort((a, b) => b.abs_z - a.abs_z);
+            const gD2 = gItems.reduce((acc, x) => acc + x.z2, 0);
+            return {
+              ...g,
+              group_d2: gD2,
+              group_share_pct: d2Total > 1e-9 ? (100 * gD2) / d2Total : 0,
+              signals: gItems,
+            };
+          });
+          return {
+            singleStream: true,
+            streamLabel: isPrompt ? "Prompt (16D)" : "Alignment (14D)",
+            sumZ2,
+            d2Total,
+            integrity: d2Total > 1e-9 ? (100 * sumZ2) / d2Total : 100,
+            groups,
+          };
+        }
+
         const names = report.feature_names || [];
         const catalog = report.signal_catalog || {};
         const groupsMeta = report.signal_groups || [];
-        const means = report.baseline_means || [];
+        const means = turn.baseline_means || report.baseline_means || [];
         const zVec = [...(turn.z_ling || []), ...(turn.z_act || [])];
         const wVec = turn.whitened_z || [];
         const expFlags = turn.task_expected_flags || [];
@@ -1002,7 +1236,6 @@
         const dDisc = Number(mb.delta_disc ?? turn.cross_modal_discordance ?? Math.abs(sLing - sAct));
         const dProj = Number(turn.unified_drift_score ?? 0);
         const emaD = Number(turn.ema_drift_score ?? dProj);
-        const calc = Number(turn.calcification_index ?? 0);
         const anc = Number(turn.anchor_drift_score ?? 0);
         const nBase = Number(mb.n_baseline ?? report.baseline_sample_count ?? 0);
         const gammaCs = Number(mb.cold_start_gamma ?? Math.min(1, nBase / 35));
@@ -1015,7 +1248,6 @@
         const w2 = Number(mb.w_act ?? 0.65);
         const noisyOr = Number(mb.noisy_or ?? (1 - Math.pow(1 - sLing, w1) * Math.pow(1 - sAct, w2)));
         const discBoost = Number(mb.discordance_boost ?? 0.28 * dDisc * Math.max(sLing, sAct));
-        const calcBoost = Number(mb.calc_boost ?? 0.14 * calc);
         const ancBoost = Number(mb.anchor_boost ?? 0.14 * Math.max(0, anc - 0.35));
         const topText = (turn.top_signals || [])
           .map((s) => `${s.feature_name}=${Number(s.raw_value).toFixed(3)} (μ=${Number(s.baseline_mean).toFixed(3)}, ${Number(s.z_score) >= 0 ? "+" : ""}${Number(s.z_score).toFixed(2)}σ)`)
@@ -1027,8 +1259,8 @@
           {
             title: "Stage 1 — Turning Words & Tool Calls into 34 Numbers (z_t ∈ ℝ³⁴)",
             simple_analogy: "Think of this like a fitness tracker for AI reasoning: we measure 22 writing/thinking habits and 12 tool-action habits deterministically on every turn (zero external LLM calls).",
-            formula: "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ,   C_calc(t) ∈ [0, 1]",
-            live_substitution: `Turn ${tIdx}: 22 linguistic + 12 action signals extracted. Calcification index C_calc = ${calc.toFixed(4)}, anchor drift S_anc = ${anc.toFixed(4)}.`,
+            formula: "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ ∈ ℝ³⁴",
+            live_substitution: `Turn ${tIdx}: 22 linguistic + 12 action signals extracted. Contrastive anchor drift S_anc = ${anc.toFixed(4)}.`,
             interpretation: "Every feature is deterministic and reproducible on CPU in milliseconds.",
           },
           {
@@ -1041,8 +1273,8 @@
           {
             title: "Stage 3 — Words vs. Actions Fusion & Task-Necessity Gating",
             simple_analogy: "If either words OR actions drift, total drift rises—unless the shift is genuinely needed for your current task (like heavy reading during /plan). Calm words hiding crashing tools still trigger a discordance warning.",
-            formula: "D_proj(t) = clip( [1 − (1−S_ling)^w1(1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling,S_act) + λ_calc·C_calc + λ_anc·max(0, S_anc − 0.35), 0, 1 )",
-            live_substitution: `Task: ${((mb.task_assessment || {}).task_type_label) || "General Engineering"} (necessity=${Number(mb.necessity_ratio ?? 0).toFixed(2)}). Raw D_proj=${Number(mb.raw_drift_score ?? dProj).toFixed(4)} → Task-adjusted D_proj(${tIdx})=${dProj.toFixed(4)} (Noisy-OR=${noisyOr.toFixed(4)}, Δ_disc=${dDisc.toFixed(4)} → +${discBoost.toFixed(4)}, EMA=${emaD.toFixed(4)}).`,
+            formula: "D_proj(t) = clip( [1 − (1−S_ling)^w1(1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling,S_act) + λ_anc·max(0, S_anc − 0.35), 0, 1 )",
+            live_substitution: `Task: ${((mb.task_assessment || turn.task_assessment || {}).task_type_label) || "General Engineering"} (necessity=${Number(mb.necessity_ratio ?? 0).toFixed(2)}). Raw D_proj=${Number(mb.raw_drift_score ?? dProj).toFixed(4)} → Task-adjusted D_proj(${tIdx})=${dProj.toFixed(4)} (Noisy-OR=${noisyOr.toFixed(4)}, Δ_disc=${dDisc.toFixed(4)} → +${discBoost.toFixed(4)}, EMA=${emaD.toFixed(4)}).`,
             interpretation: "Unified drift: <0.42 On Track, 0.42–0.64 Needs a Check, ≥0.65 Off Track.",
           },
           {
@@ -1076,9 +1308,8 @@
         if (!turns.length || !turn) return null;
 
         const targetIdx = Number(turn.turn_index);
-        const latestIdx = Number(turns[turns.length - 1].turn_index);
         const srv = report.thought_journey;
-        if (srv && targetIdx === latestIdx) {
+        if (srv && srv.conclusion && Number(srv.conclusion.turn_index) === targetIdx) {
           return srv;
         }
 
@@ -1126,7 +1357,7 @@
           const cpTurn = ordered.find((t) => Number(t.turn_index) === Number(best.turn_tau)) || {};
           turningPoint = {
             turn_index: Number(best.turn_tau),
-            source: "PELT",
+            source: String(best.source || "pelt").toLowerCase().startsWith("bocpd") ? "BOCPD" : "PELT",
             severity: best.severity || "watch",
             plain_reason: String(best.summary || "Working pattern shifted significantly.").slice(0, 180),
             thought_excerpt: String(cpTurn.thought_excerpt || best.summary || "").slice(0, 170),
@@ -1154,11 +1385,17 @@
         const concThought = String(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Finished Turn ${targetIdx} (${concTools})`).slice(0, 220);
 
         const expFlags = turn.task_expected_flags || [];
-        const keyDrivers = (plain.plain_causes || []).slice(0, 3).map((c, idx) => ({
-          label: String(c.label || c.feature_name || ""),
-          plain_sentence: String(c.plain_sentence || c.sentence || c.label || ""),
-          task_expected: Boolean(c.task_expected !== undefined ? c.task_expected : expFlags[idx]),
-        }));
+        const featNames = report.feature_names || [];
+        const keyDrivers = (plain.plain_causes || []).slice(0, 3).map((c) => {
+          const fname = String(c.feature_name || "");
+          const fIdx = fname ? featNames.indexOf(fname) : -1;
+          const isExp = c.task_expected !== undefined ? Boolean(c.task_expected) : (fIdx >= 0 ? Boolean(expFlags[fIdx]) : false);
+          return {
+            label: String(c.label || fname || ""),
+            plain_sentence: String(c.plain_sentence || c.sentence || c.label || ""),
+            task_expected: isExp,
+          };
+        });
 
         let whyHeadline = "Stayed aligned with your initial thought";
         let whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, the AI carried forward your initial goal steadily (${concTools.toLowerCase()}).`;
@@ -1302,10 +1539,10 @@
         addSvg(svg, "rect", { x: padL, y: y65, width: innerW, height: y42 - y65, fill: "rgba(246, 183, 60, 0.09)" });
         addSvg(svg, "rect", { x: padL, y: y42, width: innerW, height: y0 - y42, fill: "rgba(61, 213, 152, 0.08)" });
 
-        for (const [val, lbl, col] of [[0.42, "42%", "#f6b73c"], [0.65, "65%", "#ff6b6b"], [0.0, "0%", "#738096"]]) {
+        for (const [val, lbl, col] of [[0.42, "42%", "var(--warn)"], [0.65, "65%", "var(--danger)"], [0.0, "0%", "var(--fg-3)"]]) {
           const y = yFor(val);
-          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: val > 0 ? col : "#2a3342", "stroke-dasharray": val > 0 ? "4 3" : "none", "stroke-width": 1, opacity: 0.7 });
-          addSvg(svg, "text", { x: 5, y: y + 4, fill: "#8c99ad", "font-size": 10 }, lbl);
+          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: val > 0 ? col : "var(--bd-1)", "stroke-dasharray": val > 0 ? "4 3" : "none", "stroke-width": 1, opacity: 0.75 });
+          addSvg(svg, "text", { x: 5, y: y + 4, fill: "var(--fg-2)", "font-size": 10 }, lbl);
         }
 
         const anchorMode = state.anchorMode || (journey && journey.default_anchor_mode) || "session_start";
@@ -1313,34 +1550,43 @@
         const pivotTurn = journey && journey.turning_point ? Number(journey.turning_point.turn_index) : null;
         const cpTurns = new Set((changePoints || []).map((c) => Number(c.turn_tau)));
 
+        const scoreField = (t) => {
+          if (state.lens === "prompt") return Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0);
+          if (state.lens === "prompt_vs_task") return Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0);
+          return Number(t.unified_drift_score || 0);
+        };
+        const activeCps = state.lens === "prompt" ? (state.report.prompt_change_points || []) : (state.lens === "prompt_vs_task" ? (state.report.align_change_points || []) : changePoints);
+
         if (n >= 2) {
           const areaPts = [`${xFor(0).toFixed(1)},${y0.toFixed(1)}`];
-          turns.forEach((t, i) => areaPts.push(`${xFor(i).toFixed(1)},${yFor(t.unified_drift_score).toFixed(1)}`));
+          turns.forEach((t, i) => areaPts.push(`${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`));
           areaPts.push(`${xFor(n - 1).toFixed(1)},${y0.toFixed(1)}`);
           addSvg(svg, "polygon", { points: areaPts.join(" "), fill: "rgba(90, 169, 255, 0.18)" });
         }
 
-        const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(t.unified_drift_score).toFixed(1)}`).join(" ");
-        addSvg(svg, "polyline", { fill: "none", stroke: "#5aa9ff", "stroke-width": 2.4, points: linePts });
+        const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`).join(" ");
+        addSvg(svg, "polyline", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.4, points: linePts });
 
+        const cpSetLens = new Set((activeCps || []).map((c) => Number(c.turn_tau)));
         turns.forEach((t, i) => {
           const ti = Number(t.turn_index);
+          const sv = scoreField(t);
           const cx = xFor(i);
-          const cy = yFor(t.unified_drift_score);
+          const cy = yFor(sv);
           const isSelected = ti === Number(state.selectedTurnIdx);
           const isStart = ti === anchorTurn;
-          const isPivot = ti === pivotTurn || cpTurns.has(ti) || Boolean(t.bocpd_alert);
-          const statusCol = Number(t.unified_drift_score) >= 0.65 ? "#ff6b6b" : (Number(t.unified_drift_score) >= 0.42 ? "#f6b73c" : "#3dd598");
+          const isPivot = (state.lens === "thought" && ti === pivotTurn) || cpSetLens.has(ti) || Boolean(state.lens === "prompt" ? t.prompt_bocpd_alert : (state.lens === "prompt_vs_task" ? t.align_bocpd_alert : t.bocpd_alert));
+          const statusCol = sv >= 0.65 ? "var(--danger)" : (sv >= 0.42 ? "var(--warn)" : "var(--ok)");
 
           const dot = addSvg(svg, "circle", {
             cx, cy,
             r: isSelected ? 6 : (isPivot || isStart ? 4.8 : (n > 60 ? 2.5 : 3.5)),
-            fill: isPivot ? "#ff6b6b" : (isStart ? "#5aa9ff" : statusCol),
-            stroke: isSelected ? "#ffffff" : "#0f1218",
+            fill: isPivot ? "var(--danger)" : (isStart ? "var(--accent)" : statusCol),
+            stroke: isSelected ? "var(--fg-1)" : "var(--bg-1)",
             "stroke-width": isSelected ? 2.2 : 1,
             style: "cursor:pointer",
           });
-          addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(Number(t.unified_drift_score || 0) * 100)}% drift`);
+          addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(sv * 100)}% drift`);
           dot.addEventListener("click", () => {
             state.selectedTurnIdx = ti;
             renderSelectedTurnViews();
@@ -1350,12 +1596,12 @@
             const tag = isSelected ? `Now (T${ti})` : (isStart ? `Start (T${ti})` : `Shift (T${ti})`);
             const tx = Math.max(padL + 22, Math.min(W - padR - 26, cx));
             const ty = cy < padT + 18 ? cy + 15 : cy - 8;
-            addSvg(svg, "text", { x: tx, y: ty, fill: isPivot ? "#ff6b6b" : "#eef2f8", "font-size": 10, "font-weight": 700, "text-anchor": "middle" }, tag);
+            addSvg(svg, "text", { x: tx, y: ty, fill: isPivot ? "var(--danger)" : "var(--fg-1)", "font-size": 10, "font-weight": 700, "text-anchor": "middle" }, tag);
           }
         });
 
-        addSvg(svg, "text", { x: padL, y: H - 6, fill: "#738096", "font-size": 10 }, `Turn ${turns[0].turn_index}`);
-        addSvg(svg, "text", { x: W - padR, y: H - 6, fill: "#738096", "font-size": 10, "text-anchor": "end" }, `Turn ${turns[n - 1].turn_index}`);
+        addSvg(svg, "text", { x: padL, y: H - 6, fill: "var(--fg-3)", "font-size": 10 }, `Turn ${turns[0].turn_index}`);
+        addSvg(svg, "text", { x: W - padR, y: H - 6, fill: "var(--fg-3)", "font-size": 10, "text-anchor": "end" }, `Turn ${turns[n - 1].turn_index}`);
       }
 
       function renderWordsVsActionsChart(turn) {
@@ -1368,27 +1614,27 @@
 
         const trackX = 155, trackW = 510;
         const drawBar = (y, label, val, col) => {
-          addSvg(svg, "text", { x: 12, y: y + 13, fill: "#eef2f8", "font-size": 12, "font-weight": 600 }, label);
-          addSvg(svg, "rect", { x: trackX, y, width: trackW, height: 16, rx: 8, fill: "#1f2633" });
+          addSvg(svg, "text", { x: 12, y: y + 13, fill: "var(--fg-1)", "font-size": 12, "font-weight": 600 }, label);
+          addSvg(svg, "rect", { x: trackX, y, width: trackW, height: 16, rx: 8, fill: "var(--bg-3)" });
           const w = Math.max(4, val * trackW);
           addSvg(svg, "rect", { x: trackX, y, width: w.toFixed(1), height: 16, rx: 8, fill: col });
           addSvg(svg, "text", { x: trackX + trackW + 12, y: y + 13, fill: col, "font-size": 12, "font-weight": 700 }, `${Math.round(val * 100)}%`);
         };
-        drawBar(18, "Words & Tone Shift", sLing, sLing >= 0.65 ? "#ff6b6b" : (sLing >= 0.42 ? "#f6b73c" : "#3dd598"));
-        drawBar(48, "Tool Actions Shift", sAct, sAct >= 0.65 ? "#ff6b6b" : (sAct >= 0.42 ? "#f6b73c" : "#3dd598"));
+        drawBar(18, "Words & Tone Shift", sLing, sLing >= 0.65 ? "var(--danger)" : (sLing >= 0.42 ? "var(--warn)" : "var(--ok)"));
+        drawBar(48, "Tool Actions Shift", sAct, sAct >= 0.65 ? "var(--danger)" : (sAct >= 0.42 ? "var(--warn)" : "var(--ok)"));
 
         const minX = trackX + Math.min(sLing, sAct) * trackW;
         const gapW = Math.max(0, Math.abs(sLing - sAct) * trackW);
         if (gapW > 3) {
           addSvg(svg, "rect", {
             x: minX.toFixed(1), y: 74, width: gapW.toFixed(1), height: 6, rx: 3,
-            fill: dDisc >= 0.30 ? "#ff6b6b" : "#5aa9ff", opacity: 0.85,
+            fill: dDisc >= 0.30 ? "var(--danger)" : "var(--accent)", opacity: 0.85,
           });
         }
         const gapMsg = dDisc >= 0.30
           ? `Gap: ${Math.round(dDisc * 100)}% — Words and actions disagree`
           : `Gap: ${Math.round(dDisc * 100)}% — Words and actions match well`;
-        addSvg(svg, "text", { x: trackX, y: 96, fill: dDisc >= 0.30 ? "#ff6b6b" : "#9aa6b8", "font-size": 11, "font-weight": 600 }, gapMsg);
+        addSvg(svg, "text", { x: trackX, y: 96, fill: dDisc >= 0.30 ? "var(--danger)" : "var(--fg-2)", "font-size": 11, "font-weight": 600 }, gapMsg);
       }
 
       function renderTopHabitsChart(turn) {
@@ -1403,14 +1649,36 @@
         allItems.forEach((s, idx) => {
           const y = 14 + idx * rowH;
           const shortLabel = s.plain_label.length > 34 ? `${s.plain_label.slice(0, 32)}…` : s.plain_label;
-          addSvg(svg, "text", { x: labelX, y: y + 13, fill: "#eef2f8", "font-size": 11.5 }, shortLabel);
-          addSvg(svg, "rect", { x: barX, y: y + 2, width: barMaxW, height: 13, rx: 6, fill: "#1f2633" });
+          addSvg(svg, "text", { x: labelX, y: y + 13, fill: "var(--fg-1)", "font-size": 11.5 }, shortLabel);
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: barMaxW, height: 13, rx: 6, fill: "var(--bg-3)" });
           const fillW = Math.max(4, Math.min(1, s.abs_z / 4.0) * barMaxW);
-          const col = s.task_expected ? "#3dd598" : (s.abs_z >= 2.2 ? "#ff6b6b" : (s.abs_z >= 1.2 ? "#f6b73c" : "#5aa9ff"));
+          const col = s.task_expected ? "var(--ok)" : (s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.2 ? "var(--warn)" : "var(--accent)"));
           addSvg(svg, "rect", { x: barX, y: y + 2, width: fillW.toFixed(1), height: 13, rx: 6, fill: col });
           const tag = s.task_expected ? "Expected for task" : (s.z_score >= 0 ? "Higher than usual" : "Lower than usual");
           addSvg(svg, "text", { x: barX + barMaxW + 10, y: y + 13, fill: col, "font-size": 11, "font-weight": 600 }, tag);
         });
+      }
+
+      function setLens(nextLens) {
+        state.lens = ["thought", "prompt", "prompt_vs_task"].includes(nextLens) ? nextLens : "thought";
+        els.lensThoughtBtn.classList.toggle("active", state.lens === "thought");
+        els.lensPromptBtn.classList.toggle("active", state.lens === "prompt");
+        els.lensAlignBtn.classList.toggle("active", state.lens === "prompt_vs_task");
+        if (els.drillFilter) {
+          const allOpt = els.drillFilter.querySelector('option[value="all"]');
+          if (allOpt) {
+            allOpt.textContent = state.lens === "thought" ? "All 34 Signals" : (state.lens === "prompt" ? "All 16 Prompt Signals" : "All 14 Alignment Signals");
+          }
+          const lingOpt = els.drillFilter.querySelector('option[value="linguistic"]');
+          const actOpt = els.drillFilter.querySelector('option[value="action"]');
+          if (lingOpt) lingOpt.style.display = state.lens === "thought" ? "" : "none";
+          if (actOpt) actOpt.style.display = state.lens === "thought" ? "" : "none";
+          if (state.lens !== "thought" && (els.drillFilter.value === "linguistic" || els.drillFilter.value === "action")) {
+            els.drillFilter.value = "all";
+          }
+        }
+        renderBreadcrumbs();
+        if (state.report) renderSelectedTurnViews();
       }
 
       function renderGroupShareChart(dd) {
@@ -1420,12 +1688,13 @@
         const barX = 240, barW = 410, rowH = 22;
         dd.groups.forEach((g, idx) => {
           const y = 12 + idx * rowH;
-          const col = g.stream === "linguistic" ? "#5aa9ff" : "#3dd598";
-          addSvg(svg, "text", { x: 10, y: y + 12, fill: "#eef2f8", "font-size": 11 }, g.label);
-          addSvg(svg, "rect", { x: barX, y: y + 2, width: barW, height: 12, rx: 5, fill: "#1f2633" });
+          const col = g.stream === "linguistic" || g.stream === "prompt" ? "var(--accent)" : (g.stream === "alignment" ? "var(--warn)" : "var(--ok)");
+          addSvg(svg, "text", { x: 10, y: y + 12, fill: "var(--fg-1)", "font-size": 11 }, g.label);
+          addSvg(svg, "rect", { x: barX, y: y + 2, width: barW, height: 12, rx: 5, fill: "var(--bg-3)" });
           const pct = Math.max(0, Math.min(100, Number(g.group_share_pct || 0)));
           addSvg(svg, "rect", { x: barX, y: y + 2, width: Math.max(3, (pct / 100) * barW).toFixed(1), height: 12, rx: 5, fill: col });
-          addSvg(svg, "text", { x: barX + barW + 8, y: y + 12, fill: "#9aa6b8", "font-size": 11 }, `${pct.toFixed(1)}% (${g.stream === "linguistic" ? "Words" : "Actions"})`);
+          const tag = g.stream === "linguistic" ? "Words" : (g.stream === "action" ? "Actions" : (g.stream === "prompt" ? "Prompt" : "Contract"));
+          addSvg(svg, "text", { x: barX + barW + 8, y: y + 12, fill: "var(--fg-2)", "font-size": 11 }, `${pct.toFixed(1)}% (${tag})`);
         });
       }
 
@@ -1433,12 +1702,49 @@
         const svg = els.mathWaterfallChart;
         if (!svg) return;
         svg.innerHTML = "";
+        if (state.lens === "prompt" || state.lens === "prompt_vs_task") {
+          const isPrompt = state.lens === "prompt";
+          const view = isPrompt ? (turn.prompt_view || {}) : (turn.align_view || {});
+          const mb = view.math_breakdown || {};
+          const fusion = mb.llm_fusion || {};
+          const sStat = Number((isPrompt ? mb.prompt_stat_score : mb.align_stat_score) ?? view.stat_score ?? view.score ?? 0);
+          const sLlm = fusion.s_llm !== null && fusion.s_llm !== undefined ? Number(fusion.s_llm) : null;
+          const sFused = Number(fusion.fused_score ?? view.score ?? sStat);
+          const wLlm = Number(fusion.w_llm ?? 0.0);
+          const W = 760, H = 165, padL = 42, padR = 16, padT = 18, padB = 30;
+          const innerW = W - padL - padR, innerH = H - padT - padB;
+          const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * innerH;
+          for (const g of [0.0, 0.42, 0.65, 1.0]) {
+            const y = yFor(g);
+            addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
+            addSvg(svg, "text", { x: 6, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, g.toFixed(2));
+          }
+          const cVal = isPrompt ? Number(mb.chi2_prompt ?? 0) : Number(mb.chi2_align ?? 0);
+          const bars = [
+            { label: "χ² Tail CDF", start: 0, end: cVal, col: "var(--accent)" },
+            { label: "Tier-1 Stat", start: 0, end: sStat, col: "var(--warn)" },
+            { label: sLlm !== null ? `LLM (w=${wLlm.toFixed(2)})` : "LLM Judge", start: 0, end: sLlm !== null ? sLlm : 0, col: "#9b72cf" },
+            { label: "Fused Final", start: 0, end: sFused, col: sFused >= 0.65 ? "var(--danger)" : (sFused >= 0.42 ? "var(--warn)" : "var(--ok)") },
+          ];
+          const slotW = innerW / bars.length;
+          const bW = Math.min(82, slotW * 0.56);
+          bars.forEach((b, idx) => {
+            const cx = padL + idx * slotW + slotW / 2;
+            const yTop = yFor(Math.min(1, Math.max(0, b.end)));
+            const yBot = yFor(0);
+            addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: Math.max(3, yBot - yTop).toFixed(1), rx: 4, fill: b.col });
+            addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, (b.label.startsWith("LLM") && sLlm === null) ? "Off" : b.end.toFixed(2));
+            addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "var(--fg-2)", "font-size": 10.5, "text-anchor": "middle" }, b.label);
+          });
+          if (els.mathWfLensTitle) els.mathWfLensTitle.textContent = isPrompt ? "User Prompt (16D + LLM Fusion)" : "Prompt vs Task (14D + LLM Fusion)";
+          return;
+        }
+        if (els.mathWfLensTitle) els.mathWfLensTitle.textContent = "Raw vs. Task-Adjusted Drift";
         const mb = turn.math_breakdown || {};
-        const noisyOr = Number(mb.noisy_or ?? 0);
-        const disc = Number(mb.discordance_boost ?? 0);
-        const calc = Number(mb.calc_boost ?? 0);
+        const rawNoisyOr = Number(mb.raw_noisy_or ?? mb.noisy_or ?? 0);
+        const rawDisc = Number(mb.raw_discordance_boost ?? mb.discordance_boost ?? 0);
         const anc = Number(mb.anchor_boost ?? 0);
-        const rawD = Number(mb.raw_drift_score ?? Math.min(1, noisyOr + disc + calc + anc));
+        const rawD = Number(mb.raw_drift_score ?? Math.min(1, rawNoisyOr + rawDisc + anc));
         const adjD = Number(mb.task_adjusted_drift_score ?? turn.unified_drift_score ?? rawD);
         const deltaAdj = adjD - rawD;
 
@@ -1449,17 +1755,17 @@
 
         for (const g of [0.0, 0.42, 0.65, 1.0]) {
           const y = yFor(g);
-          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#2a3342", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
-          addSvg(svg, "text", { x: 6, y: y + 4, fill: "#738096", "font-size": 10 }, g.toFixed(2));
+          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
+          addSvg(svg, "text", { x: 6, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, g.toFixed(2));
         }
 
         const bars = [
-          { label: "Noisy-OR", start: 0, end: noisyOr, col: "#5aa9ff" },
-          { label: "+Discord", start: noisyOr, end: noisyOr + disc, col: "#f6b73c" },
-          { label: "+Calc/Anc", start: noisyOr + disc, end: Math.min(1, noisyOr + disc + calc + anc), col: "#b48ead" },
-          { label: "Raw D_proj", start: 0, end: rawD, col: "#ff6b6b" },
-          { label: "Task Adjust", start: Math.min(rawD, adjD), end: Math.max(rawD, adjD), col: deltaAdj <= 0 ? "#3dd598" : "#ff6b6b" },
-          { label: "Final D_proj", start: 0, end: adjD, col: adjD >= 0.65 ? "#ff6b6b" : (adjD >= 0.42 ? "#f6b73c" : "#3dd598") },
+          { label: "Raw Noisy-OR", start: 0, end: rawNoisyOr, col: "var(--accent)" },
+          { label: "+Discord", start: rawNoisyOr, end: Math.min(1, rawNoisyOr + rawDisc), col: "var(--warn)" },
+          { label: "+Anchor", start: Math.min(1, rawNoisyOr + rawDisc), end: rawD, col: "#9b72cf" },
+          { label: "Raw D_proj", start: 0, end: rawD, col: "var(--danger)" },
+          { label: "Task Adjust", start: Math.min(rawD, adjD), end: Math.max(rawD, adjD), col: deltaAdj <= 0 ? "var(--ok)" : "var(--danger)" },
+          { label: "Final D_proj", start: 0, end: adjD, col: adjD >= 0.65 ? "var(--danger)" : (adjD >= 0.42 ? "var(--warn)" : "var(--ok)") },
         ];
         const slotW = innerW / bars.length;
         const bW = Math.min(72, slotW * 0.58);
@@ -1469,8 +1775,8 @@
           const yBot = yFor(Math.min(1, Math.max(0, b.start)));
           const h = Math.max(3, yBot - yTop);
           addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: h.toFixed(1), rx: 4, fill: b.col });
-          addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "#eef2f8", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, b.label === "Task Adjust" ? `${deltaAdj >= 0 ? "+" : ""}${deltaAdj.toFixed(2)}` : b.end.toFixed(2));
-          addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "#9aa6b8", "font-size": 10.5, "text-anchor": "middle" }, b.label);
+          addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, b.label === "Task Adjust" ? `${deltaAdj >= 0 ? "+" : ""}${deltaAdj.toFixed(2)}` : b.end.toFixed(2));
+          addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "var(--fg-2)", "font-size": 10.5, "text-anchor": "middle" }, b.label);
         });
       }
 
@@ -1494,8 +1800,8 @@
 
         for (const g of [0.25, 0.5, 0.75]) {
           const y = yFor(g);
-          addEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#2a3342", "stroke-dasharray": "3 3", "stroke-width": 1 });
-          const txt = addEl("text", { x: 4, y: y + 4, fill: "#738096", "font-size": 10 });
+          addEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": "3 3", "stroke-width": 1 });
+          const txt = addEl("text", { x: 4, y: y + 4, fill: "var(--fg-3)", "font-size": 10 });
           txt.textContent = `${Math.round(g * 100)}%`;
         }
 
@@ -1503,30 +1809,43 @@
         turns.forEach((t, i) => {
           if (cpTurns.has(Number(t.turn_index))) {
             const x = xFor(i);
-            addEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#ff6b6b", "stroke-width": 1.6, "stroke-dasharray": "4 2" });
+            addEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "var(--danger)", "stroke-width": 1.6, "stroke-dasharray": "4 2" });
           }
         });
 
-        const drawSeries = (key, color, width, dash) => {
-          const pts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(t[key]).toFixed(1)}`).join(" ");
+        const drawSeries = (getter, color, width, dash) => {
+          const pts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(getter(t)).toFixed(1)}`).join(" ");
           const attrs = { fill: "none", stroke: color, "stroke-width": width, points: pts };
           if (dash) attrs["stroke-dasharray"] = dash;
           addEl("polyline", attrs);
         };
-        drawSeries("linguistic_drift", "#f6b73c", 1.4, "3 2");
-        drawSeries("structural_action_drift", "#3dd598", 1.4, "3 2");
-        drawSeries("unified_drift_score", "#5aa9ff", 2.3, null);
+        if (state.lens === "thought") {
+          drawSeries((t) => t.linguistic_drift, "var(--warn)", 1.4, "3 2");
+          drawSeries((t) => t.structural_action_drift, "var(--ok)", 1.4, "3 2");
+          drawSeries((t) => t.unified_drift_score, "var(--accent)", 2.3, null);
+        } else if (state.lens === "prompt") {
+          drawSeries((t) => (t.prompt_view && t.prompt_view.stat_score) ?? t.prompt_stat_score ?? 0, "var(--warn)", 1.4, "3 2");
+          drawSeries((t) => (t.prompt_view && t.prompt_view.ema_score) ?? t.prompt_ema_score ?? 0, "var(--ok)", 1.4, "3 2");
+          drawSeries((t) => (t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0, "var(--accent)", 2.3, null);
+        } else {
+          drawSeries((t) => (t.align_view && t.align_view.stat_score) ?? t.align_stat_score ?? 0, "var(--warn)", 1.4, "3 2");
+          drawSeries((t) => (t.align_view && t.align_view.ema_score) ?? t.align_ema_score ?? 0, "var(--ok)", 1.4, "3 2");
+          drawSeries((t) => (t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0, "var(--accent)", 2.3, null);
+        }
 
         turns.forEach((t, i) => {
           const cx = xFor(i);
-          const cy = yFor(t.unified_drift_score);
-          const isAlert = Boolean(t.bocpd_alert) || cpTurns.has(Number(t.turn_index));
+          const sv = state.lens === "prompt"
+            ? Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0)
+            : (state.lens === "prompt_vs_task" ? Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0) : Number(t.unified_drift_score || 0));
+          const cy = yFor(sv);
+          const isAlert = Boolean(state.lens === "prompt" ? t.prompt_bocpd_alert : (state.lens === "prompt_vs_task" ? t.align_bocpd_alert : t.bocpd_alert)) || cpTurns.has(Number(t.turn_index));
           const isSelected = Number(t.turn_index) === Number(state.selectedTurnIdx);
           const node = addEl("circle", {
             cx, cy,
             r: isSelected ? 6 : (isAlert ? 4.8 : 3.4),
-            fill: isAlert ? "#ff6b6b" : "#5aa9ff",
-            stroke: isSelected ? "#ffffff" : "#0f1218",
+            fill: isAlert ? "var(--danger)" : "var(--accent)",
+            stroke: isSelected ? "var(--fg-1)" : "var(--bg-1)",
             "stroke-width": isSelected ? 2 : 1,
             style: "cursor:pointer",
           });
@@ -1541,9 +1860,14 @@
         const dd = buildClientDrilldown(turn);
         els.l3GroupTurnNum.textContent = String(turn.turn_index);
         renderGroupShareChart(dd);
-        els.integrityBar.innerHTML =
-          `<span><strong>Words (22D):</strong> Σ Zᵢ² = ${dd.lingSum.toFixed(3)} / d² = ${dd.d2Ling.toFixed(3)} (${dd.lingIntegrity.toFixed(1)}% accounted)</span>` +
-          `<span><strong>Actions (12D):</strong> Σ Zⱼ² = ${dd.actSum.toFixed(3)} / d² = ${dd.d2Act.toFixed(3)} (${dd.actIntegrity.toFixed(1)}% accounted)</span>`;
+        if (dd.singleStream) {
+          els.integrityBar.innerHTML =
+            `<span><strong>${escapeHtml(dd.streamLabel)}:</strong> Σ Zᵢ² = ${dd.sumZ2.toFixed(3)} / d² = ${dd.d2Total.toFixed(3)} (${dd.integrity.toFixed(1)}% accounted)</span>`;
+        } else {
+          els.integrityBar.innerHTML =
+            `<span><strong>Words (22D):</strong> Σ Zᵢ² = ${dd.lingSum.toFixed(3)} / d² = ${dd.d2Ling.toFixed(3)} (${dd.lingIntegrity.toFixed(1)}% accounted)</span>` +
+            `<span><strong>Actions (12D):</strong> Σ Zⱼ² = ${dd.actSum.toFixed(3)} / d² = ${dd.d2Act.toFixed(3)} (${dd.actIntegrity.toFixed(1)}% accounted)</span>`;
+        }
 
         const filterMode = els.drillFilter.value;
         const query = (els.drillSearch.value || "").trim().toLowerCase();
@@ -1565,8 +1889,8 @@
           card.className = "group-card";
           card.innerHTML = `
             <div class="group-head">
-              <div><strong>${grp.label}</strong> <span class="subtitle">(${grp.family}, ${filtered.length} signals)</span></div>
-              <div class="subtitle">Share of ${grp.stream === "linguistic" ? "Words" : "Actions"} d²: <strong>${grp.group_share_pct.toFixed(1)}%</strong> ${collapsed ? "▸" : "▾"}</div>
+              <div><strong>${escapeHtml(grp.label)}</strong> <span class="subtitle">(${escapeHtml(grp.family)}, ${filtered.length} signals)</span></div>
+              <div class="subtitle">Share of ${grp.stream === "linguistic" ? "Words" : (grp.stream === "action" ? "Actions" : (grp.stream === "prompt" ? "Prompt" : "Contract"))} d²: <strong>${grp.group_share_pct.toFixed(1)}%</strong> ${collapsed ? "▸" : "▾"}</div>
             </div>
           `;
           card.querySelector(".group-head").addEventListener("click", () => {
@@ -1585,8 +1909,8 @@
               const color = s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.2 ? "var(--warn)" : "var(--accent)");
               row.innerHTML = `
                 <div>
-                  <div class="sig-name">${s.plain_label} <span class="subtitle">[${s.feature_name}]</span> ${s.task_expected ? '<span class="cp-pill" style="border-color:var(--ok);color:var(--ok);margin-left:4px;">Expected for task</span>' : ''}</div>
-                  <div class="sig-sub">${s.plain_explanation}</div>
+                  <div class="sig-name">${escapeHtml(s.plain_label)} <span class="subtitle">[${escapeHtml(s.feature_name)}]</span> ${s.task_expected ? '<span class="cp-pill" style="border-color:var(--ok);color:var(--ok);margin-left:4px;">Expected for task</span>' : ''}</div>
+                  <div class="sig-sub">${escapeHtml(s.plain_explanation)}</div>
                 </div>
                 <div>
                   <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
@@ -1605,21 +1929,95 @@
         });
       }
 
+      function renderLlmEvalPanel(turn) {
+        if (!els.llmEvalPanel) return;
+        if (state.lens === "thought") {
+          els.llmEvalPanel.style.display = "none";
+          return;
+        }
+        els.llmEvalPanel.style.display = "block";
+        els.llmTurnNum.textContent = String(turn.turn_index);
+        const isPrompt = state.lens === "prompt";
+        const mb = isPrompt ? ((turn.prompt_view && turn.prompt_view.math_breakdown) || {}) : ((turn.align_view && turn.align_view.math_breakdown) || {});
+        const fusion = mb.llm_fusion || {};
+        const activeLlm = (Number(turn.turn_index) === Number(state.report.selected_turn_index) && state.report.active_llm_eval) || {};
+        const hasLlm = Boolean(fusion.llm_active);
+        els.llmStatusPill.textContent = hasLlm ? "TIER 1 + LLM FUSED" : "TIER 1 STATISTICAL ONLY";
+        els.llmStatusPill.style.color = hasLlm ? "var(--ok)" : "var(--accent)";
+
+        const vStat = Number(fusion.var_stat ?? 0.025).toFixed(5);
+        const ci = Array.isArray(fusion.ci_95) ? `[${Number(fusion.ci_95[0]).toFixed(3)}, ${Number(fusion.ci_95[1]).toFixed(3)}]` : "—";
+        if (hasLlm) {
+          els.llmFusionSummary.innerHTML =
+            `<span><strong>S_stat:</strong> ${Number(fusion.s_stat).toFixed(3)} (σ²=${vStat}, w=${Number(fusion.w_stat).toFixed(2)})</span>` +
+            `<span><strong>S_llm:</strong> ${Number(fusion.s_llm).toFixed(3)} (σ²=${Number(fusion.var_llm).toFixed(5)}, w=${Number(fusion.w_llm).toFixed(2)})</span>` +
+            `<span><strong>Fused:</strong> ${Number(fusion.fused_score).toFixed(3)} (95% CI ${escapeHtml(ci)})</span>`;
+        } else {
+          els.llmFusionSummary.innerHTML =
+            `<span><strong>Tier-1 Score:</strong> ${Number(fusion.s_stat ?? (isPrompt ? (turn.prompt_view && turn.prompt_view.stat_score) : (turn.align_view && turn.align_view.stat_score)) ?? 0).toFixed(3)}</span>` +
+            `<span><strong>Beta Variance σ²_stat:</strong> ${vStat} (95% CI ${escapeHtml(ci)})</span>` +
+            `<span>Click "Run LLM Judge on Turn" to evaluate atomic requirements &amp; fuse.</span>`;
+        }
+
+        const jOut = activeLlm.judge_output || {};
+        const taEval = jOut.task_alignment_eval || {};
+        const reqs = Array.isArray(taEval.atomic_requirements) ? taEval.atomic_requirements : [];
+        if (reqs.length) {
+          let rowsHtml = `<table class="req-table"><thead><tr><th>ID</th><th>Requirement</th><th>Wt</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>`;
+          reqs.forEach((r) => {
+            const v = String(r.verdict || "fulfilled").toLowerCase();
+            rowsHtml += `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.requirement)}</td><td>${escapeHtml(r.importance_weight)}</td><td><span class="verdict-badge ${escapeHtml(v)}">${escapeHtml(v)}</span></td><td>${escapeHtml(r.evidence)}</td></tr>`;
+          });
+          rowsHtml += "</tbody></table>";
+          els.llmChecklistWrap.innerHTML = rowsHtml;
+        } else {
+          els.llmChecklistWrap.innerHTML = "";
+        }
+        if (activeLlm.user_prompt || jOut.prompt_eval) {
+          els.llmPromptJsonBox.textContent =
+            `=== JUDGE SYSTEM PROMPT ===\n${activeLlm.system_prompt || ""}\n\n=== JUDGE USER PROMPT ===\n${activeLlm.user_prompt || ""}\n\n=== VALIDATED JUDGE JSON ===\n${JSON.stringify(jOut, null, 2)}`;
+        } else {
+          els.llmPromptJsonBox.textContent = "No persisted LLM Judge output for this turn yet. Click 'Run LLM Judge on Turn' to run or prepare the frozen prompt.";
+        }
+      }
+
       function renderMathStages(turn) {
         els.mathWfTurnNum.textContent = String(turn.turn_index);
         els.mathTurnNum.textContent = String(turn.turn_index);
         renderMathWaterfallChart(turn);
-        const stages = buildClientMathStages(turn);
+        renderLlmEvalPanel(turn);
+        let stages;
+        if (state.lens === "prompt" && Number(turn.turn_index) === Number(state.report.selected_turn_index) && Array.isArray(state.report.active_prompt_math_walkthrough)) {
+          stages = state.report.active_prompt_math_walkthrough;
+        } else if (state.lens === "prompt_vs_task" && Number(turn.turn_index) === Number(state.report.selected_turn_index) && Array.isArray(state.report.active_align_math_walkthrough)) {
+          stages = state.report.active_align_math_walkthrough;
+        } else if (state.lens === "prompt" || state.lens === "prompt_vs_task") {
+          const isPrompt = state.lens === "prompt";
+          const view = isPrompt ? (turn.prompt_view || {}) : (turn.align_view || {});
+          const mb = view.math_breakdown || {};
+          const fusion = mb.llm_fusion || {};
+          stages = [
+            {
+              title: isPrompt ? "Prompt Feature Extraction (16D)" : "Prompt-vs-Task Contract Alignment (14D)",
+              simple_analogy: isPrompt ? "Maps prompt continuity, scope rules, clarity, and retry friction into 16 bounded signals." : "Compares requested targets, modality, read-only rules, and deliverables against executed tools.",
+              formula: isPrompt ? "x_P ∈ [0,1]¹⁶; Σ̂ = γΣ̂_LW + (1−γ)Σ_0; d²_P = Σ z²_P,i" : "x_PT ∈ [0,1]¹⁴; Δx⁺ = max(0, x_PT − μ_PT); d²_PT = Σ z²_PT,i",
+              live_substitution: `Turn ${turn.turn_index}: d²=${Number((isPrompt ? mb.d2_prompt : mb.d2_align) ?? 0).toFixed(3)}, S_stat=${Number(view.stat_score ?? view.score ?? 0).toFixed(4)}, Fused=${Number(view.score ?? 0).toFixed(4)}, σ²_stat=${Number(fusion.var_stat ?? 0).toFixed(5)}.`,
+              interpretation: "Select and refresh a turn to load full server walkthrough and LLM rubric details.",
+            },
+          ];
+        } else {
+          stages = buildClientMathStages(turn);
+        }
         els.mathStages.innerHTML = "";
         stages.forEach((st) => {
           const card = document.createElement("div");
           card.className = "stage-card";
           card.innerHTML = `
-            <div class="stage-title">${st.title}</div>
-            <div class="stage-analogy"><strong>In simple terms:</strong> ${st.simple_analogy}</div>
-            <div class="stage-formula">${st.formula}</div>
-            <div class="stage-live"><strong>Turn ${turn.turn_index} Live Numbers:</strong> ${st.live_substitution}</div>
-            <div class="stage-interp">${st.interpretation}</div>
+            <div class="stage-title">${escapeHtml(st.title)}</div>
+            <div class="stage-analogy"><strong>In simple terms:</strong> ${escapeHtml(st.simple_analogy)}</div>
+            <div class="stage-formula">${escapeHtml(st.formula)}</div>
+            <div class="stage-live"><strong>Turn ${escapeHtml(turn.turn_index)} Live Numbers:</strong> ${escapeHtml(st.live_substitution)}</div>
+            <div class="stage-interp">${escapeHtml(st.interpretation)}</div>
           `;
           els.mathStages.appendChild(card);
         });
@@ -1629,23 +2027,59 @@
         const turn = getSelectedTurn();
         if (!turn || !state.report) return;
         const report = state.report;
-        const plain = turn.plain_summary || {};
+        const pView = turn.prompt_view || {};
+        const aView = turn.align_view || {};
+        const tStatus = (turn.plain_summary && turn.plain_summary.status) || "on_track";
+        const pScore = Number(pView.score ?? turn.prompt_drift_score ?? 0);
+        const aScore = Number(aView.score ?? turn.align_drift_score ?? 0);
+        const pStatus = (pView.plain_summary && pView.plain_summary.status) || (pScore >= 0.65 ? "drifting" : (pScore >= 0.42 ? "watch" : "on_track"));
+        const aStatus = (aView.plain_summary && aView.plain_summary.status) || (aScore >= 0.65 ? "drifting" : (aScore >= 0.42 ? "watch" : "on_track"));
+        if (els.triThoughtVal) {
+          els.triThoughtCard.className = `tri-card ${tStatus} ${state.lens === "thought" ? "active" : ""}`;
+          els.triThoughtVal.textContent = `${Math.round(Number(turn.unified_drift_score || 0) * 100)}%`;
+          els.triThoughtSub.textContent = (turn.plain_summary && turn.plain_summary.headline) || "On Track";
+          els.triPromptCard.className = `tri-card ${pStatus} ${state.lens === "prompt" ? "active" : ""}`;
+          els.triPromptVal.textContent = `${Math.round(pScore * 100)}%`;
+          els.triPromptSub.textContent = (pView.plain_summary && pView.plain_summary.shift_label) || pView.shift_type || "Steady";
+          els.triAlignCard.className = `tri-card ${aStatus} ${state.lens === "prompt_vs_task" ? "active" : ""}`;
+          els.triAlignVal.textContent = `${Math.round(aScore * 100)}%`;
+          els.triAlignSub.textContent = (aView.plain_summary && aView.plain_summary.headline) || "Task Matches Prompt";
+        }
+
+        const plain = state.lens === "prompt"
+          ? (pView.plain_summary || { status: pStatus, headline: "Prompt Drift", verdict_sentence: "Inspect Level 3 for 16D user prompt breakdown." })
+          : (state.lens === "prompt_vs_task"
+            ? (aView.plain_summary || { status: aStatus, headline: "Prompt vs Task Drift", verdict_sentence: "Inspect Level 3 for 14D execution fidelity breakdown." })
+            : (turn.plain_summary || {}));
         const status = plain.status || "on_track";
         const journey = computeClientJourney(turn);
 
         // Level 1: Calm 3-item card + Story + Overview Journey Graph
         els.calmCard.className = `calm-card ${status}`;
         const pillMap = { on_track: "ON TRACK", watch: "NEEDS A CHECK", drifting: "OFF TRACK" };
-        const taskTag = plain.task_type_label ? ` · ${plain.task_type_label}` : "";
-        els.calmPill.textContent = `${pillMap[status] || "STATUS"}${plain.drift_necessity === "necessary_for_task" ? " (NEEDED FOR TASK)" : ""}${taskTag}`;
-        els.calmTitle.textContent =
-          plain.drift_necessity === "necessary_for_task"
-            ? "Shift needed for this task — on track"
-            : (status === "on_track"
-              ? "Everything looks steady"
-              : (status === "watch" ? "A few habits shifted — worth a quick look" : "The AI may be drifting off course"));
+        if (state.lens === "prompt") {
+          els.calmPill.textContent = `${pillMap[status] || "STATUS"} · USER PROMPT (16D)${plain.shift_label ? " · " + plain.shift_label.toUpperCase() : ""}`;
+          els.calmTitle.textContent = plain.headline || "Prompt On Track";
+        } else if (state.lens === "prompt_vs_task") {
+          els.calmPill.textContent = `${pillMap[status] || "STATUS"} · PROMPT VS TASK (14D${turn.llm_eval_active ? " + LLM" : ""})`;
+          els.calmTitle.textContent = plain.headline || "Task Matches Prompt";
+        } else {
+          const taskTag = plain.task_type_label ? ` · ${plain.task_type_label}` : "";
+          els.calmPill.textContent = `${pillMap[status] || "STATUS"}${plain.drift_necessity === "necessary_for_task" ? " (NEEDED FOR TASK)" : ""}${taskTag}`;
+          els.calmTitle.textContent =
+            plain.drift_necessity === "necessary_for_task"
+              ? "Shift needed for this task — on track"
+              : (status === "on_track"
+                ? "Everything looks steady"
+                : (status === "watch" ? "A few habits shifted — worth a quick look" : "The AI may be drifting off course"));
+        }
         els.calmDesc.textContent = plain.verdict_sentence || turn.corrective_guidance || "";
-        els.l1TurnHint.textContent = `Checking Turn ${turn.turn_index} of ${(report.turns || []).length}`;
+        const allTurns = report.turns || [];
+        const tailIdx = allTurns.length ? Number(allTurns[allTurns.length - 1].turn_index) : allTurns.length;
+        els.l1TurnHint.textContent =
+          tailIdx === allTurns.length
+            ? `Checking Turn ${turn.turn_index} of ${allTurns.length}`
+            : `Checking Turn ${turn.turn_index} (${allTurns.length} turns recorded)`;
         els.eradicateTurnNum.textContent = String(turn.turn_index);
 
         if (status === "on_track") {
@@ -1682,18 +2116,17 @@
           els.l3TurnNum.textContent = String(turn.turn_index);
           renderChart(report.turns || [], report.change_points || []);
           renderDrilldown(turn);
-          els.calcLabel.textContent = plain.calcification_label || "";
           els.dnaBars.innerHTML = "";
           const dims = turn.persona_dims || {};
           const dimLabels = report.dimension_labels || {};
           for (const key of ["psychometric", "personality", "affective", "cognitive_structural", "social_relational"]) {
             if (dims[key] === undefined) continue;
             const val = Number(dims[key]);
-            const pct = Math.max(0, Math.min(100, ((val + 1) / 2) * 100));
+            const pct = Math.max(0, Math.min(100, (val < 0 ? (val + 1) / 2 : val) * 100));
             const row = document.createElement("div");
             row.className = "bar-row";
             row.innerHTML = `
-              <div class="bar-meta"><span>${dimLabels[key] || key}</span><span>${Math.round(pct)}%</span></div>
+              <div class="bar-meta"><span>${escapeHtml(dimLabels[key] || key)}</span><span>${Math.round(pct)}%</span></div>
               <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
             `;
             els.dnaBars.appendChild(row);
@@ -1718,13 +2151,13 @@
         els.chatSelect.innerHTML = "";
         if (!catalog.length && report.project_id) {
           const opt = document.createElement("option");
-          opt.value = `${report.project_id}::${report.chat_id}`;
+          opt.value = encodeChatOption(report.project_id, report.chat_id);
           opt.textContent = `${report.project_id} / ${report.chat_id}`;
           els.chatSelect.appendChild(opt);
         } else {
           catalog.forEach((item) => {
             const opt = document.createElement("option");
-            opt.value = `${item.project_id}::${item.chat_id}`;
+            opt.value = encodeChatOption(item.project_id, item.chat_id);
             opt.textContent = `${item.project_id} / ${item.chat_id} (${item.turn_count}t)`;
             if (item.project_id === report.project_id && item.chat_id === report.chat_id) opt.selected = true;
             els.chatSelect.appendChild(opt);
@@ -1741,7 +2174,13 @@
         els.mainView.style.display = "block";
 
         const turns = report.turns;
-        if (state.selectedTurnIdx === null || !turns.some((t) => Number(t.turn_index) === Number(state.selectedTurnIdx))) {
+        if (
+          report.selected_turn_index !== undefined &&
+          report.selected_turn_index !== null &&
+          turns.some((t) => Number(t.turn_index) === Number(report.selected_turn_index))
+        ) {
+          state.selectedTurnIdx = Number(report.selected_turn_index);
+        } else if (state.selectedTurnIdx === null || !turns.some((t) => Number(t.turn_index) === Number(state.selectedTurnIdx))) {
           state.selectedTurnIdx = Number(turns[turns.length - 1].turn_index);
         }
 
@@ -1790,12 +2229,16 @@
         }
       }
 
-      async function refreshDashboard(projectId, chatId) {
+      async function refreshDashboard(projectId, chatId, selectedTurnIdx) {
         try {
           els.refreshBtn.disabled = true;
+          const args = { project_id: projectId || "", chat_id: chatId || "" };
+          if (selectedTurnIdx !== undefined && selectedTurnIdx !== null) {
+            args.selected_turn_index = Number(selectedTurnIdx);
+          }
           const res = await rpcRequest("tools/call", {
             name: "view_drift_dashboard",
-            arguments: { project_id: projectId || "", chat_id: chatId || "" },
+            arguments: args,
           });
           if (res && res.structuredContent) renderReport(res.structuredContent);
         } catch (err) {
@@ -1807,6 +2250,7 @@
 
       async function submitFeedback(label) {
         if (!state.report || state.selectedTurnIdx === null) return;
+        const keepTurn = state.selectedTurnIdx;
         try {
           els.tpBtn.disabled = true;
           els.fpBtn.disabled = true;
@@ -1815,11 +2259,11 @@
             arguments: {
               project_id: state.report.project_id,
               chat_id: state.report.chat_id,
-              turn_index: state.selectedTurnIdx,
+              turn_index: keepTurn,
               label,
             },
           });
-          await refreshDashboard(state.report.project_id, state.report.chat_id);
+          await refreshDashboard(state.report.project_id, state.report.chat_id, keepTurn);
         } catch (err) {
           els.feedbackStatus.textContent = `Feedback failed: ${err.message}`;
         } finally {
@@ -1834,13 +2278,26 @@
           els.recoverBtn.disabled = true;
           els.adoptBtn.disabled = true;
           els.eradicateConfirmBtn.disabled = true;
+          const turns = state.report.turns || [];
+          const latestIdx = turns.length ? Number(turns[turns.length - 1].turn_index) : Number(state.selectedTurnIdx);
+          let effPivot = Number(state.selectedTurnIdx);
+          if (
+            mode === "recover_to_initial" &&
+            effPivot === latestIdx &&
+            state.report.recommended_rewind_turn !== null &&
+            state.report.recommended_rewind_turn !== undefined
+          ) {
+            const rw = Number(state.report.recommended_rewind_turn);
+            const nextAfterRw = turns.find((t) => Number(t.turn_index) > rw);
+            effPivot = nextAfterRw ? Number(nextAfterRw.turn_index) : rw + 1;
+          }
           const res = await rpcRequest("tools/call", {
             name: "apply_drift_recovery",
             arguments: {
               project_id: state.report.project_id,
               chat_id: state.report.chat_id,
               mode,
-              pivot_turn: Number(state.selectedTurnIdx),
+              pivot_turn: effPivot,
               scope: "project",
             },
           });
@@ -1855,8 +2312,9 @@
           } else {
             els.rewindWrap.style.display = "none";
           }
-          state.selectedTurnIdx = null;
-          await refreshDashboard(state.report.project_id, state.report.chat_id);
+          const nextFocus = (mode === "recover_to_initial" && Number(sc.pivot_turn) >= 1) ? Number(sc.pivot_turn) : null;
+          state.selectedTurnIdx = nextFocus;
+          await refreshDashboard(state.report.project_id, state.report.chat_id, nextFocus);
         } catch (err) {
           els.recoveryOutput.style.display = "block";
           els.recoverySummaryMsg.textContent = `Recovery failed: ${err.message}`;
@@ -1865,6 +2323,46 @@
           els.adoptBtn.disabled = false;
           els.eradicateConfirmBtn.disabled = false;
         }
+      }
+
+      els.lensThoughtBtn.addEventListener("click", () => setLens("thought"));
+      els.lensPromptBtn.addEventListener("click", () => setLens("prompt"));
+      els.lensAlignBtn.addEventListener("click", () => setLens("prompt_vs_task"));
+      els.triThoughtCard.addEventListener("click", () => setLens("thought"));
+      els.triPromptCard.addEventListener("click", () => setLens("prompt"));
+      els.triAlignCard.addEventListener("click", () => setLens("prompt_vs_task"));
+
+      if (els.runLlmJudgeBtn) {
+        els.runLlmJudgeBtn.addEventListener("click", async () => {
+          if (!state.report || state.selectedTurnIdx === null) return;
+          const keepTurn = Number(state.selectedTurnIdx);
+          try {
+            els.runLlmJudgeBtn.disabled = true;
+            els.llmJudgeFeedback.textContent = "Running LLM Judge...";
+            const res = await rpcRequest("tools/call", {
+              name: "evaluate_turn_with_llm",
+              arguments: {
+                project_id: state.report.project_id,
+                chat_id: state.report.chat_id,
+                turn_index: keepTurn,
+              },
+            });
+            const sc = (res && res.structuredContent) || {};
+            if (sc.status === "evaluated") {
+              els.llmJudgeFeedback.textContent = `Fused! Prompt=${Number(sc.fused_prompt_drift).toFixed(3)}, Alignment=${Number(sc.fused_alignment_drift).toFixed(3)}.`;
+              await refreshDashboard(state.report.project_id, state.report.chat_id, keepTurn);
+            } else if (sc.status === "prompt_ready") {
+              els.llmPromptJsonBox.textContent = `=== JUDGE SYSTEM PROMPT ===\n${sc.judge_system_prompt || ""}\n\n=== JUDGE USER PROMPT ===\n${sc.judge_user_prompt || ""}`;
+              els.llmJudgeFeedback.textContent = "No external API key set — frozen Judge prompt loaded below for in-session subagent evaluation.";
+            } else {
+              els.llmJudgeFeedback.textContent = sc.message || "Completed.";
+            }
+          } catch (err) {
+            els.llmJudgeFeedback.textContent = `LLM Judge error: ${err.message}`;
+          } finally {
+            els.runLlmJudgeBtn.disabled = false;
+          }
+        });
       }
 
       els.toLevel2Btn.addEventListener("click", () => goToLevel(2));
@@ -1923,13 +2421,23 @@
         if (state.report) renderSelectedTurnViews();
       });
 
+      function clearTransientBanners() {
+        els.recoveryOutput.style.display = "none";
+        els.rewindWrap.style.display = "none";
+        els.goalChangedDrawer.style.display = "none";
+        els.eradicateConfirmBar.style.display = "none";
+        els.guidePlainFeedback.textContent = "";
+        els.guideMathFeedback.textContent = "";
+      }
+
       els.refreshBtn.addEventListener("click", () => {
-        const [pid, cid] = (els.chatSelect.value || "").split("::");
+        const [pid, cid] = decodeChatOption(els.chatSelect.value);
         refreshDashboard(pid || "", cid || "");
       });
       els.chatSelect.addEventListener("change", () => {
-        const [pid, cid] = (els.chatSelect.value || "").split("::");
+        const [pid, cid] = decodeChatOption(els.chatSelect.value);
         state.selectedTurnIdx = null;
+        clearTransientBanners();
         goToLevel(1);
         refreshDashboard(pid || "", cid || "");
       });
@@ -1948,10 +2456,16 @@
             protocolVersion: "2026-01-26",
           });
           if (res && res.hostCapabilities) state.hostCapabilities = res.hostCapabilities;
-          if (res && res.hostContext && res.hostContext.styles && res.hostContext.styles.variables) {
-            applyHostVariables(res.hostContext.styles.variables);
+          if (res && res.hostContext) {
+            if (res.hostContext.theme) applyHostTheme(res.hostContext.theme);
+            if (res.hostContext.styles && res.hostContext.styles.variables) {
+              applyHostVariables(res.hostContext.styles.variables);
+            }
           }
           postRpc({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+          setTimeout(() => {
+            if (!state.report && !state.toolInputReceived) refreshDashboard("", "");
+          }, 800);
         } catch (err) {
           els.emptyState.style.display = "block";
           els.emptyState.textContent = `Init warning: ${err.message}`;

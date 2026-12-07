@@ -69,7 +69,9 @@ class OnlineBOCPD:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> OnlineBOCPD:
+    def from_dict(cls, data: dict[str, Any] | None) -> OnlineBOCPD:
+        if not isinstance(data, dict):
+            return cls()
         inst = cls(
             hazard_lambda=1.0 / max(1e-6, float(data.get("hazard", 1.0 / 16.0))),
             mu0=float(data.get("mu0", 0.22)),
@@ -79,18 +81,21 @@ class OnlineBOCPD:
             changepoint_threshold=float(data.get("changepoint_threshold", 0.42)),
             max_run_length=int(data.get("max_run_length", 250)),
         )
-        inst.log_run_probs = np.asarray(data["log_run_probs"], dtype=np.float64)
-        inst.mu = np.asarray(data["mu"], dtype=np.float64)
-        inst.kappa = np.asarray(data["kappa"], dtype=np.float64)
-        inst.alpha = np.asarray(data["alpha"], dtype=np.float64)
-        inst.beta = np.asarray(data["beta"], dtype=np.float64)
-        inst.step_count = int(data.get("step_count", 0))
-        inst.prev_map_run_length = int(data.get("prev_map_run_length", 0))
+        required_keys = ("log_run_probs", "mu", "kappa", "alpha", "beta")
+        if not all(isinstance(data.get(k), list) and len(data[k]) > 0 for k in required_keys):
+            return inst
+        arrs = [np.asarray(data[k], dtype=np.float64) for k in required_keys]
+        lengths = {a.shape[0] for a in arrs if a.ndim == 1}
+        if len(lengths) != 1 or not all(np.all(np.isfinite(a)) for a in arrs):
+            return inst
+        inst.log_run_probs, inst.mu, inst.kappa, inst.alpha, inst.beta = arrs
+        inst.step_count = max(0, int(data.get("step_count", 0)))
+        inst.prev_map_run_length = max(0, min(int(data.get("prev_map_run_length", 0)), len(inst.log_run_probs) - 1))
         return inst
 
     def update(self, x: float) -> BOCPDAlert:
         """Process one scalar drift observation `x` and return updated run-length posterior."""
-        val = float(x)
+        val = float(np.clip(np.nan_to_num(float(x), nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0))
         self.step_count += 1
 
         df = 2.0 * self.alpha
@@ -144,7 +149,8 @@ class OnlineBOCPD:
         self.beta = new_beta
         self.prev_map_run_length = map_r
 
-        sharp_drop = self.step_count >= 3 and prev_map_r >= 2 and map_r <= 1 and run_drop >= 2
+        # Require val >= 0.35 on sharp_drop so downward shifts into clean On-Track recovery never fire drift alerts
+        sharp_drop = self.step_count >= 3 and prev_map_r >= 2 and map_r <= 1 and run_drop >= 2 and val >= 0.35
         prob_spike = self.step_count >= 3 and changepoint_prob >= self.changepoint_threshold and val >= 0.40
         alert = bool(sharp_drop or prob_spike)
 
@@ -174,11 +180,22 @@ class OfflinePELTSegmenter:
         z_matrix: np.ndarray,
         drift_scores: list[float] | np.ndarray,
         penalty: float | None = None,
+        turn_indices: list[int] | np.ndarray | None = None,
     ) -> dict[str, Any]:
         """Partition `Z_{1:T}` (`T x 34`) into exact behavioral regimes via PELT."""
-        z_arr = np.asarray(z_matrix, dtype=np.float64)
-        d_arr = np.asarray(drift_scores, dtype=np.float64)
+        z_arr = np.nan_to_num(np.asarray(z_matrix, dtype=np.float64), nan=0.0, posinf=1.0, neginf=-1.0)
+        d_arr = np.nan_to_num(np.asarray(drift_scores, dtype=np.float64).reshape(-1), nan=0.0, posinf=1.0, neginf=0.0)
         t_len, p_dim = z_arr.shape if z_arr.ndim == 2 else (0, 34)
+        idx_map = (
+            [int(x) for x in turn_indices]
+            if turn_indices is not None and len(turn_indices) == t_len
+            else list(range(1, t_len + 1))
+        )
+        if t_len > 0 and len(d_arr) < t_len:
+            pad_mode = "edge" if len(d_arr) > 0 else "constant"
+            d_arr = np.pad(d_arr, (0, t_len - len(d_arr)), mode=pad_mode)
+        elif len(d_arr) > t_len > 0:
+            d_arr = d_arr[:t_len]
 
         if t_len < max(4, 2 * self.min_size):
             return {
@@ -188,8 +205,8 @@ class OfflinePELTSegmenter:
                 "regimes": [
                     {
                         "regime_index": 1,
-                        "start_turn": 1,
-                        "end_turn": int(t_len),
+                        "start_turn": idx_map[0],
+                        "end_turn": idx_map[-1],
                         "mean_drift": round(float(np.mean(d_arr)) if len(d_arr) else 0.0, 4),
                     }
                 ]
@@ -225,8 +242,8 @@ class OfflinePELTSegmenter:
             regimes.append(
                 {
                     "regime_index": r_idx,
-                    "start_turn": prev_start + 1,
-                    "end_turn": int(end_idx),
+                    "start_turn": idx_map[prev_start],
+                    "end_turn": idx_map[max(prev_start, int(end_idx) - 1)],
                     "mean_drift": round(float(np.mean(seg_d)) if len(seg_d) else 0.0, 4),
                 }
             )
@@ -237,7 +254,8 @@ class OfflinePELTSegmenter:
         for idx, bkp in enumerate(internal_breaks):
             pre_start = bounds[idx]
             post_end = bounds[idx + 2]
-            turn_tau = bkp + 1  # first turn of the new behavioral regime
+            turn_tau = idx_map[bkp]  # actual turn_index of first turn in the new behavioral regime
+            rewind_turn = idx_map[max(0, bkp - 1)]
 
             pre_z = z_scaled[pre_start:bkp]
             post_z = z_scaled[bkp:post_end]
@@ -256,7 +274,16 @@ class OfflinePELTSegmenter:
                 if i < len(ALL_FEATURE_NAMES)
             ]
 
-            severity_score = float(np.clip(0.55 * min(1.0, l2_shift / 7.5) + 0.45 * min(1.0, abs(drift_delta) / 0.55), 0.0, 1.0))
+            if drift_delta < -0.05 and post_drift < 0.35:
+                # Downward shift into a clean aligned regime represents recovery, not adverse drift onset
+                severity_score = float(
+                    np.clip(0.25 * min(1.0, l2_shift / 7.5) + 0.15 * min(1.0, abs(drift_delta) / 0.55), 0.0, 0.44)
+                )
+            else:
+                effective_delta = max(0.0, drift_delta) if post_drift < 0.42 else abs(drift_delta)
+                severity_score = float(
+                    np.clip(0.55 * min(1.0, l2_shift / 7.5) + 0.45 * min(1.0, effective_delta / 0.55), 0.0, 1.0)
+                )
             if severity_score >= 0.72:
                 severity = "critical"
             elif severity_score >= 0.45:
@@ -268,7 +295,7 @@ class OfflinePELTSegmenter:
                 ChangePointSegment(
                     rank=0,
                     turn_tau=turn_tau,
-                    recommended_rewind_turn=max(1, turn_tau - 1),
+                    recommended_rewind_turn=rewind_turn,
                     severity=severity,
                     severity_score=round(severity_score, 4),
                     pre_mean_drift=round(pre_drift, 4),
@@ -286,7 +313,8 @@ class OfflinePELTSegmenter:
         for rank_idx, cp in enumerate(change_points, start=1):
             cp.rank = rank_idx
 
-        recommended_rewind = change_points[0].recommended_rewind_turn if change_points else None
+        adverse_cps = [cp for cp in change_points if cp.drift_delta > 0.0 or cp.post_mean_drift >= 0.42]
+        recommended_rewind = adverse_cps[0].recommended_rewind_turn if adverse_cps else None
         return {
             "model": self.model,
             "penalty": round(eff_pen, 4),

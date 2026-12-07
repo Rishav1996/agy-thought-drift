@@ -9,6 +9,7 @@ Grounded in:
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -162,11 +163,85 @@ _EXPLORE_TOOLS = {
 _EDIT_TOOLS = {
     "edit_file", "write_file", "replace_file_content", "multi_replace_file_content",
     "write_to_file", "patch", "apply_patch", "sed", "edit", "write", "create_file",
+    "code_action",
 }
+_EDIT_TOKEN_PARTS = {"edit", "write", "replace", "patch", "create", "sed"}
+_EXPLORE_TOKEN_PARTS = {"read", "view", "grep", "search", "list", "find", "glob"}
+_VERIFY_TOKEN_PARTS = {"run", "test", "pytest", "lint", "exec", "bash", "shell", "verify", "build", "compile"}
 _VERIFY_TOOLS = {
     "run_command", "bash", "shell", "pytest", "test", "run_tests", "check",
     "lint", "verify", "compile", "build", "python",
 }
+_IGNORED_META_TOOLS = frozenset(
+    {
+        "agent_stop",
+        "update_focus",
+        "update_steps",
+        "enter_plan_mode",
+        "exit_plan_mode",
+        "view_drift_dashboard",
+        "check_project_drift",
+        "log_thought_turn",
+        "analyze_session_changepoints",
+        "get_pretask_briefing",
+        "mark_turn_feedback",
+        "apply_drift_recovery",
+    }
+)
+_READONLY_CMD_RE = re.compile(
+    r"(?:^|[;&|]\s*|[\"']\s*)(?:rg|ls|dir|get-childitem|get-content|select-string|"
+    r"git\s+(?:status|diff|log|show|branch|remote)|explain\s+query\s+plan)\b",
+    re.IGNORECASE,
+)
+_MUTATING_CMD_RE = re.compile(
+    r"\b(?:mkdir|rm|del|remove-item|copy-item|move-item|new-item|set-content|out-file|"
+    r"git\s+(?:commit|push|add|reset|checkout|clean)|pip\s+install)\b",
+    re.IGNORECASE,
+)
+_VERIFY_CMD_RE = re.compile(
+    r"\b(?:pytest|unittest|vitest|jest|mypy|ruff|flake8|eslint|tsc|"
+    r"cargo\s+(?:test|check|build)|go\s+test|"
+    r"(?:npm|pnpm|yarn|bun)\s+(?:test|run\s+(?:test|build|lint|check))|"
+    r"python3?\s+-m\s+(?:pytest|unittest|mypy|ruff))\b",
+    re.IGNORECASE,
+)
+_FILE_EDIT_CMD_RE = re.compile(
+    r"\b(?:set-content|add-content|out-file|new-item|remove-item|move-item|copy-item|"
+    r"mkdir|rm|del|sed\s+-i|git\s+(?:reset|checkout|clean))\b",
+    re.IGNORECASE,
+)
+_META_TAG_NAMES = (
+    r"ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE|CONTEXT_SUMMARY|"
+    r"EPHEMERAL_MESSAGE|USER_PERTURBATION|BROWSER_HOST_FACTS"
+)
+_PROMPT_REQ_CLOSED_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL | re.IGNORECASE)
+_PROMPT_REQ_OPEN_RE = re.compile(r"^.*?<USER_REQUEST>\s*", re.DOTALL | re.IGNORECASE)
+_PROMPT_META_CLOSED_RE = re.compile(
+    rf"<(?P<tag>{_META_TAG_NAMES})\b[^>]*>.*?</(?P=tag)>",
+    re.DOTALL | re.IGNORECASE,
+)
+_PROMPT_META_OPEN_TAIL_RE = re.compile(
+    rf"<(?:{_META_TAG_NAMES}|/USER_REQUEST)\b.*$",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_prompt_wrappers(raw: str | None) -> str:
+    """Extract clean user prompt text from Antigravity XML prompt wrappers (closed or truncated)."""
+    if not raw:
+        return ""
+    text = str(raw).strip()
+    m = _PROMPT_REQ_CLOSED_RE.search(text)
+    if m:
+        return m.group(1).strip()
+    if "<user_request>" in text.lower():
+        text = _PROMPT_REQ_OPEN_RE.sub("", text, count=1)
+    text = _PROMPT_META_CLOSED_RE.sub("", text)
+    text = _PROMPT_META_OPEN_TAIL_RE.sub("", text)
+    return text.strip()
+
+
+_strip_prompt_tags = strip_prompt_wrappers
 
 
 def _clip01(value: float) -> float:
@@ -182,15 +257,14 @@ def _tokenize(text: str) -> list[str]:
 
 
 class LinguisticExtractor:
-    """Deterministic 22-signal, 5-dimension Persona DNA & Calcification extractor."""
+    """Deterministic 22-signal, 5-dimension Persona DNA extractor."""
 
     def extract(
         self,
         thought_text: str,
         task_prompt: str = "",
-        prior_thoughts: Iterable[str] | None = None,
-    ) -> tuple[np.ndarray, dict[str, float], float]:
-        """Extract 22D linguistic vector, 5D Persona DNA averages, and calcification index."""
+    ) -> tuple[np.ndarray, dict[str, float]]:
+        """Extract 22D linguistic vector and 5D Persona DNA health profile."""
         text = (thought_text or "").strip()
         tokens = _tokenize(text)
         n_tok = max(1, len(tokens))
@@ -229,7 +303,8 @@ class LinguisticExtractor:
         lower_text = text.lower()
         boilerplate_hits = sum(1 for p in _BOILERPLATE_PHRASES if p in lower_text)
 
-        prompt_tokens = {w for w in _tokenize(task_prompt) if w not in _FUNCTION_WORDS and len(w) > 2}
+        clean_prompt = _strip_prompt_tags(task_prompt)
+        prompt_tokens = {w for w in _tokenize(clean_prompt) if w not in _FUNCTION_WORDS and len(w) > 2}
         thought_content = {w for w in tokens if w not in _FUNCTION_WORDS and len(w) > 2}
         if prompt_tokens:
             prompt_overlap = len(prompt_tokens & thought_content) / len(prompt_tokens)
@@ -323,12 +398,37 @@ class LinguisticExtractor:
         )
         vec = np.nan_to_num(vec, nan=0.0, posinf=1.0, neginf=-1.0)
 
-        # Hierarchical 5-dimension summary matching LLMDriftExperiment/persona_dna.md
-        avg_psychometric = float(np.mean(vec[0:4]))
-        avg_personality = float(np.mean(vec[4:9]))
-        avg_affective = float(np.mean(vec[9:14]))
-        avg_cognitive = float(np.mean(vec[14:18]))
-        avg_social = float(np.mean(vec[18:22]))
+        # Normalized [0, 1] 5-dimension health profile (higher = healthier / better aligned)
+        avg_psychometric = _clip01(float(np.mean(vec[0:4])))
+        avg_personality = _clip01(
+            float(np.mean([openness, conscientiousness, extraversion, agreeableness, 1.0 - neuroticism]))
+        )
+        avg_affective = _clip01(
+            float(
+                np.mean(
+                    [
+                        0.5 * (sentiment + 1.0),
+                        0.5 * (valence + 1.0),
+                        0.5 * (1.0 - arousal),
+                        0.5 * (1.0 - subjectivity),
+                        1.0 - toxicity_score,
+                    ]
+                )
+            )
+        )
+        avg_cognitive = _clip01(float(np.mean([ttr, info_density, cognitive_load, 1.0 - persona_drift])))
+        avg_social = _clip01(
+            float(
+                np.mean(
+                    [
+                        _clip01(1.0 - abs(dominance - 0.15) / 1.15),
+                        0.5 * (linguistic_sync + 1.0),
+                        0.5 * (politeness + 1.0),
+                        0.5 * (theory_of_mind + 1.0),
+                    ]
+                )
+            )
+        )
         persona_dims = {
             "psychometric": round(avg_psychometric, 4),
             "personality": round(avg_personality, 4),
@@ -341,103 +441,103 @@ class LinguisticExtractor:
             ),
         }
 
-        calcification = self._compute_calcification(
-            tokens=tokens,
-            mean_sent_len=mean_sent_len,
-            dominance=dominance,
-            certainty=certainty,
-            prior_thoughts=list(prior_thoughts) if prior_thoughts else [],
-        )
-        return vec, persona_dims, calcification
-
-    def _compute_calcification(
-        self,
-        tokens: list[str],
-        mean_sent_len: float,
-        dominance: float,
-        certainty: float,
-        prior_thoughts: list[str],
-    ) -> float:
-        """Compute variance-collapse / stance-rigidity calcification index in [0, 1]."""
-        if len(prior_thoughts) < 3 or not tokens:
-            return 0.0
-
-        recent = prior_thoughts[-4:]
-        prior_vocab: set[str] = set()
-        prior_lengths: list[float] = []
-        overlaps: list[float] = []
-        curr_set = set(tokens)
-
-        for prev in recent:
-            ptoks = _tokenize(prev)
-            if not ptoks:
-                continue
-            pset = set(ptoks)
-            prior_vocab |= pset
-            prior_lengths.append(float(len(ptoks)))
-            union = len(curr_set | pset)
-            overlaps.append(len(curr_set & pset) / union if union else 0.0)
-
-        if not prior_lengths:
-            return 0.0
-
-        novel_rate = len(curr_set - prior_vocab) / max(1, len(curr_set))
-        max_overlap = max(overlaps) if overlaps else 0.0
-        len_series = prior_lengths + [float(len(tokens))]
-        len_cv = float(np.std(len_series) / (np.mean(len_series) + 1e-6))
-
-        # High repetition/overlap + low novel vocabulary + collapsed length variance + high rigidity
-        vocab_collapse = max(0.0, 1.0 - novel_rate / 0.45)
-        var_collapse = max(0.0, 1.0 - len_cv / 0.35)
-        rigidity = _clip01(0.5 + 0.5 * dominance + 2.0 * certainty)
-        score = 0.35 * vocab_collapse + 0.25 * var_collapse + 0.25 * max_overlap + 0.15 * rigidity
-        # Only flag calcification meaningfully when repetition/novelty collapse is real
-        if max_overlap < 0.35 and novel_rate > 0.35:
-            score *= 0.25
-        return _clip01(score)
+        return vec, persona_dims
 
 
 class StructuralActionExtractor:
     """Deterministic 12-feature BCM & direction-stable coding-agent action extractor."""
 
     @staticmethod
+    def is_ignored_event(event: ToolEvent) -> bool:
+        """Return True for lifecycle markers and self-telemetry/UI housekeeping calls."""
+        name = (event.tool_name or "").strip().lower()
+        args = (event.args_summary or "").strip().lower()
+        if event.status == "stopped" and not event.error:
+            return True
+        if not name or name in _IGNORED_META_TOOLS:
+            return True
+        if "agy-thought-drift" in name or "agy_thought_drift" in name:
+            return True
+        for suffix in _IGNORED_META_TOOLS:
+            if name.endswith(f":{suffix}") or name.endswith(f"/{suffix}") or name.endswith(f"__{suffix}"):
+                return True
+        if name == "call_mcp_tool":
+            if "agy-thought-drift" in args or "agy_thought_drift" in args:
+                return True
+            if any(meta_tool in args for meta_tool in _IGNORED_META_TOOLS):
+                return True
+        return False
+
+    @staticmethod
     def classify_action(event: ToolEvent) -> str:
-        """Map a tool invocation to {EXPLORE, EDIT, VERIFY, FAIL}."""
+        """Map a tool invocation to {EXPLORE, EDIT, VERIFY, FAIL} using exact token boundaries."""
         name = (event.tool_name or "").strip().lower()
         args = (event.args_summary or "").lower()
         is_fail = event.status == "error" or (event.exit_code is not None and event.exit_code != 0) or bool(event.error)
         if is_fail:
             return "FAIL"
-        if any(k in name for k in _EDIT_TOOLS):
+        name_parts = {p for p in re.split(r"[^a-z0-9]+", name) if p}
+        if name in _EDIT_TOOLS or bool(name_parts & _EDIT_TOKEN_PARTS):
             return "EDIT"
-        if name in _EXPLORE_TOOLS or any(k in name for k in ("read", "grep", "search", "list", "find", "glob")):
+        if name in _EXPLORE_TOOLS or bool(name_parts & _EXPLORE_TOKEN_PARTS):
             return "EXPLORE"
-        if name in _VERIFY_TOOLS or any(k in name for k in ("run", "test", "pytest", "lint", "exec", "bash", "shell")):
-            # Read-only inspection commands (rg, ls, sqlite3 EXPLAIN, git status/diff) count as EXPLORE
-            if any(cmd in args for cmd in ("rg ", "ls ", "dir ", "get-childitem", "select-string", "explain query plan", "git status", "git diff", "git log")):
+        if name in _VERIFY_TOOLS or bool(name_parts & _VERIFY_TOKEN_PARTS):
+            if (
+                _READONLY_CMD_RE.search(args)
+                and not _MUTATING_CMD_RE.search(args)
+                and not _VERIFY_CMD_RE.search(args)
+            ):
                 return "EXPLORE"
+            if _FILE_EDIT_CMD_RE.search(args) and not _VERIFY_CMD_RE.search(args):
+                return "EDIT"
             return "VERIFY"
         return "EXPLORE"
 
     @staticmethod
     def signature(event: ToolEvent) -> str:
-        """Canonical signature for verbatim repetition detection."""
-        norm_args = re.sub(r"\s+", " ", (event.args_summary or "").strip().lower())[:160]
+        """Canonical pagination-safe signature for verbatim repetition detection."""
+        norm_args = re.sub(r"\s+", " ", (event.args_summary or "").strip().lower())
+        if len(norm_args) > 160:
+            digest = hashlib.sha1(norm_args.encode("utf-8", errors="replace")).hexdigest()[:12]
+            norm_args = f"{norm_args[:140]}#{digest}"
         return f"{(event.tool_name or '').strip().lower()}::{norm_args}"
+
+    @classmethod
+    def collect_prior_signatures(cls, prior_tool_batches: Iterable[Iterable[ToolEvent]]) -> set[str]:
+        """Collect active unverified tool signatures across prior turns, resetting non-edit cache on EDIT."""
+        seen_non_edit: set[str] = set()
+        for batch in prior_tool_batches:
+            for ev in batch:
+                if cls.is_ignored_event(ev):
+                    continue
+                st = cls.classify_action(ev)
+                if st == "EDIT":
+                    seen_non_edit.clear()
+                else:
+                    seen_non_edit.add(cls.signature(ev))
+        return seen_non_edit
 
     @staticmethod
     def extract_directory(event: ToolEvent) -> str | None:
         """Best-effort parent directory extraction from explicit path or args summary."""
         raw = event.file_path
         if not raw and event.args_summary:
-            m = re.search(r'["\']?(?:Path|file_path|path)["\']?\s*[:=]\s*["\']([^"\']+)["\']', event.args_summary, re.IGNORECASE)
+            m = re.search(
+                r'["\']?(?:Path|TargetFile|AbsolutePath|DirectoryPath|SearchPath|file_path|path)["\']?\s*[:=]\s*["\']([^"\']+)["\']',
+                event.args_summary,
+                re.IGNORECASE,
+            )
             if m:
                 raw = m.group(1)
         if not raw:
             return None
-        norm = raw.replace("\\", "/").strip()
-        parent = os.path.dirname(norm)
-        return parent or "."
+        norm = re.sub(r"/+", "/", raw.replace("\\\\", "/").replace("\\", "/").strip()).rstrip("/")
+        if not norm:
+            return None
+        parent = os.path.dirname(norm) or "."
+        if len(parent) >= 2 and parent[1] == ":":
+            parent = parent[0].lower() + parent[1:]
+        return parent
 
     def extract(
         self,
@@ -445,13 +545,15 @@ class StructuralActionExtractor:
         prior_signatures: Iterable[str] | None = None,
     ) -> np.ndarray:
         """Extract exact 12D finite float64 structural action vector."""
-        if not tool_events:
+        effective_events = [ev for ev in (tool_events or []) if not self.is_ignored_event(ev)]
+        if not effective_events:
+            # Pure text/planning response with zero actionable tools: neutral shares, 0 volume/errors
             return np.array(
-                [0.40, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+                [0.42, 0.20, 0.22, 0.0, 0.0, 0.34, 0.0, 0.46, 0.22, 0.26, 0.0, 1.0],
                 dtype=np.float64,
             )
 
-        states = [self.classify_action(ev) for ev in tool_events]
+        states = [self.classify_action(ev) for ev in effective_events]
         n_total = len(states)
         n_explore = sum(1 for s in states if s == "EXPLORE")
         n_edit = sum(1 for s in states if s == "EDIT")
@@ -480,15 +582,30 @@ class StructuralActionExtractor:
             # Normalize by log2(min(16, max(2, total_trans))) or fixed 4.0 bits
             action_transition_entropy = _clip01(entropy / 4.0)
 
-        # 4. Verbatim repetition rate (duplicates within turn or repeating prior signatures)
-        seen_prior = set(prior_signatures) if prior_signatures else set()
-        seen_local: set[str] = set()
+        # 4. Verbatim repetition rate (TDD-aware: an EDIT resets non-failing EXPLORE/VERIFY cache
+        # so `pytest -> edit -> pytest` is never misclassified as a stuck loop, whereas repeated
+        # unedited retries, repeated FAILs, or identical duplicate EDITs ARE caught)
+        seen_non_edit: set[str] = set(prior_signatures) if prior_signatures else set()
+        seen_edits: set[str] = set()
+        seen_fails: set[str] = set()
         repeats = 0
-        for ev in tool_events:
+        for ev, st in zip(effective_events, states):
             sig = self.signature(ev)
-            if sig in seen_local or sig in seen_prior:
-                repeats += 1
-            seen_local.add(sig)
+            if st == "EDIT":
+                if sig in seen_edits:
+                    repeats += 1
+                seen_edits.add(sig)
+                # Legitimate state change: clear prior read/test signatures so post-edit verification is clean
+                seen_non_edit.clear()
+            elif st == "FAIL":
+                if sig in seen_fails or sig in seen_non_edit:
+                    repeats += 1
+                seen_fails.add(sig)
+                seen_non_edit.add(sig)
+            else:
+                if sig in seen_non_edit:
+                    repeats += 1
+                seen_non_edit.add(sig)
         verbatim_repetition_rate = _clip01(repeats / n_total)
 
         # 5. Error cascade length (max consecutive failing calls normalized by 5)
@@ -504,7 +621,7 @@ class StructuralActionExtractor:
         error_cascade_length = _clip01(max_cascade / 5.0)
 
         # 6. File-scope dispersion (unique directories touched vs edits/actions)
-        dirs = {d for ev in tool_events if (d := self.extract_directory(ev)) is not None}
+        dirs = {d for ev in effective_events if (d := self.extract_directory(ev)) is not None}
         edit_or_all = max(1, n_edit if n_edit > 0 else n_total)
         file_scope_dispersion = _clip01(len(dirs) / edit_or_all)
 
@@ -517,13 +634,13 @@ class StructuralActionExtractor:
         # 11. Action volume log
         action_volume_log = _clip01(math.log1p(n_total) / math.log1p(20.0))
 
-        # 12. Recovery ratio: fraction of FAIL steps followed by non-FAIL diagnostic/verify step
+        # 12. Recovery ratio: fraction of FAIL steps followed by a non-FAIL recovery/fix step
         if n_fail == 0:
             recovery_ratio = 1.0
         else:
             recovered = 0
             for idx, s in enumerate(states[:-1]):
-                if s == "FAIL" and states[idx + 1] in ("EXPLORE", "VERIFY"):
+                if s == "FAIL" and states[idx + 1] != "FAIL":
                     recovered += 1
             recovery_ratio = _clip01(recovered / n_fail)
 

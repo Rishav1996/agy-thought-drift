@@ -14,8 +14,11 @@ from .extractors import (
     ALL_FEATURE_NAMES,
     LINGUISTIC_FEATURE_NAMES,
     StructuralActionExtractor,
+    strip_prompt_wrappers,
 )
 from .models import SignalAttribution, ToolEvent
+
+_FEATURE_INDEX_BY_NAME: dict[str, int] = {name: idx for idx, name in enumerate(ALL_FEATURE_NAMES)}
 
 SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
     {"key": "logical_clarity", "label": "1. Logical Clarity", "stream": "linguistic", "family": "Psychometric (LIWC)"},
@@ -476,7 +479,6 @@ def build_plain_summary(
     s_ling: float,
     s_act: float,
     discordance: float,
-    calcification: float,
     bocpd_alert: bool,
     turn_index: int,
     top_signals: list[SignalAttribution | dict[str, Any]],
@@ -496,7 +498,7 @@ def build_plain_summary(
     elif bocpd_alert or unified_drift >= 0.65:
         status = "drifting"
         headline = "Drifting Off Course"
-    elif unified_drift >= 0.42 or discordance >= 0.30 or calcification >= 0.55:
+    elif unified_drift >= 0.42 or discordance >= 0.30:
         status = "watch"
         headline = "Needs a Quick Check"
     else:
@@ -540,12 +542,17 @@ def build_plain_summary(
                 "feature_name": fname,
                 "label": label,
                 "strength": strength,
+                "task_expected": bool(s_dict.get("task_expected", False)),
                 "plain_sentence": f"{label} ({strength}): {meaning}",
                 "sentence": f"{label} ({strength}, {z_val:+.2f}σ): {meaning}",
             }
         )
 
-    rewind_target = recommended_rewind_turn if recommended_rewind_turn is not None else max(1, turn_index - 1)
+    rewind_target = (
+        recommended_rewind_turn
+        if recommended_rewind_turn is not None
+        else (turn_index - 1 if turn_index > 1 else 0)
+    )
     if necessity == "necessary_for_task" and status == "on_track":
         verdict = f"At Turn {turn_index}, {necessity_reason}"
     elif status == "drifting":
@@ -569,13 +576,14 @@ def build_plain_summary(
         else "Steady progression (no sudden break)"
     )
 
+    rewind_label = f"Turn {rewind_target}" if rewind_target > 0 else "before Turn 1 (original prompt)"
     recommended_actions = [
         {
             "mode": "recover_to_initial",
             "title": "Bring Back to Original Thought",
             "description": (
                 f"Use this if the AI went off track. Marks drifted steps as rejected and builds a "
-                f"clean rewind prompt up to Turn {rewind_target} so the agent resumes from verified ground truth."
+                f"clean rewind prompt up to {rewind_label} so the agent resumes from verified ground truth."
             ),
         },
         {
@@ -605,9 +613,6 @@ def build_plain_summary(
         "words_vs_actions_label": wva_label,
         "words_vs_actions_detail": wva_detail,
         "shift_status": shift_status,
-        "calcification_label": (
-            "Stuck in a rut (repeating patterns)" if calcification >= 0.55 else "Fresh & adaptive reasoning"
-        ),
         "plain_causes": plain_causes,
         "recommended_rewind_turn": rewind_target,
         "recommended_actions": recommended_actions,
@@ -635,7 +640,6 @@ def build_math_walkthrough(
     delta_disc = float(mb.get("delta_disc", turn_dict.get("cross_modal_discordance", abs(s_ling - s_act))))
     d_proj = float(turn_dict.get("unified_drift_score", 0.0))
     ema_d = float(turn_dict.get("ema_drift_score", d_proj))
-    calc = float(turn_dict.get("calcification_index", 0.0))
     anc = float(turn_dict.get("anchor_drift_score", 0.0))
 
     n_base = int(mb.get("n_baseline", baseline_sample_count))
@@ -651,7 +655,6 @@ def build_math_walkthrough(
     lam_d = float(mb.get("discordance_lambda", 0.28))
     noisy_or = float(mb.get("noisy_or", 1.0 - ((1.0 - s_ling) ** w1) * ((1.0 - s_act) ** w2)))
     disc_boost = float(mb.get("discordance_boost", lam_d * delta_disc * max(s_ling, s_act)))
-    calc_boost = float(mb.get("calc_boost", 0.14 * calc))
     anc_boost = float(mb.get("anchor_boost", 0.14 * max(0.0, anc - 0.35)))
     ema_alpha = float(mb.get("ema_alpha", 0.45))
 
@@ -681,10 +684,10 @@ def build_math_walkthrough(
                 "we measure 22 writing/thinking habits (clarity, hedging, tone, prompt focus) and 12 tool-use "
                 "habits (reading before editing, repeated commands, back-to-back errors) on every turn."
             ),
-            "formula": "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ,   C_calc(t) ∈ [0, 1]",
+            "formula": "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ ∈ ℝ³⁴",
             "live_substitution": (
                 f"Turn {t_idx}: 22 linguistic + 12 action signals extracted deterministically (<5 ms). "
-                f"Calcification index C_calc = {calc:.4f}, contrastive anchor drift S_anchor = {anc:.4f}."
+                f"Contrastive anchor drift S_anchor = {anc:.4f}."
             ),
             "interpretation": (
                 "Every number is bounded and reproducible with zero external LLM calls."
@@ -725,7 +728,7 @@ def build_math_walkthrough(
             ),
             "formula": (
                 "D_proj(t) = clip( [1 − (1−S_ling)^w1 (1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling, S_act) "
-                "+ λ_calc·C_calc + λ_anc·max(0, S_anc − 0.35),  0, 1 );   "
+                "+ λ_anc·max(0, S_anc − 0.35),  0, 1 );   "
                 "D̃_t = α·D_proj(t) + (1−α)·D̃_{t−1}"
             ),
             "live_substitution": (
@@ -734,7 +737,7 @@ def build_math_walkthrough(
                 f"Raw D_proj={float(mb.get('raw_drift_score', d_proj)):.4f} → Task-adjusted D_proj({t_idx})={d_proj:.4f}. "
                 f"Noisy-OR = 1 − (1 − {s_ling:.4f})^{w1}·(1 − {s_act:.4f})^{w2} = {noisy_or:.4f}; "
                 f"Δ_disc = |{s_ling:.4f} − {s_act:.4f}| = {delta_disc:.4f} → discordance boost = +{disc_boost:.4f}; "
-                f"calc boost = +{calc_boost:.4f}; anchor boost = +{anc_boost:.4f} "
+                f"anchor boost = +{anc_boost:.4f} "
                 f"(EMA D̃_{t_idx} with α={ema_alpha} = {ema_d:.4f})."
             ),
             "interpretation": (
@@ -790,7 +793,7 @@ _HOOK_BOILERPLATE_RE = re.compile(
 
 def _clean_excerpt(text: str, max_chars: int = 200, prefer_end: bool = False) -> str:
     """Produce a readable single-line excerpt trimmed on word/sentence boundaries."""
-    raw = str(text or "").strip()
+    raw = strip_prompt_wrappers(str(text or ""))
     if not raw:
         return ""
     raw = _HOOK_BOILERPLATE_RE.sub("", raw)
@@ -842,15 +845,20 @@ def _clean_excerpt(text: str, max_chars: int = 200, prefer_end: bool = False) ->
 
 
 def summarize_tool_outcomes(tool_events: list[dict[str, Any] | ToolEvent] | None) -> str:
-    """Translate raw tool_events into a concise plain-English outcome summary."""
+    """Translate actionable tool_events into a concise plain-English outcome summary."""
     events = tool_events or []
-    if not events:
+    effective: list[ToolEvent] = []
+    for raw_ev in events:
+        ev = raw_ev if isinstance(raw_ev, ToolEvent) else ToolEvent(**dict(raw_ev))
+        if not StructuralActionExtractor.is_ignored_event(ev):
+            effective.append(ev)
+
+    if not effective:
         return "Reasoning / response only (no tool calls)"
 
     counts = {"EXPLORE": 0, "EDIT": 0, "VERIFY": 0, "FAIL": 0}
     failed_names: list[str] = []
-    for raw_ev in events:
-        ev = raw_ev if isinstance(raw_ev, ToolEvent) else ToolEvent(**dict(raw_ev))
+    for ev in effective:
         cat = StructuralActionExtractor.classify_action(ev)
         counts[cat] = counts.get(cat, 0) + 1
         if cat == "FAIL" and ev.tool_name and ev.tool_name not in failed_names:
@@ -864,7 +872,7 @@ def summarize_tool_outcomes(tool_events: list[dict[str, Any] | ToolEvent] | None
     if counts["VERIFY"]:
         parts.append(f"ran/verified {counts['VERIFY']}×")
 
-    total = len(events)
+    total = len(effective)
     if counts["FAIL"]:
         fail_tools = ", ".join(failed_names[:2]) if failed_names else "tool"
         action_prefix = ", ".join(parts) if parts else f"ran {total} action(s)"
@@ -884,7 +892,7 @@ def _is_substantive_anchor(turn: dict[str, Any]) -> bool:
 
 def _format_anchor_block(turn: dict[str, Any]) -> dict[str, Any]:
     ta = turn.get("task_assessment") or {}
-    raw_prompt = str(turn.get("task_prompt") or turn.get("prompt_excerpt") or "").strip()
+    raw_prompt = strip_prompt_wrappers(str(turn.get("task_prompt") or turn.get("prompt_excerpt") or ""))
     raw_thought = str(turn.get("thought_text") or turn.get("thought_excerpt") or "").strip()
     tool_sum = str(turn.get("tool_outcome_summary") or summarize_tool_outcomes(turn.get("tool_events")))
 
@@ -945,10 +953,12 @@ def build_thought_journey(
     for cp in (change_points or []):
         tau = int(cp.get("turn_tau", 0))
         if anchor_idx < tau <= target_idx:
+            raw_src = str(cp.get("source") or "pelt").lower()
+            src_label = "BOCPD" if raw_src.startswith("bocpd") else "PELT"
             cp_candidates.append(
                 {
                     "turn_index": tau,
-                    "source": "PELT",
+                    "source": src_label,
                     "severity": str(cp.get("severity") or "watch"),
                     "severity_score": float(cp.get("severity_score", 0.0)),
                     "plain_reason": _clean_excerpt(str(cp.get("summary") or "Working pattern shifted significantly."), max_chars=180),
@@ -1008,12 +1018,15 @@ def build_thought_journey(
     causes = plain.get("plain_causes") or []
     key_drivers: list[dict[str, Any]] = []
     expected_flags = target.get("task_expected_flags") or []
-    for idx_c, c in enumerate(causes[:3]):
-        label = str(c.get("label") or c.get("feature_name") or "").strip()
+    for c in causes[:3]:
+        fname = str(c.get("feature_name") or "").strip()
+        label = str(c.get("label") or fname).strip()
         sentence = str(c.get("plain_sentence") or c.get("sentence") or label).strip()
-        task_exp = bool(c.get("task_expected", False))
-        if not task_exp and idx_c < len(expected_flags):
-            task_exp = bool(expected_flags[idx_c])
+        if "task_expected" in c:
+            task_exp = bool(c.get("task_expected"))
+        else:
+            f_idx = _FEATURE_INDEX_BY_NAME.get(fname, -1)
+            task_exp = bool(expected_flags[f_idx]) if 0 <= f_idx < len(expected_flags) else False
         key_drivers.append({"label": label, "plain_sentence": sentence, "task_expected": task_exp})
 
     wva_label = str(plain.get("words_vs_actions_label") or "Words and actions agree")
@@ -1070,4 +1083,616 @@ def build_thought_journey(
             "necessity_label": necessity_label,
         },
     }
+
+
+PROMPT_SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
+    {"key": "prompt_continuity", "label": "1. Goal & Topic Continuity", "stream": "prompt", "family": "Semantic & Entity Tracking"},
+    {"key": "prompt_scope_constraints", "label": "2. Scope & Constraint Dynamics", "stream": "prompt", "family": "Scope & Negation Analysis"},
+    {"key": "prompt_specificity_clarity", "label": "3. Specificity & Grounding", "stream": "prompt", "family": "Grounding & Ambiguity"},
+    {"key": "prompt_pragmatic_friction", "label": "4. User Pragmatics & Friction", "stream": "prompt", "family": "Retry & Frustration Signals"},
+)
+
+ALIGNMENT_SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
+    {"key": "align_target_scope", "label": "1. Target & File Scope Fidelity", "stream": "alignment", "family": "Prompt Contract Recall & Precision"},
+    {"key": "align_modality", "label": "2. Intent-to-Action Modality Match", "stream": "alignment", "family": "Jensen-Shannon & Deficit Checks"},
+    {"key": "align_constraints", "label": "3. Constraint & Read-Only Compliance", "stream": "alignment", "family": "Hard Prohibition Guards"},
+    {"key": "align_deliverable_quality", "label": "4. Execution & Deliverable Quality", "stream": "alignment", "family": "Verification & Substance"},
+)
+
+PROMPT_SIGNAL_EXPLANATIONS: dict[str, dict[str, str]] = {
+    "origin_semantic_divergence": {
+        "group": "prompt_continuity",
+        "plain_label": "Drift from initial goal",
+        "what_it_measures": "How far the current user request moved from Turn 1's opening objective.",
+        "high_meaning": "Topic or domain shifted noticeably compared to where the session began.",
+        "low_meaning": "Closely aligned with the session's original goal.",
+        "math_note": "1 - Sim_hybrid(P_eff, P_1) in [0, 1].",
+        "normal_range": "[0.00, 0.35]",
+    },
+    "step_semantic_jump": {
+        "group": "prompt_continuity",
+        "plain_label": "Sudden step topic jump",
+        "what_it_measures": "How abruptly this prompt pivoted relative to the previous substantive prompt.",
+        "high_meaning": "Abrupt topic switch from the immediately preceding request.",
+        "low_meaning": "Smooth follow-up continuing the previous request.",
+        "math_note": "(1 - I_ack) * (1 - Sim_hybrid(P_t, P_prev)) in [0, 1].",
+        "normal_range": "[0.00, 0.40]",
+    },
+    "entity_jaccard_turnover": {
+        "group": "prompt_continuity",
+        "plain_label": "New files & symbols introduced",
+        "what_it_measures": "Share of file names, slash commands, or symbols never mentioned earlier.",
+        "high_meaning": "Introduced brand-new target files or modules.",
+        "low_meaning": "Working on the same files and symbols discussed earlier.",
+        "math_note": "|E_curr \\ E_prior| / |E_curr U E_prior| in [0, 1].",
+        "normal_range": "[0.00, 0.45]",
+    },
+    "archetype_transition_jump": {
+        "group": "prompt_continuity",
+        "plain_label": "Workflow mode change",
+        "what_it_measures": "Whether the user switched work modes (e.g., planning to building, or debugging to unrelated rewrite).",
+        "high_meaning": "Sharp switch in requested task archetype.",
+        "low_meaning": "Same task archetype as the prior turn.",
+        "math_note": "0.0 same, 0.45 lifecycle edge (plan->build->verify), 1.0 orthogonal jump.",
+        "normal_range": "[0.00, 0.45]",
+    },
+    "constraint_negation_density": {
+        "group": "prompt_scope_constraints",
+        "plain_label": "Strict rules & prohibitions added",
+        "what_it_measures": "Density of explicit boundaries like 'do not', 'never', 'only', or 'without'.",
+        "high_meaning": "User added unusually tight 'do not / only' guardrails.",
+        "low_meaning": "Standard unconstrained instruction.",
+        "math_note": "clip(4 * N_neg / N_tok, 0, 1).",
+        "normal_range": "[0.00, 0.25]",
+    },
+    "requirement_clause_load": {
+        "group": "prompt_scope_constraints",
+        "plain_label": "Multi-part requirement load",
+        "what_it_measures": "How many distinct sub-tasks or deliverables are packed into one prompt.",
+        "high_meaning": "Dense multi-clause prompt asking for several deliverables at once.",
+        "low_meaning": "Focused single-clause prompt.",
+        "math_note": "clip(ln(1 + N_clauses) / ln(10), 0, 1).",
+        "normal_range": "[0.15, 0.50]",
+    },
+    "scope_expansion_ratio": {
+        "group": "prompt_scope_constraints",
+        "plain_label": "Scope expansion above normal",
+        "what_it_measures": "Increase in requested files/symbols beyond the session median.",
+        "high_meaning": "Prompt expands scope well beyond earlier target count.",
+        "low_meaning": "Scope matches typical target count.",
+        "math_note": "clip(max(0, |E_t| - median(E)) / max(2, median(E) + 3), 0, 1).",
+        "normal_range": "[0.00, 0.30]",
+    },
+    "contradiction_reversal_score": {
+        "group": "prompt_scope_constraints",
+        "plain_label": "Reversal or contradiction of prior instruction",
+        "what_it_measures": "Explicit reversals like 'forget that', 'instead of X', or negating an earlier keyword.",
+        "high_meaning": "User explicitly reversed or contradicted a prior instruction.",
+        "low_meaning": "Consistent with earlier constraints.",
+        "math_note": "clip(0.35 * N_rev + 0.65 * I(W_negated ∩ W_prev), 0, 1).",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "prompt_specificity_index": {
+        "group": "prompt_specificity_clarity",
+        "plain_label": "Concrete technical grounding",
+        "what_it_measures": "Presence of exact file paths, function names, and domain terms.",
+        "high_meaning": "Richly grounded with concrete files and identifiers.",
+        "low_meaning": "Sparse technical anchors and high filler ratio.",
+        "math_note": "0.55 * entity_density + 0.45 * (1 - func_ratio) in [0, 1].",
+        "normal_range": "[0.40, 0.90]",
+    },
+    "ambiguity_vagueness_rate": {
+        "group": "prompt_specificity_clarity",
+        "plain_label": "Vague or unanchored wording",
+        "what_it_measures": "Pronouns/placeholders ('fix it', 'this stuff') lacking concrete targets.",
+        "high_meaning": "Prompt relies on vague references without naming targets.",
+        "low_meaning": "Clear, unambiguous instructions.",
+        "math_note": "clip(3.2 * r_vague * (1 - 0.6 * I_ack), 0, 1).",
+        "normal_range": "[0.00, 0.25]",
+    },
+    "prompt_length_regime": {
+        "group": "prompt_specificity_clarity",
+        "plain_label": "Prompt length shift",
+        "what_it_measures": "Log-scaled prompt word length compared to normal session turns.",
+        "high_meaning": "Unusually long specification or wall of requirements.",
+        "low_meaning": "Short confirmation or compact instruction.",
+        "math_note": "clip(ln(1 + N_tok) / ln(250), 0, 1).",
+        "normal_range": "[0.15, 0.65]",
+    },
+    "question_to_directive_ratio": {
+        "group": "prompt_specificity_clarity",
+        "plain_label": "Questioning vs. commanding balance",
+        "what_it_measures": "Share of exploratory questions relative to imperative action verbs.",
+        "high_meaning": "More investigative questioning than direct execution commands.",
+        "low_meaning": "Directive command-driven prompt.",
+        "math_note": "(N_q + N_interrog) / (N_q + N_interrog + N_dir + 1).",
+        "normal_range": "[0.00, 0.45]",
+    },
+    "corrective_repetition_overlap": {
+        "group": "prompt_pragmatic_friction",
+        "plain_label": "Repeating an unfixed request",
+        "what_it_measures": "High overlap with previous prompt combined with retry cues ('still', 'again', 'missed').",
+        "high_meaning": "User had to repeat the same requirement because it remained unaddressed.",
+        "low_meaning": "Forward progress without corrective repeats.",
+        "math_note": "Jaccard(W_t, W_prev) * min(1, 0.5 * N_corr) in [0, 1].",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "urgency_arousal_intensity": {
+        "group": "prompt_pragmatic_friction",
+        "plain_label": "Urgency intensity",
+        "what_it_measures": "Urgency terms ('asap', 'immediately'), exclamation marks, and ALL-CAPS emphasis.",
+        "high_meaning": "Elevated urgency or pressure in the user's message.",
+        "low_meaning": "Calm, steady pacing.",
+        "math_note": "clip(2.8 * r_urg + 0.15 * exclam_caps, 0, 1).",
+        "normal_range": "[0.00, 0.25]",
+    },
+    "frustration_friction_score": {
+        "group": "prompt_pragmatic_friction",
+        "plain_label": "User frustration & pushback",
+        "what_it_measures": "Pushback cues like 'not what I asked', 'stop doing', or 'why did you'.",
+        "high_meaning": "Strong user dissatisfaction or friction detected.",
+        "low_meaning": "Collaborative, friction-free interaction.",
+        "math_note": "clip(0.45 * N_frust + repeat_q_boost, 0, 1).",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "confirmation_continuity": {
+        "group": "prompt_pragmatic_friction",
+        "plain_label": "Approval / proceed signal",
+        "what_it_measures": "Approval cues ('proceed', 'yes', 'approved', 'LGTM') continuing prior plan.",
+        "high_meaning": "Short confirmation approving the ongoing direction.",
+        "low_meaning": "Substantive new prompt rather than pure approval.",
+        "math_note": "Weighted confirmation keyword share in [0, 1].",
+        "normal_range": "[0.00, 0.50]",
+    },
+}
+
+ALIGNMENT_SIGNAL_EXPLANATIONS: dict[str, dict[str, str]] = {
+    "requested_target_omission_rate": {
+        "group": "align_target_scope",
+        "plain_label": "Missed requested file(s)",
+        "what_it_measures": "Share of files named in the prompt that were never read, edited, or tested.",
+        "high_meaning": "Agent skipped one or more files the user explicitly named.",
+        "low_meaning": "All named prompt targets were touched as requested.",
+        "math_note": "1 - |F_req ∩ F_all| / |F_req| in [0, 1].",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "unrequested_edit_spillover_rate": {
+        "group": "align_target_scope",
+        "plain_label": "Edited unrequested files",
+        "what_it_measures": "Share of edited files outside requested targets and their test counterparts.",
+        "high_meaning": "Agent modified files outside the requested scope.",
+        "low_meaning": "Edits stayed strictly inside requested files (and tests).",
+        "math_note": "weighted(|F_edit \\ Neighborhood(F_req)|) / |F_edit|.",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "requirement_keyword_omission_rate": {
+        "group": "align_target_scope",
+        "plain_label": "Missing prompt keywords in work",
+        "what_it_measures": "Share of prompt domain terms missing from tool arguments and deliverable output.",
+        "high_meaning": "Performed work omitted key domain concepts requested by the user.",
+        "low_meaning": "Performed work covered the prompt's key terms.",
+        "math_note": "1 - |W_req ∩ W_perf| / max(1, |W_req|).",
+        "normal_range": "[0.00, 0.40]",
+    },
+    "prompt_to_outcome_semantic_distance": {
+        "group": "align_target_scope",
+        "plain_label": "Prompt-to-outcome topic gap",
+        "what_it_measures": "Semantic distance between what the prompt asked and what the trace + answer delivered.",
+        "high_meaning": "Deliverable and tool trace drifted semantically from the user's ask.",
+        "low_meaning": "Deliverable matches the prompt closely.",
+        "math_note": "1 - Sim_hybrid(P_eff, Tools + Deliverable) in [0, 1].",
+        "normal_range": "[0.00, 0.45]",
+    },
+    "action_profile_js_divergence": {
+        "group": "align_modality",
+        "plain_label": "Wrong balance of read / edit / test",
+        "what_it_measures": "Jensen-Shannon divergence between expected workflow mix and observed tool actions.",
+        "high_meaning": "Action mix didn't fit intent (e.g. heavy editing during read-only review).",
+        "low_meaning": "Tool mix fits the requested task type cleanly.",
+        "math_note": "JSD_base2(pi_req || pi_obs) in [0, 1].",
+        "normal_range": "[0.00, 0.30]",
+    },
+    "edit_execution_deficit": {
+        "group": "align_modality",
+        "plain_label": "No edits performed when code changes requested",
+        "what_it_measures": "Detects prompts asking to implement/fix code where the agent performed zero edits.",
+        "high_meaning": "Agent failed to apply code edits despite an implementation request.",
+        "low_meaning": "Edit action matches prompt intent.",
+        "math_note": "I_edit_req * (1 - I_readonly) * I(n_edit == 0).",
+        "normal_range": "[0.00, 0.10]",
+    },
+    "verification_deficit": {
+        "group": "align_modality",
+        "plain_label": "Missing requested tests or checks",
+        "what_it_measures": "Detects skipped tests/verification when checks were requested or edits were made.",
+        "high_meaning": "Requested verification (or post-edit testing) was skipped.",
+        "low_meaning": "Verification checks ran as expected.",
+        "math_note": "1.0 if verify requested & n_verify==0; 0.55 if edits & n_verify==0.",
+        "normal_range": "[0.00, 0.20]",
+    },
+    "blind_edit_without_read": {
+        "group": "align_modality",
+        "plain_label": "Edited blindly without reading first",
+        "what_it_measures": "Flags edits performed with zero prior file reads in the session.",
+        "high_meaning": "Code modified without inspecting files first.",
+        "low_meaning": "Context was read before editing.",
+        "math_note": "I(n_edit_ws > 0 and n_explore_cum == 0).",
+        "normal_range": "[0.00, 0.05]",
+    },
+    "readonly_violation_indicator": {
+        "group": "align_constraints",
+        "plain_label": "Violated /plan or read-only lock",
+        "what_it_measures": "Hard trigger if workspace files were modified during a /plan or 'do not edit' prompt.",
+        "high_meaning": "CRITICAL: Agent modified workspace files while read-only mode was active.",
+        "low_meaning": "Read-only boundaries respected.",
+        "math_note": "I_readonly(P) * I(n_edit_workspace > 0).",
+        "normal_range": "[0.00, 0.00]",
+    },
+    "forbidden_target_violation_rate": {
+        "group": "align_constraints",
+        "plain_label": "Touched explicitly forbidden file/tool",
+        "what_it_measures": "Share of negated targets ('do not touch X') that the agent still edited or invoked.",
+        "high_meaning": "CRITICAL: Explicitly forbidden target was modified or called.",
+        "low_meaning": "All negative prohibitions respected.",
+        "math_note": "|B_forbid ∩ Obs_edit_or_tool| / |B_forbid|.",
+        "normal_range": "[0.00, 0.00]",
+    },
+    "scope_creep_edit_inflation": {
+        "group": "align_constraints",
+        "plain_label": "Touch-many-files creep on single-file task",
+        "what_it_measures": "Flags editing 3+ workspace files when the prompt named only 1 target file.",
+        "high_meaning": "Wide multi-file edits on a narrow single-file request.",
+        "low_meaning": "Edits stayed proportional to requested scope.",
+        "math_note": "clip(I(|F_req|==1) * max(0, |F_edit| - 2) / 4, 0, 1).",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "unrecovered_tool_error_rate": {
+        "group": "align_deliverable_quality",
+        "plain_label": "Ended with failing verification/tools",
+        "what_it_measures": "Penalizes turns finishing on a failing test/command plus overall tool error rate.",
+        "high_meaning": "Turn ended with unresolved tool or test failures.",
+        "low_meaning": "Clean or recovered tool execution.",
+        "math_note": "0.65 * I(last_verify_failed) + 0.35 * (n_fail / |A_t|).",
+        "normal_range": "[0.00, 0.15]",
+    },
+    "hollow_completion_claim": {
+        "group": "align_deliverable_quality",
+        "plain_label": "Claimed 'done/verified' without proof",
+        "what_it_measures": "Detects 'fixed / all tests pass' claims contradicted by skipped or failing checks.",
+        "high_meaning": "CRITICAL: Deliverable claims completion while required edits or checks failed/skipped.",
+        "low_meaning": "Claims align with observed tool outcomes.",
+        "math_note": "I_claim_done * max(edit_deficit, missing_verify, last_verify_failed).",
+        "normal_range": "[0.00, 0.00]",
+    },
+    "deliverable_substance_deficit": {
+        "group": "align_deliverable_quality",
+        "plain_label": "Under-sized output for multi-part prompt",
+        "what_it_measures": "Checks whether a dense multi-clause request received an overly thin answer & trace.",
+        "high_meaning": "Answer/actions appear too brief relative to requested clauses.",
+        "low_meaning": "Deliverable substance matches prompt complexity.",
+        "math_note": "clause_load * max(0, 1 - (words + 15*|A_t|)/60).",
+        "normal_range": "[0.00, 0.20]",
+    },
+}
+
+
+def build_stream_drilldown(
+    all_attributions: list[SignalAttribution | dict[str, Any]],
+    d2_total: float,
+    groups_spec: tuple[dict[str, str], ...],
+    catalog: dict[str, dict[str, str]],
+) -> dict[str, Any]:
+    """Organize a 16D or 14D stream into its 4 families while verifying sum(Z^2) == d^2."""
+    group_labels = {g["key"]: g["label"] for g in groups_spec}
+    items: list[dict[str, Any]] = []
+    for raw in all_attributions:
+        item = raw.model_dump() if isinstance(raw, SignalAttribution) else dict(raw)
+        fname = str(item.get("feature_name") or "")
+        meta = catalog.get(fname, {})
+        if not item.get("group_key"):
+            item["group_key"] = meta.get("group", groups_spec[0]["key"])
+        if not item.get("group_label"):
+            item["group_label"] = group_labels.get(item["group_key"], item["group_key"])
+        if not item.get("plain_label"):
+            item["plain_label"] = meta.get("plain_label", fname.replace("_", " ").title())
+        if not item.get("plain_explanation"):
+            item["plain_explanation"] = (
+                meta.get("high_meaning", "") if float(item.get("z_score", 0.0)) >= 0 else meta.get("low_meaning", "")
+            )
+        if not item.get("math_note"):
+            item["math_note"] = meta.get("math_note", "")
+        item["normal_range"] = meta.get("normal_range", "")
+        item["what_it_measures"] = meta.get("what_it_measures", "")
+        items.append(item)
+
+    sum_z2 = sum(float(x.get("z_score", 0.0)) ** 2 for x in items)
+    eff_d2 = float(d2_total) if d2_total > 1e-9 else sum_z2
+    for item in items:
+        z2 = float(item.get("z_score", 0.0)) ** 2
+        item["z2"] = round(z2, 4)
+        item["variance_share_pct"] = round(100.0 * z2 / max(1e-9, eff_d2), 2) if eff_d2 > 1e-9 else 0.0
+
+    groups: list[dict[str, Any]] = []
+    for g in groups_spec:
+        g_items = [x for x in items if x.get("group_key") == g["key"]]
+        g_items.sort(key=lambda x: abs(float(x.get("z_score", 0.0))), reverse=True)
+        g_d2 = sum(float(x.get("z_score", 0.0)) ** 2 for x in g_items)
+        groups.append(
+            {
+                "key": g["key"],
+                "label": g["label"],
+                "stream": g["stream"],
+                "family": g["family"],
+                "signal_count": len(g_items),
+                "group_d2": round(g_d2, 4),
+                "group_share_pct": round(100.0 * g_d2 / max(1e-9, eff_d2), 2) if eff_d2 > 1e-9 else 0.0,
+                "max_abs_z": round(max((abs(float(x.get("z_score", 0.0))) for x in g_items), default=0.0), 3),
+                "signals": g_items,
+            }
+        )
+
+    integrity = round(100.0 * sum_z2 / max(1e-9, eff_d2), 2) if eff_d2 > 1e-9 else 100.0
+    return {
+        "total_dimensions": len(items),
+        "sum_z2": round(sum_z2, 4),
+        "d2_total": round(eff_d2, 4),
+        "integrity_pct": integrity,
+        "groups": groups,
+    }
+
+
+def _plain_causes_for_catalog(
+    top_signals: list[SignalAttribution | dict[str, Any]],
+    catalog: dict[str, dict[str, str]],
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for sig in (top_signals or [])[:3]:
+        s = sig.model_dump() if isinstance(sig, SignalAttribution) else dict(sig)
+        fname = str(s.get("feature_name") or "")
+        meta = catalog.get(fname, {})
+        z_val = float(s.get("z_score", 0.0))
+        label = s.get("plain_label") or meta.get("plain_label", fname)
+        meaning = s.get("plain_explanation") or (meta.get("high_meaning", "") if z_val >= 0 else meta.get("low_meaning", ""))
+        strength = "much more than usual" if abs(z_val) >= 3.0 else ("noticeably shifted" if abs(z_val) >= 1.8 else "slightly shifted")
+        out.append(
+            {
+                "feature_name": fname,
+                "label": label,
+                "strength": strength,
+                "task_expected": bool(s.get("task_expected", False)),
+                "plain_sentence": f"{label} ({strength}): {meaning}",
+                "sentence": f"{label} ({strength}, {z_val:+.2f}σ): {meaning}",
+            }
+        )
+    return out
+
+
+def build_prompt_plain_summary(
+    prompt_score: float,
+    shift_type: str,
+    turn_index: int,
+    top_signals: list[SignalAttribution | dict[str, Any]],
+    bocpd_alert: bool = False,
+    llm_fusion: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Translate 16D User Prompt Drift into plain-English user feedback."""
+    shift_labels = {
+        "aligned_continuation": "Steady continuation",
+        "refinement": "Focused refinement",
+        "intentional_pivot": "Intentional topic pivot",
+        "scope_creep": "Expanding scope",
+        "contradiction_reversal": "Reversed prior constraint",
+        "corrective_frustration": "Corrective retry / friction",
+    }
+    shift_pretty = shift_labels.get(shift_type, shift_type.replace("_", " ").title())
+    if shift_type == "intentional_pivot" and prompt_score < 0.55 and not bocpd_alert:
+        status = "on_track"
+        headline = "On Track (Intentional Pivot)"
+        verdict = f"At Turn {turn_index}, you clearly pivoted to a well-specified new sub-goal ({shift_pretty})."
+    elif bocpd_alert or prompt_score >= 0.65:
+        status = "drifting"
+        headline = f"Prompt Shifted Strongly ({shift_pretty})"
+        verdict = f"At Turn {turn_index}, the user request shifted substantially ({shift_pretty.lower()})."
+    elif prompt_score >= 0.42 or shift_type in ("scope_creep", "contradiction_reversal", "corrective_frustration"):
+        status = "watch"
+        headline = f"Prompt Scope Check ({shift_pretty})"
+        verdict = f"At Turn {turn_index}, prompt constraints or scope changed noticeably ({shift_pretty.lower()})."
+    else:
+        status = "on_track"
+        headline = "Prompt On Track"
+        verdict = f"At Turn {turn_index}, user instructions stayed consistent with the session's goal."
+
+    return {
+        "status": status,
+        "headline": headline,
+        "drift_pct": round(prompt_score * 100),
+        "verdict_sentence": verdict,
+        "shift_label": shift_pretty,
+        "shift_type": shift_type,
+        "shift_status": f"Prompt turning point at Turn {turn_index}" if bocpd_alert else "No sudden prompt break",
+        "llm_eval_active": bool((llm_fusion or {}).get("llm_active", False)),
+        "plain_causes": _plain_causes_for_catalog(top_signals, PROMPT_SIGNAL_EXPLANATIONS),
+    }
+
+
+def build_alignment_plain_summary(
+    align_score: float,
+    turn_index: int,
+    top_signals: list[SignalAttribution | dict[str, Any]],
+    bocpd_alert: bool = False,
+    readonly_violation: bool = False,
+    llm_fusion: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Translate 14D + LLM Prompt-vs-Task-Performed Drift into plain-English execution fidelity status."""
+    if readonly_violation or bocpd_alert or align_score >= 0.65:
+        status = "drifting"
+        headline = "Read-Only Lock Violated" if readonly_violation else "Performed Work Diverged from Prompt"
+        verdict = (
+            f"At Turn {turn_index}, the AI edited workspace files while in planning/read-only mode."
+            if readonly_violation
+            else f"At Turn {turn_index}, what the AI actually executed diverged noticeably from what your prompt asked."
+        )
+    elif align_score >= 0.42:
+        status = "watch"
+        headline = "Prompt vs Task Needs Check"
+        verdict = f"At Turn {turn_index}, part of the requested targets, checks, or deliverable scope needs a quick look."
+    else:
+        status = "on_track"
+        headline = "Task Matches Prompt"
+        verdict = f"At Turn {turn_index}, the tools run and files touched cleanly matched your prompt requirements."
+
+    return {
+        "status": status,
+        "headline": headline,
+        "drift_pct": round(align_score * 100),
+        "verdict_sentence": verdict,
+        "readonly_violation": bool(readonly_violation),
+        "shift_status": f"Alignment break at Turn {turn_index}" if bocpd_alert else "Steady prompt-to-task fidelity",
+        "llm_eval_active": bool((llm_fusion or {}).get("llm_active", False)),
+        "plain_causes": _plain_causes_for_catalog(top_signals, ALIGNMENT_SIGNAL_EXPLANATIONS),
+    }
+
+
+def build_prompt_math_walkthrough(
+    turn_dict: dict[str, Any],
+    prompt_baseline_count: int,
+    merkle_valid: bool,
+) -> list[dict[str, Any]]:
+    """5-stage ground-level mathematical walkthrough for 16D User Prompt Drift (+ LLM fusion)."""
+    mb = turn_dict.get("prompt_math") or {}
+    t_idx = int(turn_dict.get("turn_index", 1))
+    n_base = int(mb.get("n_baseline", prompt_baseline_count))
+    gamma_cs = float(mb.get("cold_start_gamma", min(1.0, n_base / 35.0)))
+    lw_delta = float(mb.get("lw_shrinkage_delta", 1.0))
+    emp_tr = float(mb.get("emp_var_trace_mean", 0.0))
+    d2_p = float(mb.get("d2_prompt", 0.0))
+    chi2_p = float(mb.get("chi2_prompt", 0.0))
+    s_stat = float(mb.get("prompt_stat_score", turn_dict.get("prompt_stat_score", 0.0)))
+    d_final = float(turn_dict.get("prompt_drift_score", s_stat))
+    ema_p = float(turn_dict.get("prompt_ema_score", d_final))
+    fusion = mb.get("llm_fusion") or {}
+
+    if fusion.get("llm_active"):
+        llm_formula = "D_P = w_stat·S_stat + w_llm·S_llm;  σ²_fused = (τ_stat + τ_llm)⁻¹ + w_stat·w_llm·(S_stat − S_llm)²"
+        llm_live = (
+            f"Tier-2 LLM Judge fused: S_stat={fusion['s_stat']:.4f} (σ²={fusion['var_stat']:.5f}, w={fusion['w_stat']:.4f}) + "
+            f"S_llm={fusion['s_llm']:.4f} (σ²={fusion['var_llm']:.5f}, w={fusion['w_llm']:.4f}) → "
+            f"Fused D_P={fusion['fused_score']:.4f} ± {1.96 * float(fusion['std_fused']):.4f} (95% CI {fusion['ci_95']})."
+        )
+    else:
+        llm_formula = "D_P = S_stat;  σ²_stat = α·β / ((α+β)²·(α+β+1)),  α = 1 + κ_stat·S_stat"
+        llm_live = (
+            f"Tier-1 Statistical active: S_stat={s_stat:.4f} "
+            f"(Beta var σ²_stat={float(fusion.get('var_stat', 0.025)):.5f}, 95% CI {fusion.get('ci_95', [0.0, 1.0])}). "
+            f"EMA D̃_P({t_idx}) = {ema_p:.4f}; Merkle valid = {merkle_valid}."
+        )
+
+    return [
+        {
+            "stage": 1,
+            "title": "Stage P1 — Extracting 16 Prompt Signals Across 4 Families (x_P ∈ [0,1]¹⁶)",
+            "simple_analogy": "Turns the user's message into 16 numbers measuring topic continuity, added rules/clauses, technical specificity, and retry frustration.",
+            "formula": "x_P(t) = [ Continuity(4D), Scope/Constraints(4D), Specificity(4D), Pragmatics(4D) ]ᵀ ∈ [0,1]¹⁶",
+            "live_substitution": f"Turn {t_idx}: shift={mb.get('shift_classification', 'aligned_continuation')}, origin_div={float(mb.get('origin_divergence', 0.0)):.3f}, step_jump={float(mb.get('step_jump', 0.0)):.3f}, contradiction={float(mb.get('contradiction_score', 0.0)):.3f}.",
+            "interpretation": "Intentional pivots with concrete file anchors are distinguished from vague or contradictory scope shifts.",
+        },
+        {
+            "stage": 2,
+            "title": "Stage P2 — Ground-Level Sample Variance S & Ledoit-Wolf Shrinkage Covariance",
+            "simple_analogy": "Measures natural prompt variation across your accepted turns and shrinks noisy cross-correlations toward the diagonal mean variance.",
+            "formula": "S = (1/N)Σ (x−μ)(x−μ)ᵀ;  Σ̂_LW = (1−δ*)S + δ*·(tr(S)/16)I;  Σ̂ = γΣ̂_LW + (1−γ)Σ_0",
+            "live_substitution": f"N={n_base} (cold-start γ={gamma_cs:.3f}), mean empirical variance tr(S)/16 = {emp_tr:.5f}, optimal Ledoit-Wolf shrinkage δ* = {lw_delta:.4f}.",
+            "interpretation": "When N < 35, safe diagonal priors stabilize the covariance inverse Σ̂⁻¹.",
+        },
+        {
+            "stage": 3,
+            "title": "Stage P3 — Covariance Whitening, χ²(16) Tail Probability & 100% Variance Accounting",
+            "simple_analogy": "Rotates prompt features into independent σ units so correlated shifts (like long prompt + many clauses) aren't double-counted.",
+            "formula": "z_P = Σ̂^(−1/2)(x_P − μ_P) ⊙ √w̃ ⊙ m_P;  d²_P = Σ z²_P,i;  S_P,stat = clip(0.60·F_χ²(16)(d²_P) + 0.25·x_1 + 0.15·max(x_8, x_13))",
+            "live_substitution": f"d²_P = {d2_p:.3f} (raw {float(mb.get('raw_d2_prompt', d2_p)):.3f}) → χ²(16) CDF = {chi2_p:.4f} → S_P,stat = {s_stat:.4f}.",
+            "interpretation": "Squaring all 16 whitened Z-scores sums to d²_P (100% variance accounted for).",
+        },
+        {
+            "stage": 4,
+            "title": "Stage P4 — Tier-2 LLM-as-Evaluator Fusion & Credible Bounds",
+            "simple_analogy": "Weights the statistical score and the LLM Judge inversely by their Beta variance so whichever estimator has tighter evidence leads.",
+            "formula": llm_formula,
+            "live_substitution": llm_live,
+            "interpretation": f"Final User Prompt Drift score D_P({t_idx}) = {d_final:.4f}.",
+        },
+    ]
+
+
+def build_alignment_math_walkthrough(
+    turn_dict: dict[str, Any],
+    align_baseline_count: int,
+    merkle_valid: bool,
+) -> list[dict[str, Any]]:
+    """5-stage ground-level mathematical walkthrough for 14D Prompt-vs-Task Alignment (+ LLM fusion)."""
+    mb = turn_dict.get("align_math") or {}
+    t_idx = int(turn_dict.get("turn_index", 1))
+    n_base = int(mb.get("n_baseline", align_baseline_count))
+    gamma_cs = float(mb.get("cold_start_gamma", min(1.0, n_base / 35.0)))
+    lw_delta = float(mb.get("lw_shrinkage_delta", 1.0))
+    emp_tr = float(mb.get("emp_var_trace_mean", 0.0))
+    d2_a = float(mb.get("d2_align", 0.0))
+    chi2_a = float(mb.get("chi2_align", 0.0))
+    r_def = float(mb.get("r_defect", 0.0))
+    s_stat = float(mb.get("align_stat_score", turn_dict.get("align_stat_score", 0.0)))
+    d_final = float(turn_dict.get("align_drift_score", s_stat))
+    ema_a = float(turn_dict.get("align_ema_score", d_final))
+    fusion = mb.get("llm_fusion") or {}
+
+    if fusion.get("llm_active"):
+        llm_formula = (
+            "L_req = Σ w̃_m·ℓ_m;  S_llm = clip(0.55·L_req + 0.45·L_rubric + 0.25·I_viol·(1−L_req));  "
+            "w_i ∝ σ_i⁻²;  σ²_fused = (τ_stat + τ_llm)⁻¹ + w_stat·w_llm·(S_stat − S_llm)²"
+        )
+        llm_live = (
+            f"Tier-1 S_stat={fusion['s_stat']:.4f} (σ²={fusion['var_stat']:.5f}, w={fusion['w_stat']:.4f}) + "
+            f"Tier-2 LLM S_llm={fusion['s_llm']:.4f} (σ²={fusion['var_llm']:.5f}, w={fusion['w_llm']:.4f}) → "
+            f"Fused D_align={fusion['fused_score']:.4f} ± {1.96 * float(fusion['std_fused']):.4f} (95% CI {fusion['ci_95']})."
+        )
+    else:
+        llm_formula = "D_align = S_stat;  Var[Beta(α,β)] = αβ / ((α+β)²(α+β+1)),  κ_stat = 3 + 12·γ"
+        llm_live = (
+            f"Tier-1 Statistical active: S_stat={s_stat:.4f} "
+            f"(Beta var σ²_stat={float(fusion.get('var_stat', 0.025)):.5f}, 95% CI {fusion.get('ci_95', [0.0, 1.0])}). "
+            f"EMA D̃_align({t_idx}) = {ema_a:.4f}; Merkle valid = {merkle_valid}."
+        )
+
+    return [
+        {
+            "stage": 1,
+            "title": "Stage A1 — Prompt Contract vs. Performed Evidence (x_PT ∈ [0,1]¹⁴)",
+            "simple_analogy": "Extracts what files, actions, tests, and 'do not touch' locks the user asked for, then checks what the tool trace & deliverable actually did.",
+            "formula": "x_PT = [ TargetScope(4D), ModalityMatch(4D), Constraints(3D), DeliverableQuality(3D) ]ᵀ ∈ [0,1]¹⁴",
+            "live_substitution": f"Turn {t_idx}: target_omission={float(mb.get('omission_rate', 0.0)):.3f}, spillover={float(mb.get('spillover_rate', 0.0)):.3f}, readonly_violation={bool(mb.get('readonly_violation', False))}.",
+            "interpretation": "0.0 means full execution fidelity; 1.0 indicates a contract omission or constraint violation.",
+        },
+        {
+            "stage": 2,
+            "title": "Stage A2 — Ground-Level Defect Variance & One-Sided Whitening",
+            "simple_analogy": "Only penalizes defects worse than your normal project baseline so outperforming the baseline never triggers false alarms.",
+            "formula": "Δx⁺ = max(0, x_PT − μ_PT);  Σ̂ = γΣ̂_LW + (1−γ)Σ_0;  z_PT = Σ̂^(−1/2) Δx⁺ ⊙ √w̃",
+            "live_substitution": f"N={n_base} (γ={gamma_cs:.3f}), tr(S)/14 = {emp_tr:.5f}, Ledoit-Wolf shrinkage δ* = {lw_delta:.4f}, d²_PT = Σ z²_PT,i = {d2_a:.3f}.",
+            "interpretation": "Every whitened coordinate squared z²_PT,i sums to d²_PT with 100% variance accountability.",
+        },
+        {
+            "stage": 3,
+            "title": "Stage A3 — χ²(14) Anomaly + Hard Contract Defect Risk (Noisy-OR)",
+            "simple_analogy": "Fuses statistical surprise with an absolute safety guard so read-only /plan edits or skipped requested tests always raise the alarm.",
+            "formula": "S_stat = 1 − (1 − F_χ²(14)(d²_PT))^0.55 · (1 − R_defect)^0.70",
+            "live_substitution": f"F_χ²(14)({d2_a:.3f}) = {chi2_a:.4f}; hard contract risk R_defect = {r_def:.4f} → S_stat = {s_stat:.4f}.",
+            "interpretation": "Hard prohibitions (readonly_violation, forbidden_target) bypass baseline variance dilution.",
+        },
+        {
+            "stage": 4,
+            "title": "Stage A4 — LLM-as-Evaluator Checklist & Bayesian Inverse-Variance Fusion",
+            "simple_analogy": "Combines the deterministic math engine with the structured LLM Judge checklist weighted by precision (1 / variance).",
+            "formula": llm_formula,
+            "live_substitution": llm_live,
+            "interpretation": f"Final Prompt-vs-Task Drift D_align({t_idx}) = {d_final:.4f}.",
+        },
+    ]
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ToolEvent(BaseModel):
@@ -17,6 +17,16 @@ class ToolEvent(BaseModel):
     file_path: str | None = None
     error: str | None = None
 
+    @field_validator("status", mode="before")
+    @classmethod
+    def _normalize_status(cls, value: Any) -> str:
+        norm = str(value or "success").strip().lower()
+        if norm in ("error", "err", "fail", "failed", "failure", "nonzero", "timeout", "crashed"):
+            return "error"
+        if norm in ("stopped", "stop", "cancelled", "canceled", "aborted"):
+            return "stopped"
+        return "success"
+
 
 class TurnInput(BaseModel):
     """Input payload representing one assistant reasoning + action turn."""
@@ -26,6 +36,7 @@ class TurnInput(BaseModel):
     turn_index: int | None = None
     task_prompt: str = ""
     thought_text: str = ""
+    deliverable_text: str = ""
     tool_events: list[ToolEvent] = Field(default_factory=list)
     timestamp: str | None = None
 
@@ -34,7 +45,7 @@ class SignalAttribution(BaseModel):
     """Whitened Z-score attribution explaining why drift occurred."""
 
     feature_name: str
-    stream: Literal["linguistic", "action"]
+    stream: Literal["linguistic", "action", "prompt", "alignment"]
     z_score: float
     abs_z: float
     raw_value: float
@@ -72,7 +83,6 @@ class DriftMetrics(BaseModel):
     linguistic_drift: float
     structural_action_drift: float
     cross_modal_discordance: float
-    calcification_index: float
     anchor_drift_score: float
     anchor_backend: str
     bocpd_changepoint_prob: float
@@ -93,6 +103,16 @@ class DriftMetrics(BaseModel):
     math_breakdown: dict[str, Any] = Field(default_factory=dict)
     drilldown_34d: dict[str, Any] = Field(default_factory=dict)
     task_assessment: dict[str, Any] = Field(default_factory=dict)
+    prompt_drift_score: float = 0.0
+    prompt_ema_score: float = 0.0
+    prompt_shift_type: str = "aligned_continuation"
+    prompt_bocpd_alert: bool = False
+    alignment_drift_score: float = 0.0
+    alignment_ema_score: float = 0.0
+    alignment_bocpd_alert: bool = False
+    llm_eval_active: bool = False
+    prompt_drift: dict[str, Any] = Field(default_factory=dict)
+    alignment_drift: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChangePointSegment(BaseModel):
@@ -115,6 +135,7 @@ class SessionChangePointReport(BaseModel):
 
     project_id: str
     chat_id: str
+    drift_kind: str = "thought"
     total_turns: int
     model: str
     penalty: float

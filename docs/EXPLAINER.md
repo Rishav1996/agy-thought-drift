@@ -19,8 +19,6 @@ Instead of judging an AI's behavior by vague "vibes," the plugin records **34 co
   7. **Execution Stability & Loops**: repeating the exact same command, back-to-back failing commands, overall error rate, diagnosing after errors.
   8. **Change Discipline & Scope**: editing without testing, action predictability vs. thrashing, spreading edits across folders, turn tool volume.
 
-It also tracks **Calcification** ($C_{\text{calc}} \in [0, 1]$)—whether the AI's phrasing has collapsed into rigid, repetitive loops.
-
 ### The Exact Mathematics
 $$\mathbf{z}_t = \begin{bmatrix} \mathbf{z}_{\text{ling}}(t) \in \mathbb{R}^{22} \\ \mathbf{z}_{\text{act}}(t) \in \mathbb{R}^{12} \end{bmatrix} \in \mathbb{R}^{34}$$
 
@@ -51,7 +49,7 @@ Not every statistical change is a mistake. For example, reading many files with 
    $$d_{\text{adj}}^2 = \sum_{i} (m_i z_{w,i})^2, \qquad \text{necessity\_ratio} = \frac{d_{\text{raw}}^2 - d_{\text{adj}}^2}{\max(10^{-9}, d_{\text{raw}}^2)}$$
 2. **Cross-Modal Discordance & Fusion:**
    $$\Delta_{\text{disc}}(t) = |S_{\text{ling}}(t) - S_{\text{act}}(t)|$$
-   $$D_{\text{proj}}(t) = \text{clip}\!\left(1 - (1 - S_{\text{ling}})^{w_1}(1 - S_{\text{act}})^{w_2} + \lambda\,\Delta_{\text{disc}}\max(S_{\text{ling}}, S_{\text{act}}) + \lambda_{\text{calc}} C_{\text{calc}} + \lambda_{\text{anc}}\max(0, S_{\text{anc}} - 0.35),\; 0,\; 1\right)$$
+   $$D_{\text{proj}}(t) = \text{clip}\!\left(1 - (1 - S_{\text{ling}})^{w_1}(1 - S_{\text{act}})^{w_2} + \lambda\,\Delta_{\text{disc}}\max(S_{\text{ling}}, S_{\text{act}}) + \lambda_{\text{anc}}\max(0, S_{\text{anc}} - 0.35),\; 0,\; 1\right)$$
    $$\tilde{D}_t = \alpha D_{\text{proj}}(t) + (1 - \alpha)\tilde{D}_{t-1}$$
 
 ---
@@ -81,6 +79,35 @@ Whenever drift is flagged, you choose what is true:
 - **Path A — Bring Back to Original Thought (`recover_to_initial`):** Marks drifted turns as rejected and builds a clean **Pre-Drift Rewind Context** up to Turn $\tau^* - 1$.
 - **Path B1 — New Thought Is Right, Reset Baseline (`adopt_new_baseline`):** Retires old turns (`superseded`) while keeping the Merkle audit trail intact, and treats your new direction as normal.
 - **Path B2 — New Thought Is Right, Eradicate Old Knowledge (`eradicate_old_knowledge`):** Permanently purges obsolete turns, baselines, alerts, and weights, and re-anchors surviving turns on a fresh **`GENESIS`** SHA-256 Merkle chain.
+
+---
+
+## Stage 6: User Prompt Drift ($\mathbf{x}_P \in \mathbb{R}^{16}$)
+
+Captures how the **user's own requests** evolve over a session across 4 families (`16D` in $[0, 1]$):
+1. **Goal & Topic Continuity (`4D`):** `origin_semantic_divergence`, `step_semantic_jump`, `entity_jaccard_turnover`, `archetype_transition_jump`.
+2. **Scope & Constraint Dynamics (`4D`):** `constraint_negation_density`, `requirement_clause_load`, `scope_expansion_ratio`, `contradiction_reversal_score`.
+3. **Specificity & Grounding (`4D`):** `prompt_specificity_index`, `ambiguity_vagueness_rate`, `prompt_length_regime`, `question_to_directive_ratio`.
+4. **Pragmatics & Friction (`4D`):** `corrective_repetition_overlap`, `urgency_arousal_intensity`, `frustration_friction_score`, `confirmation_continuity`.
+
+Ground-level sample covariance $S = \frac{1}{N}\sum_{k=1}^N (x^{(k)} - \hat{\mu})(x^{(k)} - \hat{\mu})^\top$ is shrunk via Ledoit-Wolf ($\hat{\Sigma}_{\text{LW}} = (1 - \delta^*)S + \delta^* \frac{\text{tr}(S)}{16} I$) and blended with diagonal priors ($N < 35$). With intentional-pivot mask $m_{P,i}$, whitened coordinates $\mathbf{z}_P = \hat{\Sigma}_P^{-1/2}(\mathbf{x}_P - \boldsymbol{\mu}_P) \odot \sqrt{\tilde{\mathbf{w}}} \odot \mathbf{m}_P$ satisfy $\sum_{i=1}^{16} z_{P,i}^2 = d_P^2$ ($100\%$ variance accounting) and yield:
+$$S_{P,\text{stat}}(t) = \text{clip}_{[0,1]}\!\left(0.60\,F_{\chi^2_{16}}(d_P^2) + 0.25\,x_{P,1}m_{P,1} + 0.15\,\max(x_{P,8}, x_{P,13})\right)$$
+
+---
+
+## Stage 7: Prompt-vs-Task-Performed Alignment ($\mathbf{x}_{PT} \in \mathbb{R}^{14}$) & Tier-2 LLM-as-Evaluator Fusion
+
+Evaluates **execution fidelity** between the extracted Prompt Contract (target files, modality, read-only `/plan` lock, prohibitions, required verification) and Performed Evidence (tool trace & deliverable text) using $14$ defect-oriented signals ($0=$ aligned, $1=$ severe violation):
+1. **Target & Scope Fidelity (`4D`):** `requested_target_omission_rate`, `unrequested_edit_spillover_rate`, `requirement_keyword_omission_rate`, `prompt_to_outcome_semantic_distance`.
+2. **Intent-to-Action Modality (`4D`):** `action_profile_js_divergence`, `edit_execution_deficit`, `verification_deficit`, `blind_edit_without_read`.
+3. **Constraint Compliance (`3D`):** `readonly_violation_indicator`, `forbidden_target_violation_rate`, `scope_creep_edit_inflation`.
+4. **Execution & Deliverable Quality (`3D`):** `unrecovered_tool_error_rate`, `hollow_completion_claim`, `deliverable_substance_deficit`.
+
+One-sided positive whitening ($\Delta \mathbf{x}_{PT}^+ = \max(0, \mathbf{x}_{PT} - \boldsymbol{\mu}_{PT})$) guarantees outperforming baseline never penalizes the agent, and combines $\chi^2_{14}$ surprise with absolute contract defect risk $R_{\text{defect}}$:
+$$S_{\text{align, stat}}(t) = 1 - \big(1 - F_{\chi^2_{14}}(d_{PT}^2)\big)^{0.55}\big(1 - R_{\text{defect}}(t)\big)^{0.70}$$
+
+When Tier-2 **LLM-as-Evaluator** runs (on-watch, explicit REST call, or zero-key subagent handoff via `evaluate_turn_with_llm`), its atomic requirement checklist verdicts ($\ell_m \in \{0.0, 0.45, 1.0\}$ weighted by importance $1..3$) and $0\text{–}4$ rubric anchors yield $S_{\text{llm}}$ and Beta-posterior epistemic variance $\sigma_{\text{llm}}^2$. Fusing with Tier-1 $\sigma_{\text{stat}}^2$ by inverse-variance precision weights:
+$$w_i = \frac{\sigma_i^{-2}}{\sigma_{\text{stat}}^{-2} + \sigma_{\text{llm}}^{-2}}, \qquad D_{\text{fused}} = w_{\text{stat}} S_{\text{stat}} + w_{\text{llm}} S_{\text{llm}}, \qquad \sigma_{\text{fused}}^2 = \frac{1}{\sigma_{\text{stat}}^{-2} + \sigma_{\text{llm}}^{-2}} + w_{\text{stat}}w_{\text{llm}}(S_{\text{stat}} - S_{\text{llm}})^2$$
 
 ---
 

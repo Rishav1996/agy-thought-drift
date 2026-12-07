@@ -12,17 +12,22 @@
 
 1. **Thought Story (`Initial Thought → Turning Point → What It Concluded → Why`)**
    - Shows where your task or session started, any turning point detected mid-run, what the AI actually concluded (reasoning + concrete tool outcomes), and a plain-English causal summary explaining **why**.
-2. **4-Level Progressive Disclosure Funnel + 5 Inline SVG Graphs**
+2. **4-Level Progressive Disclosure Funnel + 6 Inline SVG Graphs**
    - **Level 1 (`Overview`):** Traffic-light verdict, Thought Story flow cards, `overviewJourneyChart` risk-band area graph, and 1-click guided recovery choices.
    - **Level 2 (`Why — Plain English`):** `wordsVsActionsChart` (catches confident prose masking failing commands), `topHabitsChart`, feedback buttons (`tp`/`fp`), and a 1-click handoff to the read-only `drift-explainer` subagent.
    - **Level 3 (`Timeline & 34 Signals`):** Multi-stream `driftChart` with clickable turn dots, `groupShareChart` across 8 behavioral families, and exact $\sum Z_i^2 = d^2$ (100% variance accounting) drill-down across all 34 signals.
    - **Level 4 (`Math Deep-Dive`):** `mathWaterfallChart` score decomposition alongside 5 live-substituted equation walkthrough cards.
-3. **34D Statistical Architecture**
-   - **22 Linguistic / Psychometric Signals (`z_ling ∈ ℝ²²`):** Deterministic Persona DNA extraction + calcification variance-collapse tracking (`LLMDriftExperiment`).
-   - **12 Structural Action Signals (`z_act ∈ ℝ¹²`):** Exploration front-loading, edit-to-verify ratio, Markov transition entropy, verbatim repetition rate, error cascade length, and file-scope dispersion.
-   - **Ledoit-Wolf Shrinkage & Cold-Start Blending:** High-dimensional shrinkage covariance blended with safe reference priors when $N < 35$.
-   - **Task-Intelligent Necessity Gating:** Distinguishes task-appropriate style shifts (e.g., heavy file reading during `/plan`, multi-file edits during feature refactors) from harmful drift (retry loops, error cascades, apologetic spirals).
-   - **Online BOCPD + Offline PELT + Linear CKA:** Real-time Student-$t$ Bayesian Online Change Point Detection, retrospective `ruptures.Pelt(model="rbf")` regime segmentation, cross-chat Linear CKA similarity, and SHA-256 Merkle hash-chained SQLite storage (`~/.agy-thought-drift/telemetry.db`).
+3. **Tri-Modal Statistical Architecture + Pluggable LLM-as-Evaluator (`64D` Total)**
+   - **Planner Thought Drift (`34D`):** `22` Persona DNA linguistic signals (`z_ling ∈ ℝ²²`) + `12` BCM structural action signals (`z_act ∈ ℝ¹²`) with Ledoit-Wolf shrinkage covariance, Noisy-OR discordance, and task-necessity gating.
+   - **User Prompt Drift (`16D`):** Tracks goal & topic continuity, constraint negations & reversals, technical specificity, and corrective frustration across prompts (`x_P ∈ ℝ¹⁶`), separating intentional pivots from scope creep and contradictions.
+   - **Prompt-vs-Task-Performed Drift (`14D` + LLM Judge):** Audits contract execution fidelity (`x_PT ∈ ℝ¹⁴`: target omission, unrequested spillover, action JSD, `/plan` read-only violations, hollow completion claims) fused with an optional structured **LLM-as-Evaluator** (`evaluate_turn_with_llm`) via **Beta-posterior inverse-variance Bayesian fusion**.
+   - **Online BOCPD + Offline PELT + Linear CKA:** Independent Student-$t$ BOCPD and `ruptures.Pelt` segmentation per drift lens, cross-chat Linear CKA similarity, and SHA-256 Merkle hash-chained SQLite (`~/.agy-thought-drift/telemetry.db`).
+
+### Optional Tier-2 LLM-as-Evaluator Configuration
+
+Tier 1 deterministic math (`34D + 16D + 14D`) always runs locally with zero API keys. To also enable automated Tier-2 LLM Judge calls:
+- `AGY_DRIFT_LLM_EVAL_MODE`: `on_watch` *(default)* | `always` | `subagent` | `off`
+- `AGY_DRIFT_ENABLE_LIVE_LLM_JUDGE=1` with `GEMINI_API_KEY` (or `AGY_DRIFT_LLM_EVAL_URL` for OpenAI-compatible JSON endpoints), **or** click **Run LLM Judge on Turn** in the Level 4 UI / use `drift-explainer` in-session with zero external keys.
 4. **Guided Recovery Paths**
    - **Bring Back to Original Goal:** Marks drifted turns rejected and builds a clean rewind prompt up to the last verified turn.
    - **Adopt New Direction / Eradicate Old Knowledge:** Archives older baselines or permanently resets to a fresh `GENESIS` Merkle chain.
@@ -48,8 +53,8 @@ python -m pip install -e "$env:USERPROFILE\.gemini\config\plugins\agy-thought-dr
 ### Optional Contrastive Anchor Backends
 
 Set `AGY_DRIFT_ANCHOR_BACKEND` in your environment:
-- `auto` *(default)*: uses fast deterministic lexical contrastive scoring, upgrading to `sentence-transformers` if installed (`pip install -e ".[embeddings]"`).
-- `lexical`: pure CPU zero-model-download anchor scoring.
+- `lexical` *(default)*: pure CPU, sub-millisecond zero-model-download word + char-3gram TF-IDF contrastive anchor scoring.
+- `auto`: uses `sentence-transformers` dense embeddings if installed (`pip install -e ".[embeddings]"`), falling back cleanly to `lexical`.
 - `embeddings` / `mixture`: combines local embedding similarity (`all-MiniLM-L6-v2` / `BAAI/bge-m3`) with lexical anchors.
 
 ---

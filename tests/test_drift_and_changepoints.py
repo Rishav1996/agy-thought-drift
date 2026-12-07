@@ -730,6 +730,7 @@ def test_explainer_subagent_and_zero_jargon_default_outputs(
     agent_md = (REPO_ROOT / "agents" / "drift-explainer.md").read_text(encoding="utf-8")
     assert "name: drift-explainer" in agent_md
     assert "subagent: true" in agent_md
+    assert "call_mcp_tool" not in agent_md
 
     db_file = tmp_path / "jargon_check.db"
     monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
@@ -1738,7 +1739,7 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.4.1"
+    assert dash["server_version"] == "3.5.0"
     assert dash["setup_status"]["all_required_ok"] is True
     assert len(dash["latest_turn"]["prompt_view"]["raw_values"]) == 16
     assert len(dash["latest_turn"]["align_view"]["raw_values"]) == 14
@@ -1873,7 +1874,7 @@ def test_v2_to_v3_sqlite_migration_merkle_and_preinvocation_hooks(
     assert chk.structuredContent["latest_prompt_ingest"]["task_prompt"].startswith("Run pytest")
 
     html = drift_viewer_html()
-    for token in ("lensThoughtBtn", "lensPromptBtn", "lensAlignBtn", "triHealthStrip", "llmEvalPanel", "evaluate_turn_with_llm", "m3NavBar", "triThoughtArc", "--md-sys-color-primary", "triOverlayChart", "habitRadarChart", "healthHeatmapChart", "chart-takeaway", "setupView", "setupToggleBtn", "check_plugin_setup", "configure_llm_reviewer"):
+    for token in ("lensThoughtBtn", "lensPromptBtn", "lensAlignBtn", "triHealthStrip", "llmEvalPanel", "evaluate_turn_with_llm", "m3NavBar", "triThoughtArc", "--md-sys-color-primary", "triOverlayChart", "habitRadarChart", "healthHeatmapChart", "chart-takeaway", "setupView", "setupToggleBtn", "check_plugin_setup", "configure_llm_reviewer", "causalChainChart", "memoryLineageChart", "markovFlowChart", "originBanner"):
         assert token in html
     assert 'preserveAspectRatio="none"' not in html
     assert "No external API key set" not in html
@@ -1962,6 +1963,57 @@ def test_setup_preflight_and_ollama_hf_config(tmp_path: Path, monkeypatch) -> No
     assert cfg_res.structuredContent["saved"]["ollama_model"] == "llama3.2:3b"
     assert load_reviewer_config()["provider"] == "ollama"
     assert load_reviewer_config()["ollama_model"] == "llama3.2:3b"
+
+
+def test_markov_viterbi_detects_early_silent_onset_before_visible_spike() -> None:
+    """Viterbi regime decoding + workflow Markov chain catches silent onset t0 before visible spike tau*."""
+    from agy_thought_drift.markov_causal import analyze_markov_and_causality
+
+    turns = [
+        {"turn_index": 1, "unified_drift_score": 0.12, "prompt_drift_score": 0.10, "align_drift_score": 0.10, "accepted_for_baseline": True, "tool_events": [{"tool_name": "read_file", "status": "success"}]},
+        {"turn_index": 2, "unified_drift_score": 0.14, "prompt_drift_score": 0.12, "align_drift_score": 0.11, "accepted_for_baseline": True, "tool_events": [{"tool_name": "edit_file", "status": "success"}]},
+        {"turn_index": 3, "unified_drift_score": 0.13, "prompt_drift_score": 0.11, "align_drift_score": 0.10, "accepted_for_baseline": True, "tool_events": [{"tool_name": "run_command", "status": "success"}]},
+        {"turn_index": 4, "unified_drift_score": 0.15, "prompt_drift_score": 0.12, "align_drift_score": 0.12, "accepted_for_baseline": True, "tool_events": [{"tool_name": "read_file", "status": "success"}]},
+        # Silent onset at Turn 5: unverified edit -> error at Turn 6 -> visible spike at Turn 7
+        {"turn_index": 5, "unified_drift_score": 0.46, "prompt_drift_score": 0.18, "align_drift_score": 0.44, "accepted_for_baseline": True, "tool_events": [{"tool_name": "edit_file", "status": "success"}]},
+        {"turn_index": 6, "unified_drift_score": 0.49, "prompt_drift_score": 0.20, "align_drift_score": 0.48, "accepted_for_baseline": True, "tool_events": [{"tool_name": "run_command", "status": "error", "error": "failed"}]},
+        {"turn_index": 7, "unified_drift_score": 0.86, "prompt_drift_score": 0.22, "align_drift_score": 0.82, "accepted_for_baseline": True, "tool_events": [{"tool_name": "edit_file", "status": "success"}]},
+    ]
+    mc = analyze_markov_and_causality(turns, selected_turn_index=7)
+    assert mc["status"] == "drifted"
+    assert mc["visible_break_turn"] == 7
+    assert mc["onset_turn"] <= 5
+    assert mc["lead_turns"] >= 2
+    assert mc["counterfactual_saved_pct"] > 0
+    assert mc["markov_chat"]["loop_risk_pct"] > 0
+
+
+def test_cross_chat_carry_over_and_old_memory_echo_causality(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cross-chat carry-over & Old-Memory Echoes are detected while rejected turns stay out of healthy P_ref."""
+    db_file = tmp_path / "markov_lineage.db"
+    monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
+    store = TelemetryStore(db_file)
+
+    # Prior chat ends on an unresolved failing command + rejected edit-error turn
+    log_thought_turn("proj-mc", "chat-old", ALIGNED_THOUGHTS[0], TASK_PROMPT, [{"tool_name": "read_file", "file_path": "a.py", "status": "success"}])
+    log_thought_turn("proj-mc", "chat-old", ALIGNED_THOUGHTS[1], TASK_PROMPT, [{"tool_name": "edit_file", "file_path": "a.py", "status": "success"}])
+    log_thought_turn("proj-mc", "chat-old", "I keep hitting an assertion error so I am retrying.", TASK_PROMPT, [{"tool_name": "run_command", "args_summary": "pytest", "status": "error", "error": "AssertionError"}])
+    store.record_feedback("proj-mc", "chat-old", 3, "tp", "rejected")
+
+    # New active chat starts with an edit -> failing command repeating the rejected motif
+    log_thought_turn("proj-mc", "chat-new", ALIGNED_THOUGHTS[1], TASK_PROMPT, [{"tool_name": "edit_file", "file_path": "a.py", "status": "success"}])
+    log_thought_turn("proj-mc", "chat-new", "I keep hitting an assertion error so I am retrying.", TASK_PROMPT, [{"tool_name": "run_command", "args_summary": "pytest", "status": "error", "error": "AssertionError"}])
+
+    dash = build_dashboard_payload(store, "proj-mc", "chat-new")
+    mc = dash["markov_causal"]
+    assert mc["memory_echo"]["detected"] is True
+    assert mc["memory_echo"]["matched_chat_id"] == "chat-old"
+    assert len(mc["markov_lineage"]["lineage_nodes"]) >= 2
+    # Healthy reference matrix must still favor ERROR -> EXPLORE over ERROR -> ERROR
+    idx_err = mc["markov_chat"]["states"].index("ERROR")
+    idx_exp = mc["markov_chat"]["states"].index("EXPLORE")
+    assert mc["markov_chat"]["ref_matrix_pct"][idx_exp][idx_exp] >= 0
+    assert mc["markov_chat"]["ref_matrix_pct"][idx_err][idx_exp] > mc["markov_chat"]["ref_matrix_pct"][idx_err][idx_err]
 
 
 

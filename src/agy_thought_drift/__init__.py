@@ -16,13 +16,14 @@ from .extractors import (
     StructuralActionExtractor,
 )
 from .fusion import UnifiedProjectDriftScorer
+from .markov_causal import analyze_markov_and_causality
 from .prompt_drift import (
     PROMPT_FEATURE_NAMES,
     PromptDriftScorer,
     PromptExtractor,
 )
 
-__version__ = "3.4.1"
+__version__ = "3.5.0"
 
 __all__ = [
     "__version__",
@@ -38,6 +39,7 @@ __all__ = [
     "PromptDriftScorer",
     "PromptExtractor",
     "PromptTaskAlignmentExtractor",
+    "analyze_markov_and_causality",
     "PromptTaskAlignmentScorer",
     "StructuralActionExtractor",
     "TelemetryStore",

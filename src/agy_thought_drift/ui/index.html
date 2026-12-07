@@ -786,6 +786,55 @@
       margin: 10px 0;
     }
     .setup-label { display: block; font-size: 11.5px; font-weight: 600; color: var(--fg-2); margin-bottom: 4px; }
+    .origin-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      border-radius: var(--md-shape-sm);
+      background: var(--md-sys-color-surface-container-high);
+      border-left: 4px solid var(--md-sys-color-warn);
+      cursor: pointer;
+    }
+    .origin-banner.steady { border-left-color: var(--ok); }
+    .origin-banner.drifting { border-left-color: var(--danger); }
+    .scope-row {
+      display: inline-flex;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-full);
+      overflow: hidden;
+      background: var(--md-sys-color-surface-container);
+    }
+    .scope-row button {
+      border: none;
+      border-radius: 0;
+      padding: 4px 11px;
+      font-size: 11px;
+      background: transparent;
+      color: var(--fg-2);
+    }
+    .scope-row button.active {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+      font-weight: 650;
+    }
+    .behavior-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .behavior-chip {
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-sm);
+      padding: 7px 9px;
+      font-size: 11.5px;
+    }
+    .behavior-chip.active { border-color: var(--warn); }
     .req-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
     .req-table th, .req-table td { border-bottom: 1px solid var(--bd-1); padding: 6px 8px; text-align: left; vertical-align: top; }
     .req-table th { color: var(--fg-2); font-weight: 650; }
@@ -868,7 +917,7 @@
         </div>
         <div>
           <label class="setup-label" for="setupOllamaUrl">Ollama URL</label>
-          <input id="setupOllamaUrl" type="text" value="http://127.0.0.1:11434" style="width:100%;" />
+          <input id="setupOllamaUrl" type="text" value="127.0.0.1:11434" style="width:100%;" />
         </div>
         <div>
           <label class="setup-label" for="setupHfModel">Hugging Face Model</label>
@@ -944,6 +993,7 @@
         <div id="offTrackActions" style="display:none;">
           <div class="recovery-row">
             <button id="recoverBtn" class="btn-rewind" type="button">Bring AI back to original goal</button>
+            <button id="recoverVisibleBtn" type="button" style="display:none;">Or rewind to visible break</button>
             <button id="goalChangedBtn" class="btn-adopt" type="button">My goal changed — keep new direction</button>
           </div>
         </div>
@@ -1031,6 +1081,11 @@
           </div>
         </div>
 
+        <div id="originBanner" class="origin-banner" style="display:none;" title="Click to jump to where deviation started">
+          <div id="originBannerText" style="font-size:12px;font-weight:600;"></div>
+          <div id="originBannerTags" class="tag-row" style="margin-top:0;"></div>
+        </div>
+
         <div id="whyStrip" class="why-strip on_track">
           <div id="whyHeadline" class="why-headline">Why it moved from start to conclusion</div>
           <div id="whySummary" class="why-summary">-</div>
@@ -1096,6 +1151,33 @@
           <svg id="habitRadarChart" class="svg-viz" style="height:230px;"></svg>
         </div>
         <div id="habitRadarTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- NEW GRAPH (LEVEL 2): CAUSAL ROOT-CAUSE CHAIN & 4 BEHAVIORS -->
+      <div class="step-card">
+        <div class="panel-head" style="margin-bottom:4px;">
+          <div>
+            <div class="step-num">Where Deviation Started — Causal Chain</div>
+            <div class="step-title">Root Trigger → Propagation → Counterfactual Impact</div>
+          </div>
+          <div class="scope-row" role="group" aria-label="Causal Scope">
+            <button id="causalScopeChatBtn" type="button" class="active">This Conversation</button>
+            <button id="causalScopeLineageBtn" type="button">Cross-Chat &amp; Old Memory</button>
+          </div>
+        </div>
+        <div class="chart-sub">Traces the exact turn where deviation quietly began, what triggered it, and how much current drift disappears if fixed there.</div>
+        <svg id="causalChainChart" class="svg-viz" style="height:124px;"></svg>
+        <div id="causalBehaviorChips" class="behavior-grid"></div>
+        <div id="causalChainTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- NEW GRAPH (LEVEL 2): CROSS-CHAT & OLD-MEMORY LINEAGE TIMELINE -->
+      <div class="step-card">
+        <div class="step-num">Cross-Chat &amp; Old-Memory Lineage</div>
+        <div class="step-title">Prior Chats → Archived Mistakes → This Session</div>
+        <div class="chart-sub">Shows how earlier project chats and rejected/superseded memories connect to this session — click any prior chat node to inspect it.</div>
+        <svg id="memoryLineageChart" class="svg-viz" style="height:118px;"></svg>
+        <div id="memoryLineageTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="step-card">
@@ -1166,6 +1248,20 @@
         <svg id="driftChart" class="chart" style="height:200px;"></svg>
         <div id="cpBar" style="margin-top:8px;"></div>
         <div id="timelineTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- NEW GRAPH (LEVEL 3): MARKOV WORKFLOW TRANSITION MATRIX & LOOP RISK -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Workflow Markov Chain &amp; Stuck-Loop Risk</div>
+          <div class="scope-row" role="group" aria-label="Markov Scope">
+            <button id="markovScopeChatBtn" type="button" class="active">This Conversation</button>
+            <button id="markovScopeLineageBtn" type="button">Cross-Chat History</button>
+          </div>
+        </div>
+        <div class="chart-sub">Shows how often the AI moves between Explore, Edit, Verify, Error, and Reason — red cells highlight risky loops above your usual baseline.</div>
+        <svg id="markovFlowChart" class="svg-viz" style="height:185px;"></svg>
+        <div id="markovFlowTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="panel">
@@ -1270,6 +1366,7 @@
         selectedTurnIdx: null,
         lens: "thought",
         anchorMode: null,
+        causalScope: "chat",
         expandStartThought: false,
         expandConcThought: false,
         level: 1,
@@ -1332,6 +1429,7 @@
         goalChangedDrawer: document.getElementById("goalChangedDrawer"),
         goalChangedCancel: document.getElementById("goalChangedCancel"),
         recoverBtn: document.getElementById("recoverBtn"),
+        recoverVisibleBtn: document.getElementById("recoverVisibleBtn"),
         adoptBtn: document.getElementById("adoptBtn"),
         eradicateAskBtn: document.getElementById("eradicateAskBtn"),
         eradicateConfirmBar: document.getElementById("eradicateConfirmBar"),
@@ -1363,6 +1461,9 @@
         storyConcThought: document.getElementById("storyConcThought"),
         storyConcToggle: document.getElementById("storyConcToggle"),
         storyConcTools: document.getElementById("storyConcTools"),
+        originBanner: document.getElementById("originBanner"),
+        originBannerText: document.getElementById("originBannerText"),
+        originBannerTags: document.getElementById("originBannerTags"),
         whyStrip: document.getElementById("whyStrip"),
         whyHeadline: document.getElementById("whyHeadline"),
         whySummary: document.getElementById("whySummary"),
@@ -1381,6 +1482,17 @@
         wvaTakeaway: document.getElementById("wvaTakeaway"),
         habitRadarChart: document.getElementById("habitRadarChart"),
         habitRadarTakeaway: document.getElementById("habitRadarTakeaway"),
+        causalScopeChatBtn: document.getElementById("causalScopeChatBtn"),
+        causalScopeLineageBtn: document.getElementById("causalScopeLineageBtn"),
+        causalChainChart: document.getElementById("causalChainChart"),
+        causalBehaviorChips: document.getElementById("causalBehaviorChips"),
+        causalChainTakeaway: document.getElementById("causalChainTakeaway"),
+        memoryLineageChart: document.getElementById("memoryLineageChart"),
+        memoryLineageTakeaway: document.getElementById("memoryLineageTakeaway"),
+        markovScopeChatBtn: document.getElementById("markovScopeChatBtn"),
+        markovScopeLineageBtn: document.getElementById("markovScopeLineageBtn"),
+        markovFlowChart: document.getElementById("markovFlowChart"),
+        markovFlowTakeaway: document.getElementById("markovFlowTakeaway"),
         topHabitsChart: document.getElementById("topHabitsChart"),
         topHabitsTakeaway: document.getElementById("topHabitsTakeaway"),
         l2Causes: document.getElementById("l2Causes"),
@@ -2137,6 +2249,214 @@
           const pkPct = Math.round(Math.max(0, peakVal) * 100);
           els.overviewJourneyTakeaway.textContent =
             `Takeaway: ${lensName} is at ${curPct}% on Turn ${state.selectedTurnIdx} (session peak was ${pkPct}% on Turn ${peakTurn}, with ${activeCps.length} turning point${activeCps.length === 1 ? "" : "s"}).`;
+        }
+      }
+
+      function setCausalScope(nextScope) {
+        state.causalScope = nextScope === "lineage" ? "lineage" : "chat";
+        [els.causalScopeChatBtn, els.markovScopeChatBtn].forEach((b) => b && b.classList.toggle("active", state.causalScope === "chat"));
+        [els.causalScopeLineageBtn, els.markovScopeLineageBtn].forEach((b) => b && b.classList.toggle("active", state.causalScope === "lineage"));
+        if (state.report) renderSelectedTurnViews();
+      }
+
+      function renderOriginBanner() {
+        if (!els.originBanner) return;
+        const mc = state.report && state.report.markov_causal;
+        if (!mc || mc.status === "steady") {
+          els.originBanner.style.display = "none";
+          return;
+        }
+        els.originBanner.style.display = "flex";
+        els.originBanner.className = `origin-banner ${mc.status === "drifted" ? "drifting" : ""}`;
+        const leadTxt = mc.lead_turns > 0 ? ` (${mc.lead_turns} turn${mc.lead_turns === 1 ? "" : "s"} before visible break at Turn ${mc.visible_break_turn})` : "";
+        els.originBannerText.textContent = `Deviation Origin: Turn ${mc.onset_turn}${leadTxt} — ${mc.primary_cause_label}`;
+        els.originBannerTags.innerHTML = "";
+        const cfTag = document.createElement("span");
+        cfTag.className = "driver-tag expected";
+        cfTag.textContent = `Fixing Turn ${mc.onset_turn} removes ~${mc.counterfactual_saved_pct}% drift`;
+        els.originBannerTags.appendChild(cfTag);
+        if (mc.memory_echo && mc.memory_echo.detected) {
+          const echoTag = document.createElement("span");
+          echoTag.className = "driver-tag unexpected";
+          echoTag.textContent = `Old-Memory Echo (${mc.memory_echo.similarity_pct}% match)`;
+          els.originBannerTags.appendChild(echoTag);
+        }
+        if (mc.cross_chat_origin) {
+          const ccTag = document.createElement("span");
+          ccTag.className = "driver-tag unexpected";
+          ccTag.textContent = mc.cross_chat_origin.summary;
+          els.originBannerTags.appendChild(ccTag);
+        }
+        els.originBanner.onclick = () => {
+          state.selectedTurnIdx = Number(mc.onset_turn);
+          renderSelectedTurnViews();
+        };
+      }
+
+      function renderCausalChainChart() {
+        const svg = els.causalChainChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const mc = state.report && state.report.markov_causal;
+        if (!mc) return;
+        const nodes = state.causalScope === "lineage" && Array.isArray(mc.causal_chain_lineage_nodes) && mc.causal_chain_lineage_nodes.length
+          ? mc.causal_chain_lineage_nodes
+          : (mc.causal_chain_nodes || []);
+        if (!nodes.length) return;
+
+        const W = getChartWidth(svg, 560), H = 124, padX = 12, gap = 18;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const n = nodes.length;
+        const cardW = Math.max(92, (W - padX * 2 - gap * (n - 1)) / n);
+        const cardH = 88, yTop = 18;
+        const colForKind = (k) => k === "prior" || k === "echo" ? "var(--warn)" : (k === "origin" ? "var(--danger)" : (k === "outcome" ? "var(--accent)" : "var(--fg-2)"));
+
+        nodes.forEach((nd, i) => {
+          const x = padX + i * (cardW + gap);
+          const col = colForKind(nd.kind);
+          const grp = addSvg(svg, "g", { style: "cursor:pointer" });
+          addSvg(grp, "rect", { x: x.toFixed(1), y: yTop, width: cardW.toFixed(1), height: cardH, rx: 10, fill: "var(--bg-1)", stroke: col, "stroke-width": 1.6 });
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 16, fill: col, "font-size": 9.5, "font-weight": 700 }, nd.step_label);
+          const tShort = String(nd.title || "").slice(0, 18);
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 34, fill: "var(--fg-1)", "font-size": 11, "font-weight": 700 }, tShort);
+          const dShort = String(nd.detail || "").slice(0, 20);
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 52, fill: "var(--fg-2)", "font-size": 10 }, dShort);
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 74, fill: col, "font-size": 11, "font-weight": 700 }, `${nd.score_pct}%`);
+          addSvg(grp, "title", {}, `${nd.step_label}: ${nd.title} — ${nd.detail} (${nd.score_pct}%)`);
+          grp.addEventListener("click", () => {
+            if (nd.chat_id && nd.chat_id !== state.report.chat_id) {
+              refreshDashboard(state.report.project_id, nd.chat_id, nd.turn_index);
+            } else if (nd.turn_index) {
+              state.selectedTurnIdx = Number(nd.turn_index);
+              renderSelectedTurnViews();
+            }
+          });
+
+          if (i < n - 1) {
+            const ax1 = x + cardW + 2;
+            const ax2 = x + cardW + gap - 3;
+            const ay = yTop + cardH / 2;
+            addSvg(svg, "line", { x1: ax1.toFixed(1), y1: ay, x2: ax2.toFixed(1), y2: ay, stroke: "var(--fg-2)", "stroke-width": 1.6 });
+            addSvg(svg, "polygon", { points: `${ax2.toFixed(1)},${ay} ${(ax2 - 5).toFixed(1)},${ay - 3.5} ${(ax2 - 5).toFixed(1)},${ay + 3.5}`, fill: "var(--fg-2)" });
+          }
+        });
+
+        if (els.causalBehaviorChips) {
+          els.causalBehaviorChips.innerHTML = "";
+          (mc.behaviors || []).forEach((b) => {
+            const chip = document.createElement("div");
+            chip.className = `behavior-chip ${b.active ? "active" : ""}`;
+            chip.innerHTML = `<strong>${escapeHtml(b.label)}: ${escapeHtml(b.score_pct)}%</strong><div class="sig-sub">${escapeHtml(b.plain_detail)}</div>`;
+            els.causalBehaviorChips.appendChild(chip);
+          });
+        }
+        if (els.causalChainTakeaway) {
+          els.causalChainTakeaway.textContent = `Takeaway: ${mc.plain_narrative} ${mc.counterfactual_sentence}`;
+        }
+      }
+
+      function renderMemoryLineageChart() {
+        const svg = els.memoryLineageChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const mc = state.report && state.report.markov_causal;
+        const nodes = (mc && mc.markov_lineage && mc.markov_lineage.lineage_nodes) || [];
+        if (!nodes.length) return;
+
+        const W = getChartWidth(svg, 560), H = 118, padX = 14, gap = 16;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const n = nodes.length;
+        const boxW = Math.max(82, Math.min(132, (W - padX * 2 - gap * (n - 1)) / n));
+        const boxH = 74, yTop = 20;
+
+        nodes.forEach((nd, i) => {
+          const x = padX + i * (boxW + gap);
+          const col = nd.node_type === "old_memory" ? (nd.carry_over ? "var(--danger)" : "var(--fg-3)") : (nd.node_type === "active_chat" ? "var(--accent)" : (nd.carry_over ? "var(--warn)" : "var(--ok)"));
+          const grp = addSvg(svg, "g", { style: "cursor:pointer" });
+          addSvg(grp, "rect", { x: x.toFixed(1), y: yTop, width: boxW.toFixed(1), height: boxH, rx: 9, fill: "var(--bg-1)", stroke: col, "stroke-width": nd.node_type === "active_chat" ? 2 : 1.3 });
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 17, fill: col, "font-size": 10, "font-weight": 700 }, nd.label);
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 36, fill: "var(--fg-1)", "font-size": 10.5 }, `${nd.turn_count} turns · ${nd.end_state}`);
+          addSvg(grp, "text", { x: (x + 8).toFixed(1), y: yTop + 56, fill: "var(--fg-2)", "font-size": 10 }, nd.node_type === "old_memory" ? (nd.carry_over ? `Echo ${nd.mean_drift_pct}%` : "No echo") : `Avg ${nd.mean_drift_pct}%`);
+          addSvg(grp, "title", {}, `${nd.label}: ${nd.turn_count} turns, state ${nd.end_state}, ${nd.mean_drift_pct}%`);
+          grp.addEventListener("click", () => {
+            if (nd.chat_id && nd.chat_id !== state.report.chat_id) {
+              refreshDashboard(state.report.project_id, nd.chat_id, nd.turn_index);
+            } else if (nd.turn_index) {
+              state.selectedTurnIdx = Number(nd.turn_index);
+              renderSelectedTurnViews();
+            }
+          });
+          if (i < n - 1) {
+            const ax1 = x + boxW + 2, ax2 = x + boxW + gap - 2, ay = yTop + boxH / 2;
+            addSvg(svg, "line", { x1: ax1.toFixed(1), y1: ay, x2: ax2.toFixed(1), y2: ay, stroke: "var(--bd-1)", "stroke-width": 1.4 });
+          }
+        });
+
+        if (els.memoryLineageTakeaway) {
+          const priorCount = nodes.filter((x) => x.node_type === "prior_chat").length;
+          els.memoryLineageTakeaway.textContent = mc.memory_echo && mc.memory_echo.detected
+            ? `Takeaway: Linked ${priorCount} prior chat(s) and detected an Old-Memory Echo (${mc.memory_echo.pattern_label}) from ${mc.memory_echo.matched_chat_id.slice(0, 8)} Turn ${mc.memory_echo.matched_turn_index}.`
+            : `Takeaway: Linked ${priorCount} prior chat(s) in this project — no rejected or superseded mistake patterns repeated.`;
+        }
+      }
+
+      function renderMarkovFlowChart() {
+        const svg = els.markovFlowChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const mc = state.report && state.report.markov_causal;
+        if (!mc) return;
+        const mv = state.causalScope === "lineage" ? mc.markov_lineage : mc.markov_chat;
+        if (!mv) return;
+
+        const W = getChartWidth(svg, 560), H = 185;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const states = mv.states || ["EXPLORE", "EDIT", "VERIFY", "ERROR", "REASON"];
+        const mat = mv.matrix_pct || [];
+        const refMat = mv.ref_matrix_pct || [];
+
+        const cellSize = Math.min(28, Math.floor((W * 0.44) / 5));
+        const gridX = 56, gridY = 26;
+
+        states.forEach((st, i) => {
+          const short = st.slice(0, 4);
+          addSvg(svg, "text", { x: gridX + i * cellSize + cellSize / 2, y: gridY - 6, fill: "var(--fg-2)", "font-size": 9, "font-weight": 700, "text-anchor": "middle" }, short);
+          addSvg(svg, "text", { x: gridX - 6, y: gridY + i * cellSize + cellSize / 2 + 3, fill: "var(--fg-2)", "font-size": 9, "font-weight": 700, "text-anchor": "end" }, short);
+        });
+
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const pct = Number((mat[r] && mat[r][c]) || 0);
+            const refPct = Number((refMat[r] && refMat[r][c]) || 0);
+            const isRisky = (states[r] === "ERROR" || states[c] === "ERROR") && pct > refPct + 5;
+            const alpha = Math.max(0.08, Math.min(0.85, pct / 75));
+            const fillCol = isRisky ? `rgba(255, 107, 107, ${alpha.toFixed(2)})` : `rgba(90, 169, 255, ${alpha.toFixed(2)})`;
+            const cx = gridX + c * cellSize, cy = gridY + r * cellSize;
+            const rect = addSvg(svg, "rect", { x: cx + 1, y: cy + 1, width: cellSize - 2, height: cellSize - 2, rx: 4, fill: fillCol, stroke: "var(--bd-1)", "stroke-width": 0.6 });
+            addSvg(rect, "title", {}, `${states[r]} → ${states[c]}: ${pct}% (usual ${refPct}%)`);
+            addSvg(svg, "text", { x: cx + cellSize / 2, y: cy + cellSize / 2 + 3.5, fill: "var(--fg-1)", "font-size": 8.5, "font-weight": 700, "text-anchor": "middle" }, `${pct}%`);
+          }
+        }
+
+        const rightX = gridX + 5 * cellSize + 18;
+        const loopRisk = Number(mv.loop_risk_pct || 0);
+        const loopCol = loopRisk >= 45 ? "var(--danger)" : (loopRisk >= 22 ? "var(--warn)" : "var(--ok)");
+        addSvg(svg, "text", { x: rightX, y: 32, fill: "var(--fg-2)", "font-size": 10.5, "font-weight": 600 }, "Stuck-Loop Risk");
+        addSvg(svg, "text", { x: rightX, y: 58, fill: loopCol, "font-size": 22, "font-weight": 800 }, `${loopRisk}%`);
+        addSvg(svg, "text", { x: rightX, y: 78, fill: "var(--fg-2)", "font-size": 10 }, `Current state: ${mv.current_state}`);
+
+        const topTr = mv.top_transitions || [];
+        addSvg(svg, "text", { x: rightX, y: 102, fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700 }, "Top Transitions:");
+        topTr.forEach((tr, idx) => {
+          const ty = 120 + idx * 18;
+          const col = tr.unusual ? "var(--danger)" : "var(--fg-2)";
+          addSvg(svg, "text", { x: rightX, y: ty, fill: col, "font-size": 10 }, `${tr.from_state} → ${tr.to_state}: ${tr.observed_pct}% (usual ${tr.usual_pct}%)`);
+        });
+
+        if (els.markovFlowTakeaway) {
+          els.markovFlowTakeaway.textContent = loopRisk >= 35
+            ? `Takeaway: Stuck-loop risk is elevated at ${loopRisk}% — the AI is cycling through risky transitions instead of verifying cleanly.`
+            : `Takeaway: Workflow transitions look healthy (stuck-loop risk is ${loopRisk}%).`;
         }
       }
 
@@ -2950,9 +3270,28 @@
         } else {
           els.offTrackActions.style.display = "block";
           els.onTrackLinkWrap.style.display = "none";
+          const mc = report.markov_causal;
+          if (mc && mc.status !== "steady" && mc.onset_turn >= 1) {
+            const rwTarget = Math.max(0, Number(mc.onset_turn) - 1);
+            els.recoverBtn.textContent = rwTarget > 0
+              ? `Bring AI back to before root cause (Turn ${rwTarget})`
+              : "Bring AI back to original goal";
+            if (els.recoverVisibleBtn) {
+              if (mc.visible_break_turn && Number(mc.visible_break_turn) > Number(mc.onset_turn)) {
+                els.recoverVisibleBtn.style.display = "inline-block";
+                els.recoverVisibleBtn.textContent = `Or rewind to visible break (Turn ${Math.max(0, Number(mc.visible_break_turn) - 1)})`;
+              } else {
+                els.recoverVisibleBtn.style.display = "none";
+              }
+            }
+          } else {
+            els.recoverBtn.textContent = "Bring AI back to original goal";
+            if (els.recoverVisibleBtn) els.recoverVisibleBtn.style.display = "none";
+          }
         }
 
         renderStoryPanel(turn, journey);
+        renderOriginBanner();
         renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
         renderTriOverlayChart(report.turns || []);
 
@@ -2976,6 +3315,8 @@
           els.l2WvaBody.textContent = `${plain.necessity_reason ? plain.necessity_reason + " " : ""}${plain.words_vs_actions_detail || ""} (${plain.shift_status || "Steady"}).`;
         }
         renderWordsVsActionsChart(turn);
+        renderCausalChainChart();
+        renderMemoryLineageChart();
         renderHabitRadarChart(turn);
         renderTopHabitsChart(turn);
 
@@ -3019,6 +3360,7 @@
           els.l3TurnNum = document.getElementById("l3TurnNum");
           renderHealthHeatmapChart(report.turns || []);
           renderChart(report.turns || [], lensCps);
+          renderMarkovFlowChart();
           els.cpBar.innerHTML = "";
           lensCps.forEach((cp) => {
             const pill = document.createElement("span");
@@ -3189,16 +3531,20 @@
         }
       }
 
-      async function runRecovery(mode) {
+      async function runRecovery(mode, explicitPivotTurn) {
         if (!state.report || state.selectedTurnIdx === null) return;
         try {
           els.recoverBtn.disabled = true;
+          if (els.recoverVisibleBtn) els.recoverVisibleBtn.disabled = true;
           els.adoptBtn.disabled = true;
           els.eradicateConfirmBtn.disabled = true;
           const turns = state.report.turns || [];
           const latestIdx = turns.length ? Number(turns[turns.length - 1].turn_index) : Number(state.selectedTurnIdx);
-          let effPivot = Number(state.selectedTurnIdx);
+          let effPivot = explicitPivotTurn !== undefined && explicitPivotTurn !== null
+            ? Number(explicitPivotTurn)
+            : Number(state.selectedTurnIdx);
           if (
+            explicitPivotTurn === undefined &&
             mode === "recover_to_initial" &&
             effPivot === latestIdx &&
             state.report.recommended_rewind_turn !== null &&
@@ -3237,6 +3583,7 @@
           els.recoverySummaryMsg.textContent = `Recovery failed: ${err.message}`;
         } finally {
           els.recoverBtn.disabled = false;
+          if (els.recoverVisibleBtn) els.recoverVisibleBtn.disabled = false;
           els.adoptBtn.disabled = false;
           els.eradicateConfirmBtn.disabled = false;
         }
@@ -3310,7 +3657,22 @@
       els.eradicateAskBtn.addEventListener("click", () => { els.eradicateConfirmBar.style.display = "flex"; });
       els.eradicateCancelBtn.addEventListener("click", () => { els.eradicateConfirmBar.style.display = "none"; });
 
-      els.recoverBtn.addEventListener("click", () => runRecovery("recover_to_initial"));
+      els.recoverBtn.addEventListener("click", () => {
+        const mc = state.report && state.report.markov_causal;
+        const pivot = (mc && mc.status !== "steady" && mc.onset_turn >= 1) ? Number(mc.onset_turn) : undefined;
+        runRecovery("recover_to_initial", pivot);
+      });
+      if (els.recoverVisibleBtn) {
+        els.recoverVisibleBtn.addEventListener("click", () => {
+          const mc = state.report && state.report.markov_causal;
+          const pivot = (mc && mc.visible_break_turn >= 1) ? Number(mc.visible_break_turn) : undefined;
+          runRecovery("recover_to_initial", pivot);
+        });
+      }
+      if (els.causalScopeChatBtn) els.causalScopeChatBtn.addEventListener("click", () => setCausalScope("chat"));
+      if (els.causalScopeLineageBtn) els.causalScopeLineageBtn.addEventListener("click", () => setCausalScope("lineage"));
+      if (els.markovScopeChatBtn) els.markovScopeChatBtn.addEventListener("click", () => setCausalScope("chat"));
+      if (els.markovScopeLineageBtn) els.markovScopeLineageBtn.addEventListener("click", () => setCausalScope("lineage"));
       els.adoptBtn.addEventListener("click", () => runRecovery("adopt_new_baseline"));
       els.eradicateConfirmBtn.addEventListener("click", () => runRecovery("eradicate_old_knowledge"));
       els.copyRewindBtn.addEventListener("click", async () => {
@@ -3360,7 +3722,7 @@
         const nTurns = Array.isArray(rep.turns) ? rep.turns.length : 0;
         const srvVer = rep.server_version || "older";
         return {
-          reviewer_config: rep.reviewer_config || { provider: "auto", ollama_url: "http://127.0.0.1:11434", ollama_model: "", hf_model: "Qwen/Qwen2.5-7B-Instruct" },
+          reviewer_config: rep.reviewer_config || { provider: "auto", ollama_url: "127.0.0.1:11434", ollama_model: "", hf_model: "Qwen/Qwen2.5-7B-Instruct" },
           ollama: { running: false, models: [] },
           checks: [
             { id: "python_deps", title: "Python & Core Libraries", status: "pass", detail: "MCP server is running and scoring turns cleanly.", fix_cmd: "" },
@@ -3500,7 +3862,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.4.1" },
+            appInfo: { name: "Thought Drift", version: "3.5.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

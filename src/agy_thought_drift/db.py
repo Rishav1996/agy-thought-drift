@@ -1561,3 +1561,131 @@ class TelemetryStore:
             )
             conn.commit()
             return cur.rowcount > 0
+
+    def get_project_memory_chain(
+        self,
+        project_id: str,
+        active_chat_id: str,
+        max_prior_chats: int = 8,
+        max_turns_per_chat: int = 60,
+    ) -> dict[str, Any]:
+        """Return chronological prior-chat turns and rejected/superseded archived memory turns for Markov & causal lineage."""
+
+        def _compact_row(r: Any, prev_tools_raw: str | None = None) -> dict[str, Any]:
+            try:
+                tools = json.loads(r["tool_events_json"] or "[]")
+            except Exception:
+                tools = []
+            try:
+                z_act = json.loads(r["z_act_json"] or "[]")
+            except Exception:
+                z_act = []
+            try:
+                z_prompt = json.loads(r["z_prompt_json"] or "[]")
+            except Exception:
+                z_prompt = []
+            try:
+                z_align = json.loads(r["z_align_json"] or "[]")
+            except Exception:
+                z_align = []
+            prev_tools: list[Any] = []
+            if prev_tools_raw:
+                try:
+                    prev_tools = json.loads(prev_tools_raw)
+                except Exception:
+                    prev_tools = []
+            return {
+                "chat_id": str(r["chat_id"]),
+                "turn_index": int(r["turn_index"]),
+                "timestamp": str(r["timestamp"] or ""),
+                "accepted_for_baseline": bool(r["accepted_for_baseline"]),
+                "feedback_label": r["feedback_label"],
+                "unified_drift_score": float(r["unified_drift_score"] or 0.0),
+                "linguistic_drift": float(r["linguistic_drift"] or 0.0),
+                "structural_action_drift": float(r["structural_action_drift"] or 0.0),
+                "prompt_drift_score": float(r["prompt_drift_score"] or 0.0),
+                "prompt_shift_type": str(r["prompt_shift_type"] or "aligned_continuation"),
+                "align_drift_score": float(r["align_drift_score"] or 0.0),
+                "bocpd_alert": bool(r["bocpd_alert"]),
+                "tool_events": tools,
+                "prev_tool_events": prev_tools,
+                "task_prompt": str(r["task_prompt"] or "")[:160],
+                "z_act": z_act,
+                "z_prompt": z_prompt,
+                "z_align": z_align,
+            }
+
+        prior_chats: list[dict[str, Any]] = []
+        archived_memory_turns: list[dict[str, Any]] = []
+        cols = (
+            "id, chat_id, turn_index, timestamp, accepted_for_baseline, feedback_label, "
+            "unified_drift_score, linguistic_drift, structural_action_drift, "
+            "prompt_drift_score, prompt_shift_type, align_drift_score, bocpd_alert, "
+            "tool_events_json, task_prompt, z_act_json, z_prompt_json, z_align_json"
+        )
+        with self._connect() as conn:
+            chat_meta = conn.execute(
+                """
+                SELECT chat_id, MIN(id) AS first_id, MAX(id) AS last_id
+                FROM turns
+                WHERE project_id = ? AND chat_id != ?
+                GROUP BY chat_id
+                ORDER BY last_id DESC
+                LIMIT ?
+                """,
+                (project_id, active_chat_id, int(max_prior_chats)),
+            ).fetchall()
+            ordered_chats = sorted(chat_meta, key=lambda x: int(x["first_id"]))
+            for cm in ordered_chats:
+                cid = str(cm["chat_id"])
+                c_rows = conn.execute(
+                    f"""
+                    SELECT {cols}
+                    FROM turns
+                    WHERE project_id = ? AND chat_id = ?
+                    ORDER BY turn_index ASC
+                    """,
+                    (project_id, cid),
+                ).fetchall()
+                if len(c_rows) > max_turns_per_chat:
+                    c_rows = c_rows[-max_turns_per_chat:]
+                c_turns: list[dict[str, Any]] = []
+                for idx_r, r in enumerate(c_rows):
+                    prev_raw = c_rows[idx_r - 1]["tool_events_json"] if idx_r > 0 else None
+                    c_turns.append(_compact_row(r, prev_raw))
+                if c_turns:
+                    prior_chats.append(
+                        {
+                            "chat_id": cid,
+                            "turn_count": len(c_turns),
+                            "turns": c_turns,
+                        }
+                    )
+
+            arch_rows = conn.execute(
+                """
+                SELECT t.id, t.chat_id, t.turn_index, t.timestamp, t.accepted_for_baseline,
+                       t.feedback_label, t.unified_drift_score, t.linguistic_drift,
+                       t.structural_action_drift, t.prompt_drift_score, t.prompt_shift_type,
+                       t.align_drift_score, t.bocpd_alert, t.tool_events_json, t.task_prompt,
+                       t.z_act_json, t.z_prompt_json, t.z_align_json,
+                       p.tool_events_json AS prev_tool_events_json
+                FROM turns t
+                LEFT JOIN turns p
+                  ON p.project_id = t.project_id
+                 AND p.chat_id = t.chat_id
+                 AND p.turn_index = t.turn_index - 1
+                WHERE t.project_id = ?
+                  AND (t.accepted_for_baseline = 0 OR t.feedback_label IN ('rejected', 'tp', 'superseded'))
+                ORDER BY t.id DESC
+                LIMIT 120
+                """,
+                (project_id,),
+            ).fetchall()
+            for r in reversed(arch_rows):
+                archived_memory_turns.append(_compact_row(r, r["prev_tool_events_json"]))
+
+        return {
+            "prior_chats": prior_chats,
+            "archived_memory_turns": archived_memory_turns,
+        }

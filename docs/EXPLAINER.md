@@ -146,6 +146,21 @@ $$w_i = \frac{\sigma_i^{-2}}{\sigma_{\text{stat}}^{-2} + \sigma_{\text{llm}}^{-2
 
 ---
 
+## Stage 8: Whole-Session, Cross-Chat & Old-Memory Markov Chain + Causal Root-Cause Inference
+
+### In Plain English
+Change-point detectors (BOCPD & PELT) catch *loud* spikes, whereas the **Dual-Layer Markov + Causal Engine** traces *where deviation quietly began* (`onset_turn` $t_0$) across three memory tiers:
+1. **Whole-Conversation Chain:** Tracks transitions across `EXPLORE`, `EDIT`, `VERIFY`, `ERROR`, and `REASON` and decodes latent regimes (`STEADY` → `INCUBATING` → `OFF_TRACK`) via Viterbi decoding.
+2. **Cross-Conversation Project Chain:** Links prior project chats into the current session to detect **Carry-Over Debt** and **Long-Horizon Goal Erosion**.
+3. **Old-Memory Echo Guard:** Keeps `rejected` and `superseded` turns strictly out of healthy reference baselines, while flagging an **Old-Memory Echo** whenever the agent repeats a previously rejected causal motif.
+
+### Quick Trace (Turns 1–4 steady `EXPLORE→EDIT→VERIFY`; Turn 5 `EDIT→ERROR` at 45%; Turn 6 spikes to 85%)
+- Healthy baseline gives low prior probability to `EDIT→ERROR`, so Turn 5's transition surprise spikes.
+- Viterbi decoding flags Turn 5 as `INCUBATING` and Turn 6 as `OFF_TRACK` → **silent onset $t_0 = 5$** (`1` turn before the visible break $\tau^* = 6$).
+- Counterfactual `do(state_5 = STEADY)` estimates rewinding to Turn $4$ removes ~75% of Turn 6's drift.
+
+---
+
 ## Grounded Research References
 - Saigal, R. (2026). *Measuring Behavioral Drift in LLMs: 22 Signals, 5 Dimensions, and the Calcification Effect* / *LLMDriftExperiment* (DOI: `10.5281/zenodo.20032071`).
 - Wang, C. (2026). *Nautilus Compass: Black-box Persona Drift Detection for Production LLM Agents* (`arXiv:2605.09863`).

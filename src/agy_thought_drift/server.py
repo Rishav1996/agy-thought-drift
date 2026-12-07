@@ -50,6 +50,7 @@ from .extractors import (
     strip_prompt_wrappers,
 )
 from .fusion import UnifiedProjectDriftScorer
+from .markov_causal import analyze_markov_and_causality
 from .llm_eval import (
     LLM_JUDGE_SYSTEM_PROMPT,
     build_llm_judge_user_prompt,
@@ -1604,6 +1605,18 @@ def build_dashboard_payload(
                 if tk not in _keep_ta_keys:
                     ta_ct.pop(tk, None)
 
+    # Compute Markov & Causal Root-Cause report before >80-turn payload compaction so tool_events are intact
+    memory_chain = store.get_project_memory_chain(eff_proj, eff_chat)
+    markov_causal = analyze_markov_and_causality(
+        compact_turns,
+        memory_chain=memory_chain,
+        selected_turn_index=int(target_turn["turn_index"]),
+        change_points=combined_cps,
+    )
+    active_walkthrough.append(markov_causal["quick_trace_step"])
+    active_prompt_walkthrough.append(markov_causal["quick_trace_step"])
+    active_align_walkthrough.append(markov_causal["quick_trace_step"])
+
     # Guard against >1 MiB CallToolResult cap on very long (/goal) sessions while preserving full fidelity
     cutoff = len(compact_turns)
     keep_full: set[int] = set()
@@ -1687,6 +1700,7 @@ def build_dashboard_payload(
         },
         "reviewer_config": load_reviewer_config(),
         "setup_status": build_plugin_setup_status(store),
+        "markov_causal": markov_causal,
         "project_id": eff_proj,
         "chat_id": eff_chat,
         "catalog": catalog,
@@ -1934,6 +1948,17 @@ def check_project_drift(
     )
 
     top_contribs = all_sigs[:3] if all_sigs else target_raw["top_signals"]
+    memory_chain = store.get_project_memory_chain(eff_proj, eff_chat)
+    markov_causal = analyze_markov_and_causality(
+        journey_turns,
+        memory_chain=memory_chain,
+        selected_turn_index=int(target_enriched["turn_index"]),
+        change_points=stored_cps,
+    )
+    walkthrough.append(markov_causal["quick_trace_step"])
+    p_walkthrough.append(markov_causal["quick_trace_step"])
+    a_walkthrough.append(markov_causal["quick_trace_step"])
+
     payload = {
         "status": "ready",
         "project_id": eff_proj,
@@ -1963,6 +1988,7 @@ def check_project_drift(
         "math_breakdown": target_enriched["math_breakdown"],
         "drilldown_34d": drilldown,
         "math_walkthrough": walkthrough,
+        "markov_causal": markov_causal,
         "latest_prompt_ingest": latest_ingest,
         "prompt_drift_score": target_enriched["prompt_drift_score"],
         "prompt_ema_score": target_enriched["prompt_ema_score"],

@@ -1241,6 +1241,143 @@ def _merge_stream_changepoints(
     return combined
 
 
+def backfill_secondary_streams_if_needed(
+    store: TelemetryStore,
+    project_id: str,
+    chat_id: str,
+) -> int:
+    """Merkle-safe backfill of 16D Prompt Drift and 14D Prompt-vs-Task Alignment for pre-v3 turns."""
+    turns = store.get_chat_turns(project_id, chat_id)
+    if not turns:
+        return 0
+    needs_backfill = any(
+        len(t.get("z_prompt") or []) != len(PROMPT_FEATURE_NAMES)
+        or len(t.get("z_align") or []) != len(ALIGNMENT_FEATURE_NAMES)
+        for t in turns
+    )
+    if not needs_backfill:
+        return 0
+
+    sig_weights = store.get_signal_weights(project_id)
+    anchor_scorer = _get_anchor_scorer()
+    p_bocpd = OnlineBOCPD()
+    a_bocpd = OnlineBOCPD()
+    prev_p_ema: float | None = None
+    prev_a_ema: float | None = None
+    prior_prompts: list[str] = []
+    prior_batches: list[list[ToolEvent]] = []
+    accepted_p: list[list[float]] = []
+    accepted_a: list[list[float]] = []
+    updated = 0
+
+    for t in turns:
+        t_idx = int(t["turn_index"])
+        clean_prompt = strip_prompt_wrappers(str(t.get("task_prompt") or ""))
+        thought_text = str(t.get("thought_text") or "")
+        deliverable_eff = str(t.get("deliverable_text") or "").strip() or thought_text.strip()
+        raw_tools = t.get("tool_events") or []
+        tool_events = [
+            ev if isinstance(ev, ToolEvent) else ToolEvent(**dict(ev))
+            for ev in raw_tools
+        ]
+
+        z_prompt, prompt_meta = _PROMPT_EXTRACTOR.extract(
+            task_prompt=clean_prompt,
+            prior_prompts=prior_prompts,
+            anchor_scorer=anchor_scorer,
+        )
+        p_base = _PROMPT_SCORER.fit_baseline(accepted_p)
+        p_scored = _PROMPT_SCORER.score_turn(
+            z_prompt=z_prompt,
+            prompt_meta=prompt_meta,
+            baseline=p_base,
+            prev_ema=prev_p_ema,
+            signal_weights=sig_weights,
+        )
+        p_fusion = fuse_statistical_and_llm_scores(
+            s_stat=p_scored["prompt_stat_score"],
+            n_baseline=p_base["n_samples"],
+            cold_start_threshold=_PROMPT_SCORER.cold_start_threshold,
+        )
+        p_score = float(p_fusion["fused_score"])
+        p_scored["math_breakdown"]["llm_fusion"] = p_fusion
+        p_ema = p_score if prev_p_ema is None else round(
+            _PROMPT_SCORER.ema_alpha * p_score + (1.0 - _PROMPT_SCORER.ema_alpha) * prev_p_ema, 4
+        )
+        p_bocpd_res = p_bocpd.update(p_score)
+
+        eff_prompt = str(prompt_meta.get("effective_prompt") or clean_prompt)
+        z_align, align_meta = _ALIGN_EXTRACTOR.extract(
+            effective_prompt=eff_prompt,
+            raw_prompt=clean_prompt,
+            tool_events=tool_events,
+            deliverable_text=deliverable_eff,
+            prior_tool_batches=prior_batches,
+            anchor_scorer=anchor_scorer,
+        )
+        a_base = _ALIGN_SCORER.fit_baseline(accepted_a)
+        a_scored = _ALIGN_SCORER.score_turn(
+            z_align=z_align,
+            align_meta=align_meta,
+            baseline=a_base,
+            prev_ema=prev_a_ema,
+            signal_weights=sig_weights,
+        )
+        a_fusion = fuse_statistical_and_llm_scores(
+            s_stat=a_scored["align_stat_score"],
+            n_baseline=a_base["n_samples"],
+            cold_start_threshold=_ALIGN_SCORER.cold_start_threshold,
+        )
+        a_score = float(a_fusion["fused_score"])
+        a_scored["math_breakdown"]["llm_fusion"] = a_fusion
+        a_ema = a_score if prev_a_ema is None else round(
+            _ALIGN_SCORER.ema_alpha * a_score + (1.0 - _ALIGN_SCORER.ema_alpha) * prev_a_ema, 4
+        )
+        a_bocpd_res = a_bocpd.update(a_score)
+
+        has_p = len(t.get("z_prompt") or []) == len(PROMPT_FEATURE_NAMES)
+        has_a = len(t.get("z_align") or []) == len(ALIGNMENT_FEATURE_NAMES)
+        if not (has_p and has_a):
+            store.update_turn_secondary_streams(
+                project_id,
+                chat_id,
+                t_idx,
+                z_prompt=z_prompt.tolist(),
+                prompt_stat_score=p_scored["prompt_stat_score"],
+                prompt_drift_score=p_score,
+                prompt_ema_score=p_ema,
+                prompt_shift_type=p_scored["prompt_shift_type"],
+                prompt_bocpd_prob=p_bocpd_res.changepoint_prob,
+                prompt_bocpd_alert=p_bocpd_res.alert,
+                prompt_math=p_scored["math_breakdown"],
+                z_align=z_align.tolist(),
+                align_stat_score=a_scored["align_stat_score"],
+                align_drift_score=a_score,
+                align_ema_score=a_ema,
+                align_bocpd_prob=a_bocpd_res.changepoint_prob,
+                align_bocpd_alert=a_bocpd_res.alert,
+                align_math=a_scored["math_breakdown"],
+            )
+            updated += 1
+
+        if t.get("accepted_for_baseline", True):
+            accepted_p.append(z_prompt.tolist())
+            accepted_a.append(z_align.tolist())
+        prior_prompts.append(clean_prompt)
+        prior_batches.append(tool_events)
+        prev_p_ema = p_ema
+        prev_a_ema = a_ema
+
+    if updated > 0:
+        p_final_base = _PROMPT_SCORER.fit_baseline(accepted_p)
+        a_final_base = _ALIGN_SCORER.fit_baseline(accepted_a)
+        store.save_stream_baseline_summary(project_id, "prompt", p_final_base["n_samples"], p_final_base["mu"].tolist())
+        store.save_stream_baseline_summary(project_id, "alignment", a_final_base["n_samples"], a_final_base["mu"].tolist())
+        store.save_stream_bocpd_state(project_id, chat_id, "prompt", p_bocpd.to_dict())
+        store.save_stream_bocpd_state(project_id, chat_id, "alignment", a_bocpd.to_dict())
+    return updated
+
+
 def build_dashboard_payload(
     store: TelemetryStore,
     project_id: str = "",
@@ -1287,6 +1424,9 @@ def build_dashboard_payload(
             "align_signal_catalog": ALIGNMENT_SIGNAL_EXPLANATIONS,
             "dimension_labels": DIMENSION_EXPLANATIONS,
         }
+
+    if backfill_secondary_streams_if_needed(store, eff_proj, eff_chat) > 0:
+        turns = store.get_chat_turns(eff_proj, eff_chat)
 
     cp_report = run_session_changepoint_analysis(store, eff_proj, eff_chat, flush_hooks=False, drift_kind="thought")
     cp_prompt_report = run_session_changepoint_analysis(store, eff_proj, eff_chat, flush_hooks=False, drift_kind="prompt")
@@ -1678,6 +1818,9 @@ def check_project_drift(
             content=[TextContent(type="text", text=empty["message"])],
             structuredContent=empty,
         )
+
+    if backfill_secondary_streams_if_needed(store, eff_proj, eff_chat) > 0:
+        turns = store.get_chat_turns(eff_proj, eff_chat)
 
     baseline = _SCORER.fit_baseline(accepted_ling, accepted_act)
     prompt_base = _PROMPT_SCORER.fit_baseline(store.get_accepted_stream_vectors(eff_proj, "prompt"))

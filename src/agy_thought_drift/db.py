@@ -1493,3 +1493,71 @@ class TelemetryStore:
                     prev_hash = new_hash
             conn.commit()
         return deleted, len(surviving_rows)
+
+    def update_turn_secondary_streams(
+        self,
+        project_id: str,
+        chat_id: str,
+        turn_index: int,
+        *,
+        z_prompt: list[float],
+        prompt_stat_score: float,
+        prompt_drift_score: float,
+        prompt_ema_score: float,
+        prompt_shift_type: str,
+        prompt_bocpd_prob: float,
+        prompt_bocpd_alert: bool,
+        prompt_math: dict[str, Any],
+        z_align: list[float],
+        align_stat_score: float,
+        align_drift_score: float,
+        align_ema_score: float,
+        align_bocpd_prob: float,
+        align_bocpd_alert: bool,
+        align_math: dict[str, Any],
+    ) -> bool:
+        """Backfill v3 prompt (16D) and alignment (14D) columns on a legacy v2 turn without altering v2 Merkle fields."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE turns
+                SET z_prompt_json = ?,
+                    prompt_stat_score = ?,
+                    prompt_drift_score = ?,
+                    prompt_ema_score = ?,
+                    prompt_shift_type = ?,
+                    prompt_bocpd_prob = ?,
+                    prompt_bocpd_alert = ?,
+                    prompt_math_json = ?,
+                    z_align_json = ?,
+                    align_stat_score = ?,
+                    align_drift_score = ?,
+                    align_ema_score = ?,
+                    align_bocpd_prob = ?,
+                    align_bocpd_alert = ?,
+                    align_math_json = ?
+                WHERE project_id = ? AND chat_id = ? AND turn_index = ?
+                """,
+                (
+                    json.dumps([round(float(x), 6) for x in z_prompt]),
+                    float(prompt_stat_score),
+                    float(prompt_drift_score),
+                    float(prompt_ema_score),
+                    _utf8_clean(str(prompt_shift_type)),
+                    float(prompt_bocpd_prob),
+                    1 if prompt_bocpd_alert else 0,
+                    _utf8_clean(json.dumps(prompt_math, ensure_ascii=False)),
+                    json.dumps([round(float(x), 6) for x in z_align]),
+                    float(align_stat_score),
+                    float(align_drift_score),
+                    float(align_ema_score),
+                    float(align_bocpd_prob),
+                    1 if align_bocpd_alert else 0,
+                    _utf8_clean(json.dumps(align_math, ensure_ascii=False)),
+                    project_id,
+                    chat_id,
+                    int(turn_index),
+                ),
+            )
+            conn.commit()
+            return cur.rowcount > 0

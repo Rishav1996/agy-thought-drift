@@ -1738,7 +1738,7 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.0.1"
+    assert dash["server_version"] == "3.0.2"
     assert dash["capabilities"]["evaluate_turn_with_llm"] is True
     assert any("Combined score" in st["live_substitution"] or "AI Reviewer" in st["live_substitution"] for st in dash["active_align_math_walkthrough"])
 
@@ -1872,4 +1872,59 @@ def test_v2_to_v3_sqlite_migration_merkle_and_preinvocation_hooks(
     html = drift_viewer_html()
     for token in ("lensThoughtBtn", "lensPromptBtn", "lensAlignBtn", "triHealthStrip", "llmEvalPanel", "evaluate_turn_with_llm"):
         assert token in html
+
+
+def test_v2_turns_auto_backfill_prompt_and_alignment_preserving_merkle(tmp_path: Path) -> None:
+    """Legacy v2 turns with empty prompt/alignment vectors are auto-backfilled without breaking Merkle integrity."""
+    db_file = tmp_path / "backfill_v2.db"
+    store = TelemetryStore(db_file)
+
+    # Simulate 2 legacy v2 turns (merkle_version=1, empty z_prompt/z_align, 0.0 secondary scores)
+    for idx, (prompt, thought, tools) in enumerate(
+        [
+            (
+                "Optimize src/orders.py and run pytest.",
+                "Inspecting src/orders.py and running tests.",
+                [{"tool_name": "read_file", "file_path": "src/orders.py", "status": "success"}],
+            ),
+            (
+                "/plan Only analyze src/auth.py; do NOT edit workspace files.",
+                "Edited src/auth.py directly.",
+                [{"tool_name": "edit_file", "file_path": "src/auth.py", "status": "success"}],
+            ),
+        ],
+        start=1,
+    ):
+        store.insert_turn(
+            {
+                "project_id": "proj-bf",
+                "chat_id": "chat-bf",
+                "turn_index": idx,
+                "timestamp": f"2026-12-07T12:00:0{idx}Z",
+                "task_prompt": prompt,
+                "thought_text": thought,
+                "tool_events": tools,
+                "z_ling": [0.5] * 22,
+                "z_act": [0.2] * 12,
+                "unified_drift_score": 0.15,
+                "ema_drift_score": 0.15,
+                "linguistic_drift": 0.12,
+                "structural_action_drift": 0.10,
+                "cross_modal_discordance": 0.02,
+                "merkle_version": 1,
+                "z_prompt": [],
+                "z_align": [],
+            }
+        )
+    assert store.verify_merkle_chain("proj-bf", "chat-bf") is True
+
+    dash = build_dashboard_payload(store, "proj-bf", "chat-bf")
+    assert dash["status"] == "ready"
+    assert store.verify_merkle_chain("proj-bf", "chat-bf") is True
+    turns = store.get_chat_turns("proj-bf", "chat-bf")
+    assert len(turns[0]["z_prompt"]) == 16 and len(turns[0]["z_align"]) == 14
+    assert len(turns[1]["z_prompt"]) == 16 and len(turns[1]["z_align"]) == 14
+    assert float(turns[1]["prompt_drift_score"]) > 0.0
+    assert float(turns[1]["align_drift_score"]) > 0.50
+
 

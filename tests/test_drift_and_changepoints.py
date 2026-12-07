@@ -557,7 +557,7 @@ def test_34d_drilldown_accounting_and_plain_explainer() -> None:
         merkle_valid=True,
     )
     assert len(walkthrough) == 5
-    assert all(stage["live_substitution"] and stage["formula"] and stage["simple_analogy"] for stage in walkthrough)
+    assert all(stage["live_substitution"] and stage["quick_trace"] and stage["simple_analogy"] for stage in walkthrough)
 
 
 def test_backward_compatible_sqlite_migration_preserves_merkle(
@@ -711,7 +711,7 @@ def test_ui_contains_simple_drilldown_math_and_recovery_controls() -> None:
         "Explain why step-by-step",
         "Ask AI Guide to explain step-by-step in chat",
         "See session timeline &amp; all 34 signals",
-        "Go deeper into the math",
+        "See how this score was built",
         "Ask AI Guide to walk through the math in chat",
         "My goal changed — keep new direction",
         "Bring AI back to original goal",
@@ -1738,7 +1738,9 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert any("Fused" in st["live_substitution"] or "Tier-2" in st["live_substitution"] for st in dash["active_align_math_walkthrough"])
+    assert dash["server_version"] == "3.0.1"
+    assert dash["capabilities"]["evaluate_turn_with_llm"] is True
+    assert any("Combined score" in st["live_substitution"] or "AI Reviewer" in st["live_substitution"] for st in dash["active_align_math_walkthrough"])
 
 
 def test_v2_to_v3_sqlite_migration_merkle_and_preinvocation_hooks(

@@ -10,6 +10,7 @@ import numpy as np
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
+from . import __version__
 from .alignment_drift import (
     ALIGNMENT_FEATURE_NAMES,
     PromptTaskAlignmentExtractor,
@@ -1527,6 +1528,8 @@ def build_dashboard_payload(
 
     return {
         "status": "ready",
+        "server_version": __version__,
+        "capabilities": {"evaluate_turn_with_llm": True},
         "project_id": eff_proj,
         "chat_id": eff_chat,
         "catalog": catalog,

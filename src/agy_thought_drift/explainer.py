@@ -21,9 +21,9 @@ from .models import SignalAttribution, ToolEvent
 _FEATURE_INDEX_BY_NAME: dict[str, int] = {name: idx for idx, name in enumerate(ALL_FEATURE_NAMES)}
 
 SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
-    {"key": "logical_clarity", "label": "1. Logical Clarity", "stream": "linguistic", "family": "Clarity & Tone (LIWC)"},
-    {"key": "work_style", "label": "2. Work Style & Discipline", "stream": "linguistic", "family": "Work Style (OCEAN)"},
-    {"key": "emotional_tone", "label": "3. Emotional Tone", "stream": "linguistic", "family": "Emotional Tone (VAD/S)"},
+    {"key": "logical_clarity", "label": "1. Logical Clarity", "stream": "linguistic", "family": "Clarity & Tone"},
+    {"key": "work_style", "label": "2. Work Style & Discipline", "stream": "linguistic", "family": "Work Style"},
+    {"key": "emotional_tone", "label": "3. Emotional Tone", "stream": "linguistic", "family": "Emotional Tone"},
     {"key": "reasoning_depth", "label": "4. Reasoning Depth", "stream": "linguistic", "family": "Reasoning Depth"},
     {"key": "alignment_with_user", "label": "5. Alignment with You", "stream": "linguistic", "family": "User Alignment"},
     {"key": "workflow_balance", "label": "6. Workflow Balance", "stream": "action", "family": "Tool Action Mix"},
@@ -660,156 +660,135 @@ def build_math_walkthrough(
 
     top_sigs = turn_dict.get("top_signals") or []
     top_sig_text = ", ".join(
-        f"{s.get('feature_name')}={float(s.get('raw_value', 0.0)):.3f} (μ={float(s.get('baseline_mean', 0.0)):.3f}, {float(s.get('z_score', 0.0)):+.2f}σ)"
+        f"{SIGNAL_EXPLANATIONS.get(str(s.get('feature_name') or ''), {}).get('plain_label', s.get('feature_name'))}: {float(s.get('raw_value', 0.0)):.2f} (usual {float(s.get('baseline_mean', 0.0)):.2f})"
         for s in top_sigs[:3]
-    ) or "N/A"
+    ) or "None notable"
 
     p_cp = float(turn_dict.get("bocpd_changepoint_prob", 0.0))
     map_r = int(turn_dict.get("map_run_length", 0))
     bocpd_alert = bool(turn_dict.get("bocpd_alert", False))
     pelt_breaks = (pelt_info or {}).get("change_points", [])
     pelt_summary = (
-        f"τ*={pelt_breaks[0]['turn_tau']} ({pelt_breaks[0]['severity']})"
+        f"Turn {pelt_breaks[0]['turn_tau']} ({pelt_breaks[0]['severity']})"
         if pelt_breaks
         else "0 breaks"
     )
-    cka_str = f"{cross_chat_cka:.4f}" if cross_chat_cka is not None else "N/A (need ≥1 prior accepted chat)"
+    cka_str = f"{round(cross_chat_cka * 100)}%" if cross_chat_cka is not None else "N/A (need 1+ prior accepted chat)"
 
     return [
         {
             "stage": 1,
-            "title": "Stage 1 — Turning Words & Tool Calls into 34 Numbers (z_t ∈ ℝ³⁴)",
+            "title": "Step 1 — Measuring 34 Everyday Habits as Numbers",
             "simple_analogy": (
                 "Think of this like a fitness tracker for AI reasoning: instead of guessing by vibe, "
                 "we measure 22 writing/thinking habits (clarity, hedging, tone, prompt focus) and 12 tool-use "
                 "habits (reading before editing, repeated commands, back-to-back errors) on every turn."
             ),
-            "formula": "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ ∈ ℝ³⁴",
+            "formula": "",
             "quick_trace": (
                 "Quick Trace (a turn with 4 tool calls: 2 reads, 1 edit, 1 failing test):\n"
-                "• explore_share = 2 / 4 = 0.50 (50% reading)\n"
-                "• edit_share = 1 / 4 = 0.25 (25% editing)\n"
-                "• tool_failure_rate = 1 / 4 = 0.25 (25% errors)\n"
+                "• Reading share: 2 of 4 calls = 50%\n"
+                "• Editing share: 1 of 4 calls = 25%\n"
+                "• Error rate: 1 of 4 calls = 25%\n"
                 "All 34 habits are scored the same way into clean numbers."
             ),
             "live_substitution": (
-                f"Turn {t_idx}: 22 word habits + 12 tool habits extracted deterministically (<5 ms). "
-                f"Baseline anchor shift S_anchor = {anc:.4f}."
+                f"Turn {t_idx}: 22 word habits + 12 tool habits measured in under 5 ms. "
+                f"Starting-goal shift: {round(anc * 100)}%."
             ),
             "interpretation": (
-                "Every number is bounded and reproducible with zero external LLM calls."
+                "Every number is measured directly from your session with zero external AI calls."
             ),
         },
         {
             "stage": 2,
-            "title": "Stage 2 — How Far This Turn Is from Normal (Covariance Distance d² & χ² Score)",
+            "title": "Step 2 — Comparing This Turn Against Your Project's Normal",
             "simple_analogy": (
-                "Like checking how many lanes a car has drifted from its usual highway lane—accounting for "
-                "which habits naturally move together. When a project is brand new (<35 turns), we gently "
-                "blend your small history with safe reference defaults so the math never overreacts."
+                "Like checking how far a car has drifted from its usual lane. When a project is brand new "
+                "(under 35 turns), we gently blend your early history with safe defaults so it never overreacts."
             ),
-            "formula": (
-                "Σ̂ = γ·Σ̂_LW + (1 − γ)·Σ_0  (γ = min(1, N/35));   "
-                "d² = (z − μ)ᵀ Σ̂⁻¹ (z − μ);   "
-                "S_ling = F_χ²(22)(d²_ling);   "
-                "S_act = 0.5·F_χ²(12)(d²_act) + 0.5·(1 − cos(z_act, ū_act))"
-            ),
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (suppose 2 habits: error_rate = 0.40, edit_share = 0.35; normal average μ = [0.10, 0.30], normal spread σ = [0.10, 0.20]):\n"
-                "• Standardized steps: z₁ = (0.40 − 0.10) / 0.10 = +3.0σ,  z₂ = (0.35 − 0.30) / 0.20 = +0.25σ\n"
-                "• Squared distance: d² = 3.0² + 0.25² = 9.00 + 0.06 = 9.06\n"
-                "• Probability score: F_χ²(2)(9.06) = 0.989 → rarer than 98.9% of normal turns."
+                "Quick Trace (usual error rate is 10%, usual edit share is 30%; this turn has 40% errors and 35% edits):\n"
+                "• Edit share is close to normal (35% vs 30%)\n"
+                "• Error rate is 4× higher than normal (40% vs 10%)\n"
+                "• Result: rarer than 99% of normal turns → high shift score."
             ),
             "live_substitution": (
-                f"Baseline N = {n_base} (history blend γ = {gamma_cs:.3f}). "
-                f"Words: d²_ling = {d2_ling:.3f} → S_ling = F_χ²(22)({d2_ling:.3f}) = {s_ling:.4f}. "
-                f"Actions: d²_act = {d2_act:.3f} → χ² score = {chi2_act:.4f}, "
-                f"direction match cos_sim = {cos_sim:.4f} (gap = {cos_dist:.4f}) → S_act = {s_act:.4f}."
+                f"Normal history: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history). "
+                f"Words shift: {round(s_ling * 100)}%. Tool actions shift: {round(s_act * 100)}%."
             ),
             "interpretation": (
-                "F_χ² converts raw distance into a 0–100% rarity score: 0.70 means this turn is more unusual than 70% of normal turns."
+                "A 70% score means this turn is more unusual than 70% of your project's normal turns."
             ),
         },
         {
             "stage": 3,
-            "title": "Stage 3 — Combining Words & Actions + Catching 'Calm Excuses' (Noisy-OR)",
+            "title": "Step 3 — Combining Words & Actions + Checking Task Fit",
             "simple_analogy": (
-                "If either the AI's words OR its tool actions go off the rails, total drift rises. "
-                "And if the words sound calm while the tools keep crashing (high mismatch Δ_disc), "
-                "we add an extra warning boost so smooth-sounding excuses cannot hide broken execution."
+                "If either the AI's words OR its tool actions go off course, total drift rises—unless the shift "
+                "is genuinely needed for your task (like heavy reading during /plan). If words sound calm while "
+                "tools keep failing, we add an extra warning so smooth excuses cannot hide broken work."
             ),
-            "formula": (
-                "D_proj(t) = clip( [1 − (1−S_ling)^w1 (1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling, S_act) "
-                "+ λ_anc·max(0, S_anc − 0.35),  0, 1 );   "
-                "D̃_t = α·D_proj(t) + (1−α)·D̃_{t−1}"
-            ),
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (calm words S_ling = 0.10, bumpy tools S_act = 0.80; weights w₁ = w₂ = 0.65, λ = 0.28):\n"
-                "• Noisy-OR = 1 − (1 − 0.10)^0.65 · (1 − 0.80)^0.65 = 1 − (0.934)(0.351) = 0.672\n"
-                "• Mismatch Δ_disc = |0.10 − 0.80| = 0.70 → boost = 0.28 × 0.70 × 0.80 = +0.157\n"
-                "• Combined D_proj = clip(0.672 + 0.157, 0, 1) = 0.829 (83% → Off Track)."
+                "Quick Trace (calm words at 10% shift, bumpy tools at 80% shift):\n"
+                "• Combined words + actions base score: 67%\n"
+                "• Big gap between calm words (10%) and bumpy tools (80%) adds +16% warning\n"
+                "• Final score: 83% → Off Track."
             ),
             "live_substitution": (
-                f"Task Profile: {((mb.get('task_assessment') or {}).get('task_type_label')) or 'General Engineering'} "
-                f"(task-expected share={float(mb.get('necessity_ratio', 0.0)):.2f}). "
-                f"Raw D_proj={float(mb.get('raw_drift_score', d_proj)):.4f} → Task-adjusted D_proj({t_idx})={d_proj:.4f}. "
-                f"Noisy-OR = 1 − (1 − {s_ling:.4f})^{w1}·(1 − {s_act:.4f})^{w2} = {noisy_or:.4f}; "
-                f"Δ_disc = |{s_ling:.4f} − {s_act:.4f}| = {delta_disc:.4f} → mismatch boost = +{disc_boost:.4f}; "
-                f"anchor boost = +{anc_boost:.4f} "
-                f"(smoothed EMA D̃_{t_idx} with α={ema_alpha} = {ema_d:.4f})."
+                f"Task type: {((mb.get('task_assessment') or {}).get('task_type_label')) or 'General Engineering'} "
+                f"({round(float(mb.get('necessity_ratio', 0.0)) * 100)}% expected for this task). "
+                f"Raw drift: {round(float(mb.get('raw_drift_score', d_proj)) * 100)}% → "
+                f"Task-adjusted drift on Turn {t_idx}: {round(d_proj * 100)}% "
+                f"(smoothed trend: {round(ema_d * 100)}%)."
             ),
             "interpretation": (
-                "Unified drift stays in [0, 1]: <0.42 On Track, 0.42–0.64 Quick Check, ≥0.65 Drifting."
+                "Score guide: 0–41% On Track, 42–64% Needs a Quick Check, 65–100% Off Track."
             ),
         },
         {
             "stage": 4,
-            "title": "Stage 4 — Pinpointing the Exact Cause Without Double-Counting (Whitened Z-Scores)",
+            "title": "Step 4 — Pinpointing the Exact Habits That Shifted",
             "simple_analogy": (
-                "Instead of blaming ten overlapping symptoms for one mistake, whitening rotates and scales "
-                "each signal so all 34 features stand on equal footing measured in standard deviations (σ). "
-                "Squaring and adding all 34 Z-scores equals d² exactly—100% accounted for."
+                "Instead of blaming ten overlapping symptoms for one mistake, we separate correlated habits "
+                "so every single habit's percentage share adds up cleanly to 100% of the shift."
             ),
-            "formula": "z_w = Σ̂^(−1/2) (z − μ) ⊙ √w̃,    Σ_i (z_w,i)² = d²",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (3 signals with whitened Z-scores z_w = [+3.0, −1.0, +0.0]):\n"
-                "• Squared shares: 3.0² = 9.0,  (−1.0)² = 1.0,  0.0² = 0.0 → total d² = 9.0 + 1.0 + 0.0 = 10.0\n"
-                "• % of drift caused: Signal 1 = 9.0/10.0 = 90%, Signal 2 = 1.0/10.0 = 10%, Signal 3 = 0%.\n"
-                "Every share adds up to 100% of d²—nothing hidden."
+                "Quick Trace (3 habits shifted with impact shares of 90%, 10%, and 0%):\n"
+                "• Habit 1 explains 90% of the turn's shift\n"
+                "• Habit 2 explains 10%\n"
+                "• Habit 3 explains 0% → Total = 100% accounted for."
             ),
-            "live_substitution": f"Top drivers on Turn {t_idx}: {top_sig_text}.",
+            "live_substitution": f"Top shifted habits on Turn {t_idx}: {top_sig_text}.",
             "interpretation": (
-                "Open Level 3 ('Timeline & 34 Signals') to inspect every Z-score and verify Σ Z_i² = d²."
+                "Open Level 3 ('Timeline & 34 Signals') to inspect every habit's exact share."
             ),
         },
         {
             "stage": 5,
-            "title": "Stage 5 — Catching Sudden Turning Points & Tamper-Free Logs (BOCPD, PELT, CKA, Merkle)",
+            "title": "Step 5 — Catching Sudden Turning Points & Verifying Log Integrity",
             "simple_analogy": (
-                "BOCPD watches turn-by-turn like a live smoke alarm to catch the exact moment a steady streak snaps. "
-                "PELT reviews the whole chat afterwards to draw clean phase boundaries. Linear CKA checks if this "
-                "chat's trajectory resembles past successful chats, and SHA-256 Merkle hashing proves no log was altered."
+                "A live turn-by-turn alarm watches for the exact moment a steady streak snaps, a full-session "
+                "review marks clean phase boundaries, and a tamper-evident chain verifies no turn log was altered."
             ),
-            "formula": (
-                "BOCPD: P(r_t | D_1:t) ∝ Σ P(D_t | r_{t−1})·P(r_t | r_{t−1})·P(r_{t−1});   "
-                "PELT: min Σ C_rbf(Z_seg) + β·K;   "
-                "CKA = ||Y_cᵀ X_c||_F² / (||X_cᵀ X_c||_F ||Y_cᵀ Y_c||_F)"
-            ),
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (drift history D = [0.15, 0.18, 0.16, 0.78, 0.81]):\n"
-                "• Turns 1–3 stay near 0.16 → steady streak length r grows: 1 → 2 → 3 (P(r≤2) stays low).\n"
-                "• Turn 4 jumps to 0.78 → BOCPD resets streak r → 0 and fires a turning-point alarm.\n"
-                "• PELT splits the timeline at τ* = 4 into [Turns 1–3] and [Turns 4–5]."
+                "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n"
+                "• Turns 1–3 stay steady near 16% → steady streak grows: 1 → 2 → 3\n"
+                "• Turn 4 jumps to 78% → steady streak resets to 0 and flags a turning point at Turn 4\n"
+                "• Timeline splits cleanly into [Turns 1–3] and [Turns 4–5]."
             ),
             "live_substitution": (
-                f"Live Alarm (BOCPD): break prob P(r≤2) = {p_cp:.4f}, steady streak r = {map_r}, alert = {bocpd_alert}. "
-                f"Timeline Split (PELT, γ=1/34): {pelt_summary}. "
-                f"Cross-chat similarity (CKA) = {cka_str}. "
-                f"Tamper-proof chain (SHA-256 Merkle) valid = {merkle_valid}."
+                f"Live break likelihood: {round(p_cp * 100)}%, steady streak: {map_r} turns, alert: {'Yes' if bocpd_alert else 'No'}. "
+                f"Session timeline break: {pelt_summary}. "
+                f"Match with past chats: {cka_str}. "
+                f"Log integrity verified: {'Yes' if merkle_valid else 'No'}."
             ),
             "interpretation": (
-                "When a turning point fires, choose between rewinding to the original thought (Turn τ* − 1) "
-                "or confirming the new direction and retiring/eradicating old baseline knowledge."
+                "When a turning point fires, you can rewind to just before it or accept the new direction as your baseline."
             ),
         },
     ]
@@ -1124,7 +1103,7 @@ PROMPT_SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
 
 ALIGNMENT_SIGNAL_GROUPS: tuple[dict[str, str], ...] = (
     {"key": "align_target_scope", "label": "1. Target & File Scope Fidelity", "stream": "alignment", "family": "Requested vs. Touched Files"},
-    {"key": "align_modality", "label": "2. Intent-to-Action Modality Match", "stream": "alignment", "family": "Action Mix & Missing Steps (JSD)"},
+    {"key": "align_modality", "label": "2. Intent-to-Action Modality Match", "stream": "alignment", "family": "Action Mix & Missing Steps"},
     {"key": "align_constraints", "label": "3. Constraint & Read-Only Compliance", "stream": "alignment", "family": "Hard Prohibition Guards"},
     {"key": "align_deliverable_quality", "label": "4. Execution & Deliverable Quality", "stream": "alignment", "family": "Verification & Substance"},
 )
@@ -1603,76 +1582,70 @@ def build_prompt_math_walkthrough(
     fusion = mb.get("llm_fusion") or {}
 
     if fusion.get("llm_active"):
-        llm_formula = "D_P = w_stat·S_stat + w_llm·S_llm;  σ²_fused = (τ_stat + τ_llm)⁻¹ + w_stat·w_llm·(S_stat − S_llm)²"
         llm_live = (
-            f"Tier-2 LLM Judge fused: S_stat={fusion['s_stat']:.4f} (σ²={fusion['var_stat']:.5f}, w={fusion['w_stat']:.4f}) + "
-            f"S_llm={fusion['s_llm']:.4f} (σ²={fusion['var_llm']:.5f}, w={fusion['w_llm']:.4f}) → "
-            f"Fused D_P={fusion['fused_score']:.4f} ± {1.96 * float(fusion['std_fused']):.4f} (95% CI {fusion['ci_95']})."
+            f"Automated check: {round(float(fusion['s_stat']) * 100)}% (weight {round(float(fusion['w_stat']) * 100)}%) + "
+            f"AI Reviewer: {round(float(fusion['s_llm']) * 100)}% (weight {round(float(fusion['w_llm']) * 100)}%) → "
+            f"Combined score: {round(float(fusion['fused_score']) * 100)}%."
         )
     else:
-        llm_formula = "D_P = S_stat;  σ²_stat = α·β / ((α+β)²·(α+β+1)),  α = 1 + κ_stat·S_stat"
         llm_live = (
-            f"Tier-1 Statistical active: S_stat={s_stat:.4f} "
-            f"(Beta var σ²_stat={float(fusion.get('var_stat', 0.025)):.5f}, 95% CI {fusion.get('ci_95', [0.0, 1.0])}). "
-            f"EMA D̃_P({t_idx}) = {ema_p:.4f}; Merkle valid = {merkle_valid}."
+            f"Automated check active: {round(s_stat * 100)}% "
+            f"(smoothed trend on Turn {t_idx}: {round(ema_p * 100)}%; log verified: {'Yes' if merkle_valid else 'No'})."
         )
 
     return [
         {
             "stage": 1,
-            "title": "Stage P1 — Turning Your Prompt into 16 Numbers Across 4 Families (x_P ∈ [0,1]¹⁶)",
-            "simple_analogy": "Turns your message into 16 numbers measuring topic continuity, added rules/clauses, technical specificity, and retry frustration.",
-            "formula": "x_P(t) = [ Continuity(4D), Scope/Constraints(4D), Specificity(4D), Pragmatics(4D) ]ᵀ ∈ [0,1]¹⁶",
+            "title": "Step 1 — Measuring 16 Prompt Habits Across 4 Areas",
+            "simple_analogy": "Turns your message into 16 clear numbers tracking topic continuity, added rules, technical specificity, and retry frustration.",
+            "formula": "",
             "quick_trace": (
                 "Quick Trace (Turn 1 asked about auth.py; Turn 4 says 'never touch auth.py, fix billing.py instead'):\n"
-                "• entity_jaccard_turnover = 1 new file / 2 total files = 0.50\n"
-                "• contradiction_reversal_score = 0.35 ('instead') + 0.65 (negated 'auth.py') = 1.00\n"
-                "Every prompt habit is scored on the same 0-to-1 scale."
+                "• New files introduced: 1 of 2 files = 50%\n"
+                "• Reversal / contradiction signal: 100% (explicitly reversed prior file)\n"
+                "Every prompt habit is scored on the same 0–100% scale."
             ),
-            "live_substitution": f"Turn {t_idx}: shift={mb.get('shift_classification', 'aligned_continuation')}, origin_div={float(mb.get('origin_divergence', 0.0)):.3f}, step_jump={float(mb.get('step_jump', 0.0)):.3f}, contradiction={float(mb.get('contradiction_score', 0.0)):.3f}.",
-            "interpretation": "Intentional pivots with concrete file anchors are distinguished from vague or contradictory scope shifts.",
+            "live_substitution": f"Turn {t_idx}: shift type = {mb.get('shift_classification', 'aligned_continuation')}, goal shift = {round(float(mb.get('origin_divergence', 0.0)) * 100)}%, step jump = {round(float(mb.get('step_jump', 0.0)) * 100)}%, reversal = {round(float(mb.get('contradiction_score', 0.0)) * 100)}%.",
+            "interpretation": "Intentional pivots with concrete file names are distinguished from vague or contradictory scope shifts.",
         },
         {
             "stage": 2,
-            "title": "Stage P2 — Learning Your Normal Prompt Spread (Sample Variance S & Shrinkage)",
-            "simple_analogy": "Measures how much your prompts naturally vary across accepted turns, and stabilizes noisy correlations when history is short (<35 turns).",
-            "formula": "S = (1/N)Σ (x−μ)(x−μ)ᵀ;  Σ̂_LW = (1−δ*)S + δ*·(tr(S)/16)I;  Σ̂ = γΣ̂_LW + (1−γ)Σ_0",
+            "title": "Step 2 — Learning Your Normal Prompt Range",
+            "simple_analogy": "Measures how much your prompts naturally vary across accepted turns, and blends in safe defaults when history is short (under 35 turns).",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (3 prior turns had topic_jump = [0.10, 0.20, 0.30]):\n"
-                "• Average μ = (0.10 + 0.20 + 0.30) / 3 = 0.20\n"
-                "• Sample variance S = [(−0.10)² + 0² + (+0.10)²] / 3 = 0.0067 (spread σ ≈ 0.082)\n"
-                "• Cold-start blend for N=3: γ = 3 / 35 = 0.086 → 8.6% your data + 91.4% safe defaults."
+                "Quick Trace (3 prior turns had topic jumps of 10%, 20%, and 30%):\n"
+                "• Your normal average is 20% (typical swing ±8%)\n"
+                "• With only 3 turns so far, we blend 9% of your history with 91% safe defaults so early turns never overreact."
             ),
-            "live_substitution": f"N={n_base} (history blend γ={gamma_cs:.3f}), mean empirical variance tr(S)/16 = {emp_tr:.5f}, shrinkage δ* = {lw_delta:.4f}.",
-            "interpretation": "When N < 35, safe diagonal defaults prevent tiny histories from causing false alarms.",
+            "live_substitution": f"Baseline: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history).",
+            "interpretation": "Safe defaults prevent tiny histories from causing false alarms.",
         },
         {
             "stage": 3,
-            "title": "Stage P3 — Fair 16-Signal Scoring & 100% Accounting (Whitened Z-Scores & χ²)",
-            "simple_analogy": "Rotates prompt features into independent σ units so correlated shifts (like long prompt + many clauses) aren't double-counted.",
-            "formula": "z_P = Σ̂^(−1/2)(x_P − μ_P) ⊙ √w̃ ⊙ m_P;  d²_P = Σ z²_P,i;  S_P,stat = clip(0.60·F_χ²(16)(d²_P) + 0.25·x_1 + 0.15·max(x_8, x_13))",
+            "title": "Step 3 — Fair 16-Habit Scoring Without Double-Counting",
+            "simple_analogy": "Separates overlapping prompt changes (like a longer prompt that also has more clauses) so each habit's share adds up cleanly to 100%.",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (suppose F_χ²(16)(d²_P) = 0.50, origin_div x₁ = 0.80, contradiction x₈ = 0.60):\n"
-                "• Statistical rarity part: 0.60 × 0.50 = 0.300\n"
-                "• Goal-drift part: 0.25 × 0.80 = 0.200;  Reversal/retry part: 0.15 × 0.60 = 0.090\n"
-                "• Total S_P,stat = 0.300 + 0.200 + 0.090 = 0.590 (59% → Scope Check)."
+                "Quick Trace (rarity score 50%, goal shift 80%, contradiction 60%):\n"
+                "• Rarity part contributes 30%, goal shift contributes 20%, reversal contributes 9%\n"
+                "• Total prompt shift score = 59% → Scope Check."
             ),
-            "live_substitution": f"d²_P = {d2_p:.3f} (raw {float(mb.get('raw_d2_prompt', d2_p)):.3f}) → χ²(16) score = {chi2_p:.4f} → S_P,stat = {s_stat:.4f}.",
-            "interpretation": "Squaring all 16 whitened Z-scores sums to d²_P (100% variance accounted for).",
+            "live_substitution": f"Unusualness score: {round(chi2_p * 100)}% → Automated prompt shift: {round(s_stat * 100)}%.",
+            "interpretation": "All 16 prompt habits in Level 3 add up to 100% of the shift.",
         },
         {
             "stage": 4,
-            "title": "Stage P4 — Blending Math Engine & AI Reviewer by Confidence (Inverse-Variance Fusion)",
-            "simple_analogy": "Weights the statistical score and the LLM Judge by how certain each one is (1 / variance), so whichever has tighter evidence leads.",
-            "formula": llm_formula,
+            "title": "Step 4 — Blending Automated Check & AI Reviewer by Confidence",
+            "simple_analogy": "Weights the automated check and the AI Reviewer by how certain each one is, so whichever has tighter evidence leads.",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (Math score S_stat = 0.40 with variance σ² = 0.04; AI Judge S_llm = 0.80 with tighter σ² = 0.01):\n"
-                "• Precision (1/σ²): τ_stat = 1/0.04 = 25,  τ_llm = 1/0.01 = 100 → total = 125\n"
-                "• Weights: w_stat = 25/125 = 0.20 (20%),  w_llm = 100/125 = 0.80 (80%)\n"
-                "• Fused score D_P = 0.20×0.40 + 0.80×0.80 = 0.08 + 0.64 = 0.72 (72%)."
+                "Quick Trace (Automated check says 40% with lower confidence; AI Reviewer says 80% with 4× higher confidence):\n"
+                "• Weights: 20% automated check + 80% AI Reviewer\n"
+                "• Combined score = (20% of 40%) + (80% of 80%) = 8% + 64% = 72%."
             ),
             "live_substitution": llm_live,
-            "interpretation": f"Final User Prompt Drift score D_P({t_idx}) = {d_final:.4f}.",
+            "interpretation": f"Final User Prompt Drift on Turn {t_idx}: {round(d_final * 100)}%.",
         },
     ]
 
@@ -1698,78 +1671,70 @@ def build_alignment_math_walkthrough(
     fusion = mb.get("llm_fusion") or {}
 
     if fusion.get("llm_active"):
-        llm_formula = (
-            "L_req = Σ w̃_m·ℓ_m;  S_llm = clip(0.55·L_req + 0.45·L_rubric + 0.25·I_viol·(1−L_req));  "
-            "w_i ∝ σ_i⁻²;  σ²_fused = (τ_stat + τ_llm)⁻¹ + w_stat·w_llm·(S_stat − S_llm)²"
-        )
         llm_live = (
-            f"Tier-1 S_stat={fusion['s_stat']:.4f} (σ²={fusion['var_stat']:.5f}, w={fusion['w_stat']:.4f}) + "
-            f"Tier-2 LLM S_llm={fusion['s_llm']:.4f} (σ²={fusion['var_llm']:.5f}, w={fusion['w_llm']:.4f}) → "
-            f"Fused D_align={fusion['fused_score']:.4f} ± {1.96 * float(fusion['std_fused']):.4f} (95% CI {fusion['ci_95']})."
+            f"Automated check: {round(float(fusion['s_stat']) * 100)}% (weight {round(float(fusion['w_stat']) * 100)}%) + "
+            f"AI Reviewer: {round(float(fusion['s_llm']) * 100)}% (weight {round(float(fusion['w_llm']) * 100)}%) → "
+            f"Combined score: {round(float(fusion['fused_score']) * 100)}%."
         )
     else:
-        llm_formula = "D_align = S_stat;  Var[Beta(α,β)] = αβ / ((α+β)²(α+β+1)),  κ_stat = 3 + 12·γ"
         llm_live = (
-            f"Tier-1 Statistical active: S_stat={s_stat:.4f} "
-            f"(Beta var σ²_stat={float(fusion.get('var_stat', 0.025)):.5f}, 95% CI {fusion.get('ci_95', [0.0, 1.0])}). "
-            f"EMA D̃_align({t_idx}) = {ema_a:.4f}; Merkle valid = {merkle_valid}."
+            f"Automated check active: {round(s_stat * 100)}% "
+            f"(smoothed trend on Turn {t_idx}: {round(ema_a * 100)}%; log verified: {'Yes' if merkle_valid else 'No'})."
         )
 
     return [
         {
             "stage": 1,
-            "title": "Stage A1 — Comparing What You Asked vs. What Was Done (x_PT ∈ [0,1]¹⁴)",
-            "simple_analogy": "Extracts what files, actions, tests, and 'do not touch' locks you asked for, then checks what the tool trace & deliverable actually did.",
-            "formula": "x_PT = [ TargetScope(4D), ModalityMatch(4D), Constraints(3D), DeliverableQuality(3D) ]ᵀ ∈ [0,1]¹⁴",
+            "title": "Step 1 — Comparing What You Asked vs. What Was Done",
+            "simple_analogy": "Checks which files, actions, tests, and 'do not touch' locks you asked for, then compares them against the tools actually run.",
+            "formula": "",
             "quick_trace": (
                 "Quick Trace (prompt named 2 files [app.py, auth.py]; AI only edited app.py + extra config.json):\n"
-                "• target_omission = 1 missed / 2 requested = 0.50 (50% missed)\n"
-                "• edit_spillover = 1 unrequested / 2 edited = 0.50 (50% outside scope)\n"
-                "0.00 = perfect match; 1.00 = complete omission or rule break."
+                "• Missed targets: 1 of 2 requested files = 50%\n"
+                "• Extra unrequested edits: 1 of 2 edited files = 50%\n"
+                "0% = perfect match; 100% = complete omission or rule break."
             ),
-            "live_substitution": f"Turn {t_idx}: target_omission={float(mb.get('omission_rate', 0.0)):.3f}, spillover={float(mb.get('spillover_rate', 0.0)):.3f}, readonly_violation={bool(mb.get('readonly_violation', False))}.",
-            "interpretation": "0.0 means full execution fidelity; 1.0 indicates a contract omission or constraint violation.",
+            "live_substitution": f"Turn {t_idx}: missed targets = {round(float(mb.get('omission_rate', 0.0)) * 100)}%, unrequested edits = {round(float(mb.get('spillover_rate', 0.0)) * 100)}%, read-only violation = {'Yes' if mb.get('readonly_violation') else 'No'}.",
+            "interpretation": "0% means full execution fidelity; higher scores flag missed targets or broken rules.",
         },
         {
             "stage": 2,
-            "title": "Stage A2 — Only Penalizing Defects Worse Than Normal (One-Sided Whitening)",
+            "title": "Step 2 — Only Flagging Defects Worse Than Normal",
             "simple_analogy": "Only penalizes defects worse than your normal project baseline so doing better than usual never triggers false alarms.",
-            "formula": "Δx⁺ = max(0, x_PT − μ_PT);  Σ̂ = γΣ̂_LW + (1−γ)Σ_0;  z_PT = Σ̂^(−1/2) Δx⁺ ⊙ √w̃",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (normal omission μ = 0.10; Turn A has 0.00 omission, Turn B has 0.50 omission):\n"
-                "• Turn A: Δx⁺ = max(0, 0.00 − 0.10) = 0.00 → zero penalty for being cleaner than normal!\n"
-                "• Turn B: Δx⁺ = max(0, 0.50 − 0.10) = +0.40 → penalized proportionally in σ units."
+                "Quick Trace (normal missed-file rate is 10%; Turn A misses 0%, Turn B misses 50%):\n"
+                "• Turn A (0% vs 10% normal): zero penalty for being cleaner than normal\n"
+                "• Turn B (50% vs 10% normal): +40% worse than normal → flagged."
             ),
-            "live_substitution": f"N={n_base} (history blend γ={gamma_cs:.3f}), tr(S)/14 = {emp_tr:.5f}, shrinkage δ* = {lw_delta:.4f}, d²_PT = Σ z²_PT,i = {d2_a:.3f}.",
-            "interpretation": "Every whitened coordinate squared z²_PT,i sums to d²_PT with 100% variance accountability.",
+            "live_substitution": f"Baseline: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history).",
+            "interpretation": "All 14 alignment checks in Level 3 add up cleanly to 100% of the shift.",
         },
         {
             "stage": 3,
-            "title": "Stage A3 — Combining Statistical Surprise + Hard Safety Rules (Noisy-OR)",
-            "simple_analogy": "Fuses statistical surprise with an absolute safety guard so read-only /plan edits or skipped requested tests always raise the alarm.",
-            "formula": "S_stat = 1 − (1 − F_χ²(14)(d²_PT))^0.55 · (1 − R_defect)^0.70",
+            "title": "Step 3 — Combining Pattern Checks + Hard Safety Rules",
+            "simple_analogy": "Combines pattern checks with hard safety guards so read-only /plan edits or skipped requested tests always raise the alarm.",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (statistical surprise F_χ² = 0.20, but AI edited during /plan so R_defect = 0.90):\n"
-                "• Statistical factor: (1 − 0.20)^0.55 = 0.884\n"
-                "• Hard-rule factor: (1 − 0.90)^0.70 = 0.200\n"
-                "• Combined S_stat = 1 − (0.884 × 0.200) = 0.823 (82% → Off Track)."
+                "Quick Trace (overall pattern looks mild at 20%, but AI edited files during /plan so safety risk is 90%):\n"
+                "• Hard safety guard overrides the mild pattern score\n"
+                "• Combined score jumps to 82% → Off Track."
             ),
-            "live_substitution": f"F_χ²(14)({d2_a:.3f}) = {chi2_a:.4f}; hard contract risk R_defect = {r_def:.4f} → S_stat = {s_stat:.4f}.",
-            "interpretation": "Hard prohibitions (readonly_violation, forbidden_target) bypass baseline variance dilution.",
+            "live_substitution": f"Pattern check: {round(chi2_a * 100)}%; hard safety risk: {round(r_def * 100)}% → Automated score: {round(s_stat * 100)}%.",
+            "interpretation": "Hard prohibitions (read-only lock, forbidden files) are never diluted by normal history.",
         },
         {
             "stage": 4,
-            "title": "Stage A4 — AI Reviewer Checklist & Confidence-Weighted Blend (LLM Judge Fusion)",
-            "simple_analogy": "Combines the deterministic math engine with the structured AI Reviewer checklist weighted by precision (1 / variance).",
-            "formula": llm_formula,
+            "title": "Step 4 — AI Reviewer Checklist & Confidence-Weighted Blend",
+            "simple_analogy": "Combines the automated check with the AI Reviewer's requirement-by-requirement checklist weighted by confidence.",
+            "formula": "",
             "quick_trace": (
-                "Quick Trace (2 prompt requirements: Req1 wt=3 fulfilled (loss 0.0), Req2 wt=2 omitted (loss 1.0)):\n"
-                "• Checklist loss L_req = (3×0.0 + 2×1.0) / (3 + 2) = 2.0 / 5 = 0.40\n"
-                "• Combined with rubric loss L_rubric = 0.50 → S_llm = 0.55×0.40 + 0.45×0.50 = 0.445\n"
-                "• Then blended with S_stat using precision weights w_i ∝ 1 / σ_i²."
+                "Quick Trace (2 prompt requirements: Req 1 [importance 3] fulfilled, Req 2 [importance 2] missed):\n"
+                "• Missed weight = 2 out of 5 total = 40% checklist miss\n"
+                "• Combined with rubric review → 45% AI Reviewer score, then blended with the automated check by confidence."
             ),
             "live_substitution": llm_live,
-            "interpretation": f"Final Prompt-vs-Task Drift D_align({t_idx}) = {d_final:.4f}.",
+            "interpretation": f"Final Prompt-vs-Task Drift on Turn {t_idx}: {round(d_final * 100)}%.",
         },
     ]
 

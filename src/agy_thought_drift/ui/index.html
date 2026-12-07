@@ -771,7 +771,7 @@
     <div id="level3" style="display:none;">
       <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
         <button id="backTo2Btn" type="button">← Back</button>
-        <button id="toLevel4Btn" class="btn-primary" type="button">Go deeper into the math →</button>
+        <button id="toLevel4Btn" class="btn-primary" type="button">See how this score was built →</button>
       </div>
 
       <div class="panel">
@@ -790,7 +790,7 @@
 
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">8 Habit Families — Share of Total Shift (% of d² on Turn <span id="l3GroupTurnNum">-</span>)</div>
+          <div class="panel-title">8 Habit Families — Share of Total Shift (Turn <span id="l3GroupTurnNum">-</span>)</div>
         </div>
         <svg id="groupShareChart" class="svg-viz" viewBox="0 0 760 198" preserveAspectRatio="none" style="height:198px;"></svg>
       </div>
@@ -801,7 +801,7 @@
           <div class="controls">
             <select id="drillFilter">
               <option value="all">All 34 Signals</option>
-              <option value="notable">Notable Shifts Only (|Z| ≥ 1.2σ)</option>
+              <option value="notable">Notable Shifts Only</option>
               <option value="linguistic">Words Only (22D)</option>
               <option value="action">Actions Only (12D)</option>
             </select>
@@ -855,7 +855,7 @@
 
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Exact Mathematics — Simple Analogies, Quick Traces &amp; Live Numbers for Turn <span id="mathTurnNum">-</span></div>
+          <div class="panel-title">How This Score Was Built — Plain Summary, Quick Traces &amp; Turn <span id="mathTurnNum">-</span> Numbers</div>
         </div>
         <div id="mathStages"></div>
       </div>
@@ -1085,7 +1085,7 @@
       });
 
       function renderBreadcrumbs() {
-        const labels = ["Overview", "Why (Plain English)", "Timeline & 34 Signals", "Math Deep-Dive"];
+        const labels = ["Overview", "Why (Plain English)", "Timeline & 34 Signals", "How It's Scored"];
         els.breadcrumbs.innerHTML = "";
         for (let i = 1; i <= state.level; i++) {
           if (i > 1) {
@@ -1271,44 +1271,39 @@
 
         return [
           {
-            title: "Stage 1 — Turning Words & Tool Calls into 34 Numbers (z_t ∈ ℝ³⁴)",
-            simple_analogy: "Think of this like a fitness tracker for AI reasoning: we measure 22 writing/thinking habits and 12 tool-action habits deterministically on every turn (zero external LLM calls).",
-            formula: "z_t = [ z_ling(t) ∈ ℝ²²,  z_act(t) ∈ ℝ¹² ]ᵀ ∈ ℝ³⁴",
-            quick_trace: "Quick Trace (a turn with 4 tool calls: 2 reads, 1 edit, 1 failing test):\n• explore_share = 2 / 4 = 0.50 (50% reading)\n• edit_share = 1 / 4 = 0.25 (25% editing)\n• tool_failure_rate = 1 / 4 = 0.25 (25% errors)",
-            live_substitution: `Turn ${tIdx}: 22 word habits + 12 tool habits extracted. Baseline anchor shift S_anc = ${anc.toFixed(4)}.`,
-            interpretation: "Every feature is deterministic and reproducible on CPU in milliseconds.",
+            title: "Step 1 — Measuring 34 Everyday Habits as Numbers",
+            simple_analogy: "Think of this like a fitness tracker for AI reasoning: we measure 22 writing/thinking habits and 12 tool-action habits on every turn with zero external AI calls.",
+            quick_trace: "Quick Trace (a turn with 4 tool calls: 2 reads, 1 edit, 1 failing test):\n• Reading share: 2 of 4 calls = 50%\n• Editing share: 1 of 4 calls = 25%\n• Error rate: 1 of 4 calls = 25%",
+            live_substitution: `Turn ${tIdx}: 22 word habits + 12 tool habits measured. Starting-goal shift: ${Math.round(anc * 100)}%.`,
+            interpretation: "Every number is measured directly from your session in milliseconds.",
           },
           {
-            title: "Stage 2 — How Far This Turn Is from Normal (Covariance Distance d² & χ² Score)",
-            simple_analogy: "Like checking how many lanes a car has drifted from its usual highway lane—accounting for correlated habits. For projects under 35 turns, we blend gently with safe defaults.",
-            formula: "Σ̂ = γ·Σ̂_LW + (1 − γ)·Σ_0 (γ = min(1, N/35));  d² = (z − μ)ᵀ Σ̂⁻¹ (z − μ);  S_ling = F_χ²(22)(d²_ling);  S_act = 0.5·F_χ²(12)(d²_act) + 0.5·(1 − cos(z_act, ū_act))",
-            quick_trace: "Quick Trace (2 habits: error_rate = 0.40, edit_share = 0.35; normal μ = [0.10, 0.30], spread σ = [0.10, 0.20]):\n• z₁ = (0.40 − 0.10) / 0.10 = +3.0σ,  z₂ = (0.35 − 0.30) / 0.20 = +0.25σ\n• d² = 3.0² + 0.25² = 9.06 → F_χ²(2)(9.06) = 0.989 (rarer than 98.9% of normal turns).",
-            live_substitution: `Baseline N = ${nBase} (history blend γ = ${gammaCs.toFixed(3)}). Words: d²_ling = ${d2Ling.toFixed(3)} → S_ling = ${sLing.toFixed(4)}. Actions: d²_act = ${d2Act.toFixed(3)} (χ²=${chi2Act.toFixed(4)}), direction cos_sim=${cosSim.toFixed(4)} (gap=${cosDist.toFixed(4)}) → S_act = ${sAct.toFixed(4)}.`,
-            interpretation: "S_ling and S_act convert multi-feature distance into comparable 0–100% rarity scores.",
+            title: "Step 2 — Comparing This Turn Against Your Project's Normal",
+            simple_analogy: "Like checking how far a car has drifted from its usual lane. For projects under 35 turns, we blend gently with safe defaults so it never overreacts.",
+            quick_trace: "Quick Trace (usual error rate is 10%, usual edit share is 30%; this turn has 40% errors and 35% edits):\n• Edit share is close to normal (35% vs 30%)\n• Error rate is 4× higher than normal (40% vs 10%) → rarer than 99% of normal turns.",
+            live_substitution: `Normal history: ${nBase} accepted turns (${Math.round(gammaCs * 100)}% your project history). Words shift: ${Math.round(sLing * 100)}%. Tool actions shift: ${Math.round(sAct * 100)}%.`,
+            interpretation: "A 70% score means this turn is more unusual than 70% of your project's normal turns.",
           },
           {
-            title: "Stage 3 — Combining Words & Actions + Task Check (Noisy-OR & Discordance)",
-            simple_analogy: "If either words OR actions drift, total drift rises—unless the shift is genuinely needed for your current task (like heavy reading during /plan). Calm words hiding crashing tools still trigger a mismatch warning.",
-            formula: "D_proj(t) = clip( [1 − (1−S_ling)^w1(1−S_act)^w2] + λ·|S_ling − S_act|·max(S_ling,S_act) + λ_anc·max(0, S_anc − 0.35), 0, 1 )",
-            quick_trace: "Quick Trace (calm words S_ling = 0.10, bumpy tools S_act = 0.80; w₁ = w₂ = 0.65, λ = 0.28):\n• Noisy-OR = 1 − (0.90)^0.65 · (0.20)^0.65 = 0.672\n• Mismatch Δ_disc = |0.10 − 0.80| = 0.70 → boost = 0.28 × 0.70 × 0.80 = +0.157\n• Combined D_proj = 0.672 + 0.157 = 0.829 (83% → Off Track).",
-            live_substitution: `Task: ${((mb.task_assessment || turn.task_assessment || {}).task_type_label) || "General Engineering"} (task-expected=${Number(mb.necessity_ratio ?? 0).toFixed(2)}). Raw D_proj=${Number(mb.raw_drift_score ?? dProj).toFixed(4)} → Task-adjusted D_proj(${tIdx})=${dProj.toFixed(4)} (Noisy-OR=${noisyOr.toFixed(4)}, Δ_disc=${dDisc.toFixed(4)} → +${discBoost.toFixed(4)}, EMA=${emaD.toFixed(4)}).`,
-            interpretation: "Unified drift: <0.42 On Track, 0.42–0.64 Needs a Check, ≥0.65 Off Track.",
+            title: "Step 3 — Combining Words & Actions + Checking Task Fit",
+            simple_analogy: "If either words OR actions drift, total drift rises—unless the shift is genuinely needed for your task (like heavy reading during /plan). Calm words hiding crashing tools still trigger a warning.",
+            quick_trace: "Quick Trace (calm words at 10% shift, bumpy tools at 80% shift):\n• Combined base score: 67%\n• Big gap between calm words and bumpy tools adds +16% warning → Final score: 83% (Off Track).",
+            live_substitution: `Task: ${((mb.task_assessment || turn.task_assessment || {}).task_type_label) || "General Engineering"} (${Math.round(Number(mb.necessity_ratio ?? 0) * 100)}% expected for task). Raw drift: ${Math.round(Number(mb.raw_drift_score ?? dProj) * 100)}% → Task-adjusted drift on Turn ${tIdx}: ${Math.round(dProj * 100)}% (smoothed trend: ${Math.round(emaD * 100)}%).`,
+            interpretation: "Score guide: 0–41% On Track, 42–64% Needs a Check, 65–100% Off Track.",
           },
           {
-            title: "Stage 4 — Pinpointing the Exact Cause Without Double-Counting (Whitened Z-Scores)",
-            simple_analogy: "Whitening removes overlap between correlated signals so every habit is judged fairly in standard deviations (σ). Squaring and summing all 34 Z-scores equals d² exactly (100%).",
-            formula: "z_w = Σ̂^(−1/2) (z − μ) ⊙ √w̃,    Σ_i (z_w,i)² = d²",
-            quick_trace: "Quick Trace (3 signals with whitened Z-scores z_w = [+3.0, −1.0, 0.0]):\n• Squared shares: 3.0² = 9.0, (−1.0)² = 1.0, 0.0² = 0.0 → total d² = 10.0\n• Share of drift: Signal 1 = 90%, Signal 2 = 10%, Signal 3 = 0% (adds up to 100%).",
-            live_substitution: `Top drivers on Turn ${tIdx}: ${topText}.`,
-            interpretation: "All 34 signals in Level 3 sum to 100% of d²_ling and d²_act.",
+            title: "Step 4 — Pinpointing the Exact Habits That Shifted",
+            simple_analogy: "We separate overlapping habits so every single habit's percentage share adds up cleanly to 100% of the shift.",
+            quick_trace: "Quick Trace (3 habits shifted with impact shares of 90%, 10%, and 0%):\n• Habit 1 explains 90%, Habit 2 explains 10%, Habit 3 explains 0% → Total = 100%.",
+            live_substitution: `Top shifted habits on Turn ${tIdx}: ${topText}.`,
+            interpretation: "Open Level 3 ('Timeline & 34 Signals') to inspect every habit's exact share.",
           },
           {
-            title: "Stage 5 — Catching Sudden Turning Points & Proof Logs (BOCPD, PELT, CKA, Merkle)",
-            simple_analogy: "BOCPD is a live turn-by-turn smoke alarm; PELT splits the whole session afterward; Linear CKA compares trajectory shape to past chats; SHA-256 Merkle hashing proves no log was altered.",
-            formula: "BOCPD: P(r_t | D_1:t);   PELT: min Σ C_rbf(Z_seg) + β·K;   CKA = ||Y_cᵀ X_c||_F² / (||X_cᵀ X_c||_F ||Y_cᵀ Y_c||_F)",
-            quick_trace: "Quick Trace (drift history D = [0.15, 0.18, 0.16, 0.78, 0.81]):\n• Turns 1–3 stay near 0.16 → steady streak r grows: 1 → 2 → 3.\n• Turn 4 jumps to 0.78 → BOCPD resets r → 0 and fires a turning-point alarm.\n• PELT splits the timeline at τ* = 4 into [Turns 1–3] and [Turns 4–5].",
-            live_substitution: `Live Alarm (BOCPD) P(r≤2) = ${Number(turn.bocpd_changepoint_prob || 0).toFixed(4)}, streak r = ${turn.map_run_length}, alert = ${Boolean(turn.bocpd_alert)}. Timeline breaks (PELT) = ${peltN}. Cross-chat CKA = ${ckaVal === null || ckaVal === undefined ? "N/A" : Number(ckaVal).toFixed(4)}. Tamper-proof Merkle valid = ${Boolean(report.merkle_valid)}.`,
-            interpretation: "Every turn is cryptographically chained so historical audits remain tamper-evident.",
+            title: "Step 5 — Catching Sudden Turning Points & Verifying Log Integrity",
+            simple_analogy: "A live alarm watches for sudden breaks, a full-session review marks clean phase boundaries, and a tamper-evident chain verifies no log was altered.",
+            quick_trace: "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n• Turns 1–3 stay near 16% → steady streak grows: 1 → 2 → 3.\n• Turn 4 jumps to 78% → flags a turning point at Turn 4 and splits into [Turns 1–3] and [Turns 4–5].",
+            live_substitution: `Live break likelihood: ${Math.round(Number(turn.bocpd_changepoint_prob || 0) * 100)}%, steady streak: ${turn.map_run_length} turns, alert: ${turn.bocpd_alert ? "Yes" : "No"}. Session breaks: ${peltN}. Past-chat match: ${ckaVal === null || ckaVal === undefined ? "N/A" : Math.round(Number(ckaVal) * 100) + "%"}. Log verified: ${report.merkle_valid ? "Yes" : "No"}.`,
+            interpretation: "Every turn is tamper-evident so historical audits stay trustworthy.",
           },
         ];
       }
@@ -1966,16 +1961,17 @@
 
         const vStat = Number(fusion.var_stat ?? 0.025).toFixed(5);
         const ci = Array.isArray(fusion.ci_95) ? `[${Number(fusion.ci_95[0]).toFixed(3)}, ${Number(fusion.ci_95[1]).toFixed(3)}]` : "—";
+        const hasEvalTool = Boolean(state.report && state.report.capabilities && state.report.capabilities.evaluate_turn_with_llm);
         if (hasLlm) {
           els.llmFusionSummary.innerHTML =
-            `<span><strong>S_stat:</strong> ${Number(fusion.s_stat).toFixed(3)} (σ²=${vStat}, w=${Number(fusion.w_stat).toFixed(2)})</span>` +
-            `<span><strong>S_llm:</strong> ${Number(fusion.s_llm).toFixed(3)} (σ²=${Number(fusion.var_llm).toFixed(5)}, w=${Number(fusion.w_llm).toFixed(2)})</span>` +
-            `<span><strong>Fused:</strong> ${Number(fusion.fused_score).toFixed(3)} (95% CI ${escapeHtml(ci)})</span>`;
+            `<span><strong>Automated check:</strong> ${Math.round(Number(fusion.s_stat) * 100)}% (weight ${Math.round(Number(fusion.w_stat) * 100)}%)</span>` +
+            `<span><strong>AI Reviewer:</strong> ${Math.round(Number(fusion.s_llm) * 100)}% (weight ${Math.round(Number(fusion.w_llm) * 100)}%)</span>` +
+            `<span><strong>Combined:</strong> ${Math.round(Number(fusion.fused_score) * 100)}%</span>`;
         } else {
+          const t1Pct = Math.round(Number(fusion.s_stat ?? (isPrompt ? (turn.prompt_view && turn.prompt_view.stat_score) : (turn.align_view && turn.align_view.stat_score)) ?? 0) * 100);
           els.llmFusionSummary.innerHTML =
-            `<span><strong>Tier-1 Score:</strong> ${Number(fusion.s_stat ?? (isPrompt ? (turn.prompt_view && turn.prompt_view.stat_score) : (turn.align_view && turn.align_view.stat_score)) ?? 0).toFixed(3)}</span>` +
-            `<span><strong>Beta Variance σ²_stat:</strong> ${vStat} (95% CI ${escapeHtml(ci)})</span>` +
-            `<span>Click "Run LLM Judge on Turn" to evaluate atomic requirements &amp; fuse.</span>`;
+            `<span><strong>Automated check:</strong> ${t1Pct}%</span>` +
+            `<span>${hasEvalTool ? 'Click "Run AI Reviewer on Turn" to check requirements &amp; blend.' : 'Reload the agy-thought-drift plugin in Antigravity to activate the AI Reviewer tool.'}</span>`;
         }
 
         const jOut = activeLlm.judge_output || {};
@@ -2017,14 +2013,13 @@
           const fusion = mb.llm_fusion || {};
           stages = [
             {
-              title: isPrompt ? "Prompt Feature Extraction (16D)" : "Prompt-vs-Task Contract Alignment (14D)",
-              simple_analogy: isPrompt ? "Maps prompt continuity, scope rules, clarity, and retry friction into 16 bounded signals." : "Compares requested targets, modality, read-only rules, and deliverables against executed tools.",
-              formula: isPrompt ? "x_P ∈ [0,1]¹⁶; Σ̂ = γΣ̂_LW + (1−γ)Σ_0; d²_P = Σ z²_P,i" : "x_PT ∈ [0,1]¹⁴; Δx⁺ = max(0, x_PT − μ_PT); d²_PT = Σ z²_PT,i",
+              title: isPrompt ? "Prompt Habits Summary (16 Checks)" : "Prompt-vs-Task Fidelity Summary (14 Checks)",
+              simple_analogy: isPrompt ? "Measures prompt continuity, scope rules, clarity, and retry friction on a 0–100% scale." : "Compares requested files, actions, read-only rules, and deliverables against executed tools.",
               quick_trace: isPrompt
-                ? "Quick Trace (3 prior turns had topic_jump = [0.10, 0.20, 0.30]):\n• Average μ = 0.20, sample variance S = 0.0067 (σ ≈ 0.082)\n• Squaring all 16 whitened Z-scores sums to d²_P (100% accounted for)."
-                : "Quick Trace (prompt named 2 files [app.py, auth.py]; AI edited app.py + extra config.json):\n• target_omission = 1/2 = 0.50, edit_spillover = 1/2 = 0.50\n• One-sided Δx⁺ = max(0, x_PT − μ_PT) never penalizes cleaner-than-normal turns.",
-              live_substitution: `Turn ${turn.turn_index}: d²=${Number((isPrompt ? mb.d2_prompt : mb.d2_align) ?? 0).toFixed(3)}, S_stat=${Number(view.stat_score ?? view.score ?? 0).toFixed(4)}, Fused=${Number(view.score ?? 0).toFixed(4)}, σ²_stat=${Number(fusion.var_stat ?? 0).toFixed(5)}.`,
-              interpretation: "Select and refresh a turn to load the full 4-stage server walkthrough and AI Reviewer details.",
+                ? "Quick Trace (3 prior turns had topic jumps of 10%, 20%, and 30%):\n• Normal average is 20% (typical swing ±8%)\n• All 16 prompt habits in Level 3 add up cleanly to 100% of the shift."
+                : "Quick Trace (prompt named 2 files [app.py, auth.py]; AI edited app.py + extra config.json):\n• Missed targets: 1 of 2 = 50%, extra unrequested edits: 1 of 2 = 50%\n• Cleaner-than-normal turns never get penalized.",
+              live_substitution: `Turn ${turn.turn_index}: Automated check = ${Math.round(Number(view.stat_score ?? view.score ?? 0) * 100)}%, Final score = ${Math.round(Number(view.score ?? 0) * 100)}%.`,
+              interpretation: "Click Refresh on this turn to load the full 4-step breakdown and AI Reviewer details.",
             },
           ];
         } else {
@@ -2040,9 +2035,8 @@
           card.innerHTML = `
             <div class="stage-title">${escapeHtml(st.title)}</div>
             <div class="stage-analogy"><strong>In simple terms:</strong> ${escapeHtml(st.simple_analogy)}</div>
-            <div class="stage-formula">${escapeHtml(st.formula)}</div>
             ${traceHtml}
-            <div class="stage-live"><strong>Turn ${escapeHtml(turn.turn_index)} Live Numbers:</strong> ${escapeHtml(st.live_substitution)}</div>
+            <div class="stage-live"><strong>Turn ${escapeHtml(turn.turn_index)} Numbers:</strong> ${escapeHtml(st.live_substitution)}</div>
             <div class="stage-interp">${escapeHtml(st.interpretation)}</div>
           `;
           els.mathStages.appendChild(card);
@@ -2384,7 +2378,12 @@
               els.llmJudgeFeedback.textContent = sc.message || "Completed.";
             }
           } catch (err) {
-            els.llmJudgeFeedback.textContent = `LLM Judge error: ${err.message}`;
+            const msg = String(err && err.message || err || "");
+            if (msg.includes("not found") || msg.includes("permission_denied")) {
+              els.llmJudgeFeedback.textContent = "Reload needed: restart/reload the agy-thought-drift plugin in Antigravity so the updated server loads the AI Reviewer tool.";
+            } else {
+              els.llmJudgeFeedback.textContent = `AI Reviewer error: ${msg}`;
+            }
           } finally {
             els.runLlmJudgeBtn.disabled = false;
           }
@@ -2477,7 +2476,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.0.0" },
+            appInfo: { name: "Thought Drift", version: "3.0.1" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

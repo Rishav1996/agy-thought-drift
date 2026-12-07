@@ -33,9 +33,9 @@ End with:
 > Want me to unpack all behavioral signals (34D Thought, 16D Prompt, 14D Prompt-vs-Task), or walk step-by-step through the exact math & LLM Judge variance fusion?
 
 ## Mode 2: Math Deep-Dive (When Explicitly Requested)
-Walk step-by-step through the equations using exact live values from `math_breakdown`, `drilldown_34d`, `prompt_drift`, and `alignment_drift`:
-1. **Stage 1 — Vectors:** $\mathbf{z}_t \in \mathbb{R}^{34}$ (22 Persona DNA + 12 BCM), $\mathbf{x}_P \in \mathbb{R}^{16}$ (User Prompt), and $\mathbf{x}_{PT} \in \mathbb{R}^{14}$ (Prompt-vs-Task).
-2. **Stage 2 — Ground-Level Sample Variance & Ledoit-Wolf Shrinkage:** Empirical $S = \frac{1}{N}\sum \tilde{x}\tilde{x}^\top$, $\hat{\Sigma}_{\text{LW}} = (1-\delta^*)S + \delta^* m I$, cold-start blend $\gamma = \min(1, N/35)$, and $\chi^2$ CDF calibration.
+Walk step-by-step through the equations using exact live values from `math_breakdown`, `drilldown_34d`, `prompt_drift`, and `alignment_drift`. **Rule:** Keep the math and symbols, but ALWAYS pair every formula with a short, concrete **Quick Trace** worked example (tiny numbers plugged step-by-step into the symbols, followed by the turn's live numbers) so the reader can verify every step by hand:
+1. **Stage 1 — Vectors:** $\mathbf{z}_t \in \mathbb{R}^{34}$ (22 word habits + 12 tool habits), $\mathbf{x}_P \in \mathbb{R}^{16}$ (User Prompt), and $\mathbf{x}_{PT} \in \mathbb{R}^{14}$ (Prompt-vs-Task).
+2. **Stage 2 — Ground-Level Sample Variance & Shrinkage:** Empirical $S = \frac{1}{N}\sum \tilde{x}\tilde{x}^\top$, $\hat{\Sigma}_{\text{LW}} = (1-\delta^*)S + \delta^* m I$, cold-start blend $\gamma = \min(1, N/35)$, and $\chi^2$ score calibration.
 3. **Stage 3 — Fusion & Defect Risk:** Thought Noisy-OR + Discordance $D_{\text{proj}}(t)$, Prompt score $S_{P,\text{stat}}$, and One-Sided Alignment + Hard Defect Risk $S_{\text{align, stat}}$.
-4. **Stage 4 — Tier-2 LLM-as-Evaluator & Beta-Precision Fusion:** Exact checklist loss $L_{\text{req}}$, checklist variance $\sigma_{\text{req}}^2$, Beta variances ($\sigma_{\text{stat}}^2, \sigma_{\text{llm}}^2$), inverse-variance weights ($w_{\text{stat}}, w_{\text{llm}}$), fused $\sigma_{\text{fused}}^2$, and $95\%$ CI.
-5. **Stage 5 — Whitened $100\%$ Variance Accounting, BOCPD, PELT, Linear CKA & SHA-256 Merkle Integrity.**
+4. **Stage 4 — AI Reviewer (LLM Judge) & Confidence-Weighted Fusion:** Exact checklist loss $L_{\text{req}}$, checklist variance $\sigma_{\text{req}}^2$, Beta variances ($\sigma_{\text{stat}}^2, \sigma_{\text{llm}}^2$), inverse-variance weights ($w_{\text{stat}}, w_{\text{llm}}$), fused $\sigma_{\text{fused}}^2$, and $95\%$ CI.
+5. **Stage 5 — Whitened $100\%$ Variance Accounting, Live Alarm (BOCPD), Timeline Split (PELT), Cross-Chat CKA & Tamper-Proof SHA-256 Merkle Chain.**

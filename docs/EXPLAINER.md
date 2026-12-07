@@ -22,6 +22,12 @@ Instead of judging an AI's behavior by vague "vibes," the plugin records **34 co
 ### The Exact Mathematics
 $$\mathbf{z}_t = \begin{bmatrix} \mathbf{z}_{\text{ling}}(t) \in \mathbb{R}^{22} \\ \mathbf{z}_{\text{act}}(t) \in \mathbb{R}^{12} \end{bmatrix} \in \mathbb{R}^{34}$$
 
+### Quick Trace (Example Turn: 4 tool calls — 2 reads, 1 edit, 1 failing test)
+- `explore_share` = $2 / 4 = 0.50$ (50% reading).
+- `edit_share` = $1 / 4 = 0.25$ (25% editing).
+- `tool_failure_rate` = $1 / 4 = 0.25$ (25% errors).
+- All 34 habits are converted to bounded numbers the same way in `<5 ms`.
+
 ---
 
 ## Stage 2: Measuring Distance from Your Project's Normal Lane (Ledoit-Wolf & $\chi^2$)
@@ -36,6 +42,11 @@ Not every project looks the same. The plugin learns what **normal** looks like f
 2. **Mahalanobis Distance & $\chi^2$ Calibration:**
    $$d_{\text{ling}}^2(t) = (\mathbf{z}_{\text{ling}}(t) - \boldsymbol{\mu}_{\text{ling}})^\top \hat{\Sigma}_{\text{ling}}^{-1} (\mathbf{z}_{\text{ling}}(t) - \boldsymbol{\mu}_{\text{ling}}), \qquad S_{\text{ling}}(t) = F_{\chi^2_{22}}\!\left(d_{\text{ling}}^2(t)\right)$$
    $$S_{\text{act}}(t) = \frac{1}{2} F_{\chi^2_{12}}\!\left(d_{\text{act}}^2(t)\right) + \frac{1}{2}\left(1 - \cos(\mathbf{z}_{\text{act}}(t), \bar{\mathbf{u}}_{\text{act}})\right)$$
+
+### Quick Trace (2 habits: `error_rate = 0.40`, `edit_share = 0.35`; normal average $\boldsymbol{\mu} = [0.10, 0.30]$, spread $\boldsymbol{\sigma} = [0.10, 0.20]$)
+- Standardized steps: $z_1 = (0.40 - 0.10) / 0.10 = +3.0\sigma$, $z_2 = (0.35 - 0.30) / 0.20 = +0.25\sigma$.
+- Squared distance: $d^2 = 3.0^2 + 0.25^2 = 9.00 + 0.06 = 9.06$.
+- Probability score: $F_{\chi^2_2}(9.06) = 0.989 \rightarrow$ rarer than **98.9%** of normal turns.
 
 ---
 
@@ -52,6 +63,11 @@ Not every statistical change is a mistake. For example, reading many files with 
    $$D_{\text{proj}}(t) = \text{clip}\!\left(1 - (1 - S_{\text{ling}})^{w_1}(1 - S_{\text{act}})^{w_2} + \lambda\,\Delta_{\text{disc}}\max(S_{\text{ling}}, S_{\text{act}}) + \lambda_{\text{anc}}\max(0, S_{\text{anc}} - 0.35),\; 0,\; 1\right)$$
    $$\tilde{D}_t = \alpha D_{\text{proj}}(t) + (1 - \alpha)\tilde{D}_{t-1}$$
 
+### Quick Trace (Calm words $S_{\text{ling}} = 0.10$, bumpy tools $S_{\text{act}} = 0.80$; $w_1 = w_2 = 0.65$, $\lambda = 0.28$)
+- Noisy-OR: $1 - (1 - 0.10)^{0.65} \cdot (1 - 0.80)^{0.65} = 1 - (0.934)(0.351) = 0.672$.
+- Words-vs-Actions mismatch: $\Delta_{\text{disc}} = |0.10 - 0.80| = 0.70 \rightarrow \text{boost} = 0.28 \times 0.70 \times 0.80 = +0.157$.
+- Combined $D_{\text{proj}} = \text{clip}(0.672 + 0.157, 0, 1) = 0.829$ (**83% → Off Track**).
+
 ---
 
 ## Stage 4: Full 34D Accounting Integrity (Whitened Z-Scores)
@@ -62,6 +78,10 @@ Instead of double-counting overlapping symptoms, **whitening** rotates and scale
 ### The Exact Mathematics
 $$\mathbf{z}_w = \hat{\Sigma}^{-1/2}(\mathbf{z} - \boldsymbol{\mu}) \odot \sqrt{\tilde{\mathbf{w}}}, \qquad \sum_{i=1}^{22} z_{w,\text{ling},i}^2 = d_{\text{ling}}^2, \qquad \sum_{j=1}^{12} z_{w,\text{act},j}^2 = d_{\text{act}}^2$$
 
+### Quick Trace (3 whitened signals: $\mathbf{z}_w = [+3.0, -1.0, 0.0]$)
+- Squared shares: $3.0^2 = 9.0$, $(-1.0)^2 = 1.0$, $0.0^2 = 0.0 \rightarrow$ total $d^2 = 10.0$.
+- Share of drift: Signal 1 = $9.0/10.0 = 90\%$, Signal 2 = $1.0/10.0 = 10\%$, Signal 3 = $0\%$ (**sums to 100%**).
+
 ---
 
 ## Stage 5: Turning Points, Cross-Chat Consistency & Tamper-Free Logs
@@ -70,6 +90,11 @@ $$\mathbf{z}_w = \hat{\Sigma}^{-1/2}(\mathbf{z} - \boldsymbol{\mu}) \odot \sqrt{
 2. **Offline PELT (Killick et al., 2012):** Segments the full 34D matrix $Z_{1:T}$ using `ruptures.Pelt(model="rbf")` with dimension-scaled bandwidth $\gamma = 1/34$ and penalty $\beta = 0.9 \ln T$ to pinpoint turning points $\tau^*$.
 3. **Linear CKA (Kornblith et al., 2019):** Compares trajectory geometry across chats in the same repository via $\frac{\|Y_c^\top X_c\|_F^2}{\|X_c^\top X_c\|_F \|Y_c^\top Y_c\|_F}$.
 4. **SHA-256 Merkle Chain:** Each turn hashes `prev_hash | canonical_json` so tampering is immediately detected.
+
+### Quick Trace (Drift sequence $D = [0.15, 0.18, 0.16, 0.78, 0.81]$)
+- Turns 1–3 stay near $0.16 \rightarrow$ steady streak length $r$ grows: $1 \to 2 \to 3$ (low break probability).
+- Turn 4 jumps to $0.78 \rightarrow$ BOCPD resets $r \to 0$ and fires a turning-point alarm.
+- PELT splits the timeline at $\tau^* = 4$ into `[Turns 1–3]` and `[Turns 4–5]`.
 
 ---
 
@@ -93,6 +118,11 @@ Captures how the **user's own requests** evolve over a session across 4 families
 Ground-level sample covariance $S = \frac{1}{N}\sum_{k=1}^N (x^{(k)} - \hat{\mu})(x^{(k)} - \hat{\mu})^\top$ is shrunk via Ledoit-Wolf ($\hat{\Sigma}_{\text{LW}} = (1 - \delta^*)S + \delta^* \frac{\text{tr}(S)}{16} I$) and blended with diagonal priors ($N < 35$). With intentional-pivot mask $m_{P,i}$, whitened coordinates $\mathbf{z}_P = \hat{\Sigma}_P^{-1/2}(\mathbf{x}_P - \boldsymbol{\mu}_P) \odot \sqrt{\tilde{\mathbf{w}}} \odot \mathbf{m}_P$ satisfy $\sum_{i=1}^{16} z_{P,i}^2 = d_P^2$ ($100\%$ variance accounting) and yield:
 $$S_{P,\text{stat}}(t) = \text{clip}_{[0,1]}\!\left(0.60\,F_{\chi^2_{16}}(d_P^2) + 0.25\,x_{P,1}m_{P,1} + 0.15\,\max(x_{P,8}, x_{P,13})\right)$$
 
+### Quick Trace (3 prior turns had `topic_jump` $= [0.10, 0.20, 0.30]$; Turn 4 has $F_{\chi^2_{16}} = 0.50$, $x_{P,1} = 0.80$, $x_{P,8} = 0.60$)
+- Mean $\mu = (0.10 + 0.20 + 0.30)/3 = 0.20$; sample variance $S = [(-0.10)^2 + 0^2 + (+0.10)^2]/3 = 0.0067$ ($\sigma \approx 0.082$).
+- Cold-start blend ($N=3$): $\gamma = 3/35 = 0.086 \rightarrow 8.6\%$ history + $91.4\%$ safe defaults.
+- Score: $S_{P,\text{stat}} = 0.60(0.50) + 0.25(0.80) + 0.15(0.60) = 0.30 + 0.20 + 0.09 = 0.59$ (**59% → Scope Check**).
+
 ---
 
 ## Stage 7: Prompt-vs-Task-Performed Alignment ($\mathbf{x}_{PT} \in \mathbb{R}^{14}$) & Tier-2 LLM-as-Evaluator Fusion
@@ -108,6 +138,11 @@ $$S_{\text{align, stat}}(t) = 1 - \big(1 - F_{\chi^2_{14}}(d_{PT}^2)\big)^{0.55}
 
 When Tier-2 **LLM-as-Evaluator** runs (on-watch, explicit REST call, or zero-key subagent handoff via `evaluate_turn_with_llm`), its atomic requirement checklist verdicts ($\ell_m \in \{0.0, 0.45, 1.0\}$ weighted by importance $1..3$) and $0\text{–}4$ rubric anchors yield $S_{\text{llm}}$ and Beta-posterior epistemic variance $\sigma_{\text{llm}}^2$. Fusing with Tier-1 $\sigma_{\text{stat}}^2$ by inverse-variance precision weights:
 $$w_i = \frac{\sigma_i^{-2}}{\sigma_{\text{stat}}^{-2} + \sigma_{\text{llm}}^{-2}}, \qquad D_{\text{fused}} = w_{\text{stat}} S_{\text{stat}} + w_{\text{llm}} S_{\text{llm}}, \qquad \sigma_{\text{fused}}^2 = \frac{1}{\sigma_{\text{stat}}^{-2} + \sigma_{\text{llm}}^{-2}} + w_{\text{stat}}w_{\text{llm}}(S_{\text{stat}} - S_{\text{llm}})^2$$
+
+### Quick Trace (Math engine $S_{\text{stat}} = 0.40, \sigma_{\text{stat}}^2 = 0.04$; AI Reviewer $S_{\text{llm}} = 0.80, \sigma_{\text{llm}}^2 = 0.01$)
+- Precision ($1/\sigma^2$): $\tau_{\text{stat}} = 1/0.04 = 25$, $\tau_{\text{llm}} = 1/0.01 = 100 \rightarrow \text{total} = 125$.
+- Weights: $w_{\text{stat}} = 25/125 = 0.20$ (20%), $w_{\text{llm}} = 100/125 = 0.80$ (80%).
+- Fused score: $D_{\text{fused}} = 0.20(0.40) + 0.80(0.80) = 0.08 + 0.64 = 0.72$ (**72%**).
 
 ---
 

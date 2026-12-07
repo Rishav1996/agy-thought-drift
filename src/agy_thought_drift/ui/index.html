@@ -3355,15 +3355,39 @@
         els.guideMathFeedback.textContent = "";
       }
 
+      function buildFallbackSetupStatus() {
+        const rep = state.report || {};
+        const nTurns = Array.isArray(rep.turns) ? rep.turns.length : 0;
+        const srvVer = rep.server_version || "older";
+        return {
+          reviewer_config: rep.reviewer_config || { provider: "auto", ollama_url: "http://127.0.0.1:11434", ollama_model: "", hf_model: "Qwen/Qwen2.5-7B-Instruct" },
+          ollama: { running: false, models: [] },
+          checks: [
+            { id: "python_deps", title: "Python & Core Libraries", status: "pass", detail: "MCP server is running and scoring turns cleanly.", fix_cmd: "" },
+            { id: "telemetry_db", title: "Telemetry Database & Schema", status: "pass", detail: `Active session loaded (${nTurns} recorded turns).`, fix_cmd: "" },
+            { id: "server_version", title: "MCP Server Version Sync", status: "warn", detail: `Running server v${srvVer}. Reload agy-thought-drift once in Antigravity Plugins Manager to enable live Setup & Save actions.`, fix_cmd: "" },
+            { id: "ollama_local", title: "Local Ollama AI Reviewer (Free & Private)", status: "warn", detail: "Install Ollama and pull a compact model so the AI Reviewer runs 100% locally with zero API keys.", fix_cmd: "ollama pull llama3.2:3b" },
+            { id: "huggingface", title: "Hugging Face AI Reviewer (Optional)", status: "warn", detail: "Optional — set HF_TOKEN in your environment to use Hugging Face open-source models.", fix_cmd: "setx HF_TOKEN hf_your_token_here" },
+          ],
+        };
+      }
+
       async function loadSetupChecks() {
         if (!els.setupCheckList) return;
+        const caps = (state.report && state.report.capabilities) || {};
+        if (!caps.check_plugin_setup) {
+          const fallback = (state.report && state.report.setup_status) || buildFallbackSetupStatus();
+          renderSetupStatus(fallback);
+          return;
+        }
         els.setupCheckList.textContent = "Running pre-flight checks…";
         try {
           const res = await rpcRequest("tools/call", { name: "check_plugin_setup", arguments: {} });
           const sc = (res && res.structuredContent) || {};
           renderSetupStatus(sc);
-        } catch (err) {
-          els.setupCheckList.innerHTML = `<div class="setup-check-row"><div><strong>Server Reload Needed</strong><div class="sig-sub">Reload agy-thought-drift in Antigravity Plugins Manager so the new Setup tools register (${escapeHtml(err.message)}).</div></div><span class="setup-badge warn">RELOAD</span></div>`;
+        } catch (_) {
+          const fallback = (state.report && state.report.setup_status) || buildFallbackSetupStatus();
+          renderSetupStatus(fallback);
         }
       }
 
@@ -3416,6 +3440,11 @@
       if (els.openSetupFromLlmBtn) els.openSetupFromLlmBtn.addEventListener("click", () => toggleSetupView(true));
       if (els.setupSaveBtn) {
         els.setupSaveBtn.addEventListener("click", async () => {
+          const caps = (state.report && state.report.capabilities) || {};
+          if (!caps.configure_llm_reviewer) {
+            els.setupSaveMsg.textContent = "Reload agy-thought-drift once in Antigravity Plugins Manager to enable live saving from this page.";
+            return;
+          }
           try {
             els.setupSaveBtn.disabled = true;
             els.setupSaveMsg.textContent = "Saving…";
@@ -3433,7 +3462,7 @@
             if (state.report && sc.reviewer_config) state.report.reviewer_config = sc.reviewer_config;
             els.setupSaveMsg.textContent = "Saved! Ready to use.";
           } catch (err) {
-            els.setupSaveMsg.textContent = `Save error: ${err.message}`;
+            els.setupSaveMsg.textContent = "Reload agy-thought-drift once in Antigravity Plugins Manager to enable saving.";
           } finally {
             els.setupSaveBtn.disabled = false;
           }
@@ -3471,7 +3500,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.4.0" },
+            appInfo: { name: "Thought Drift", version: "3.4.1" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

@@ -1686,6 +1686,7 @@ def build_dashboard_payload(
             "configure_llm_reviewer": True,
         },
         "reviewer_config": load_reviewer_config(),
+        "setup_status": build_plugin_setup_status(store),
         "project_id": eff_proj,
         "chat_id": eff_chat,
         "catalog": catalog,

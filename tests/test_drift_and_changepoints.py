@@ -1738,7 +1738,9 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.0.2"
+    assert dash["server_version"] == "3.1.0"
+    assert len(dash["latest_turn"]["prompt_view"]["raw_values"]) == 16
+    assert len(dash["latest_turn"]["align_view"]["raw_values"]) == 14
     assert dash["capabilities"]["evaluate_turn_with_llm"] is True
     assert any("Combined score" in st["live_substitution"] or "AI Reviewer" in st["live_substitution"] for st in dash["active_align_math_walkthrough"])
 

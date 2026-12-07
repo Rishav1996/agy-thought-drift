@@ -1070,6 +1070,8 @@ def _enrich_turn_for_ui(
     a_by_name = {s["feature_name"]: s for s in a_sigs}
     p_whitened_z = [round(float(p_by_name[f]["z_score"]), 3) if f in p_by_name else 0.0 for f in PROMPT_FEATURE_NAMES]
     a_whitened_z = [round(float(a_by_name[f]["z_score"]), 3) if f in a_by_name else 0.0 for f in ALIGNMENT_FEATURE_NAMES]
+    p_raw_values = [round(float(p_by_name[f]["raw_value"]), 3) if f in p_by_name else 0.0 for f in PROMPT_FEATURE_NAMES]
+    a_raw_values = [round(float(a_by_name[f]["raw_value"]), 3) if f in a_by_name else 0.0 for f in ALIGNMENT_FEATURE_NAMES]
     p_expected_flags = [bool(p_by_name[f].get("task_expected", False)) if f in p_by_name else False for f in PROMPT_FEATURE_NAMES]
     p_bocpd_alert = False if fb_label in ("new_baseline", "fp", "accept") else bool(turn.get("prompt_bocpd_alert", False))
     a_bocpd_alert = False if fb_label in ("new_baseline", "fp", "accept") else bool(turn.get("align_bocpd_alert", False))
@@ -1174,6 +1176,7 @@ def _enrich_turn_for_ui(
         "shift_type": p_rescored["prompt_shift_type"],
         "bocpd_alert": p_bocpd_alert,
         "whitened_z": p_whitened_z,
+        "raw_values": p_raw_values,
         "task_expected_flags": p_expected_flags,
         "plain_summary": p_plain,
         "math_breakdown": {
@@ -1189,6 +1192,7 @@ def _enrich_turn_for_ui(
         "bocpd_alert": a_bocpd_alert,
         "readonly_violation": bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         "whitened_z": a_whitened_z,
+        "raw_values": a_raw_values,
         "plain_summary": a_plain,
         "math_breakdown": {
             k: v
@@ -1614,12 +1618,14 @@ def build_dashboard_payload(
                 pv = ct.get("prompt_view")
                 if isinstance(pv, dict):
                     pv.pop("whitened_z", None)
+                    pv.pop("raw_values", None)
                     pv.pop("math_breakdown", None)
                     pv.pop("plain_summary", None)
                     pv.pop("task_expected_flags", None)
                 av = ct.get("align_view")
                 if isinstance(av, dict):
                     av.pop("whitened_z", None)
+                    av.pop("raw_values", None)
                     av.pop("math_breakdown", None)
                     av.pop("plain_summary", None)
             if idx_c < cutoff and ct_idx_int not in keep_full:

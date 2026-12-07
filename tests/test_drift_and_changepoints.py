@@ -1738,7 +1738,7 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.3.0"
+    assert dash["server_version"] == "3.4.0"
     assert len(dash["latest_turn"]["prompt_view"]["raw_values"]) == 16
     assert len(dash["latest_turn"]["align_view"]["raw_values"]) == 14
     assert dash["capabilities"]["evaluate_turn_with_llm"] is True
@@ -1872,9 +1872,10 @@ def test_v2_to_v3_sqlite_migration_merkle_and_preinvocation_hooks(
     assert chk.structuredContent["latest_prompt_ingest"]["task_prompt"].startswith("Run pytest")
 
     html = drift_viewer_html()
-    for token in ("lensThoughtBtn", "lensPromptBtn", "lensAlignBtn", "triHealthStrip", "llmEvalPanel", "evaluate_turn_with_llm", "m3NavBar", "triThoughtArc", "--md-sys-color-primary", "triOverlayChart", "habitRadarChart", "healthHeatmapChart", "chart-takeaway"):
+    for token in ("lensThoughtBtn", "lensPromptBtn", "lensAlignBtn", "triHealthStrip", "llmEvalPanel", "evaluate_turn_with_llm", "m3NavBar", "triThoughtArc", "--md-sys-color-primary", "triOverlayChart", "habitRadarChart", "healthHeatmapChart", "chart-takeaway", "setupView", "setupToggleBtn", "check_plugin_setup", "configure_llm_reviewer"):
         assert token in html
     assert 'preserveAspectRatio="none"' not in html
+    assert "No external API key set" not in html
 
 
 def test_v2_turns_auto_backfill_prompt_and_alignment_preserving_merkle(tmp_path: Path) -> None:
@@ -1929,5 +1930,37 @@ def test_v2_turns_auto_backfill_prompt_and_alignment_preserving_merkle(tmp_path:
     assert len(turns[1]["z_prompt"]) == 16 and len(turns[1]["z_align"]) == 14
     assert float(turns[1]["prompt_drift_score"]) > 0.0
     assert float(turns[1]["align_drift_score"]) > 0.50
+
+
+def test_setup_preflight_and_ollama_hf_config(tmp_path: Path, monkeypatch) -> None:
+    """Pre-flight setup check & persistent Ollama/Hugging Face reviewer config work cleanly."""
+    from agy_thought_drift.llm_eval import load_reviewer_config
+    from agy_thought_drift.server import check_plugin_setup, configure_llm_reviewer
+
+    monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(tmp_path / "setup_test.db"))
+    monkeypatch.setenv("AGY_DRIFT_CONFIG_PATH", str(tmp_path / "config.json"))
+
+    res = check_plugin_setup()
+    sc = res.structuredContent
+    assert sc["all_required_ok"] is True
+    assert len(sc["checks"]) == 5
+    assert {c["id"] for c in sc["checks"]} == {
+        "python_deps",
+        "telemetry_db",
+        "server_version",
+        "ollama_local",
+        "huggingface",
+    }
+
+    cfg_res = configure_llm_reviewer(
+        provider="ollama",
+        ollama_model="llama3.2:3b",
+        hf_model="Qwen/Qwen2.5-7B-Instruct",
+    )
+    assert cfg_res.structuredContent["saved"]["provider"] == "ollama"
+    assert cfg_res.structuredContent["saved"]["ollama_model"] == "llama3.2:3b"
+    assert load_reviewer_config()["provider"] == "ollama"
+    assert load_reviewer_config()["ollama_model"] == "llama3.2:3b"
+
 
 

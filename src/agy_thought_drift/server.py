@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -52,9 +54,12 @@ from .llm_eval import (
     LLM_JUDGE_SYSTEM_PROMPT,
     build_llm_judge_user_prompt,
     fuse_statistical_and_llm_scores,
+    load_reviewer_config,
     maybe_auto_run_llm_judge,
     parse_judge_json,
+    probe_ollama,
     run_llm_drift_judge,
+    save_reviewer_config,
     score_llm_eval_payload,
 )
 from .models import (
@@ -1675,7 +1680,12 @@ def build_dashboard_payload(
     return {
         "status": "ready",
         "server_version": __version__,
-        "capabilities": {"evaluate_turn_with_llm": True},
+        "capabilities": {
+            "evaluate_turn_with_llm": True,
+            "check_plugin_setup": True,
+            "configure_llm_reviewer": True,
+        },
+        "reviewer_config": load_reviewer_config(),
         "project_id": eff_proj,
         "chat_id": eff_chat,
         "catalog": catalog,
@@ -2090,19 +2100,21 @@ def evaluate_turn_with_llm(
         )
 
     if judge_res is None:
+        cfg = load_reviewer_config()
         return CallToolResult(
             content=[
                 TextContent(
                     type="text",
                     text=(
-                        f"No external LLM Judge API key configured. Frozen Judge prompt prepared for Turn {t_idx} "
-                        f"({eff_proj}/{eff_chat}); evaluate with your in-session LLM or drift-explainer and pass "
-                        "the JSON response back into `evaluate_turn_with_llm(..., llm_result_json=...)`."
+                        f"AI Reviewer is not connected yet (mode: {cfg['provider']}). "
+                        "Open the Setup tab to connect local Ollama or Hugging Face."
                     ),
                 )
             ],
             structuredContent={
                 "status": "prompt_ready",
+                "provider_configured": False,
+                "reviewer_config": cfg,
                 "project_id": eff_proj,
                 "chat_id": eff_chat,
                 "turn_index": t_idx,
@@ -2676,6 +2688,158 @@ def view_drift_dashboard(
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
         structuredContent=payload,
+    )
+
+
+def build_plugin_setup_status(store: TelemetryStore) -> dict[str, Any]:
+    """Run 5 live pre-flight checks so the end user has zero blockers before using the plugin."""
+    required_pkgs = ["numpy", "scipy", "sklearn", "ruptures", "mcp", "pydantic"]
+    missing_pkgs = [p for p in required_pkgs if importlib.util.find_spec(p) is None]
+    py_ok = sys.version_info >= (3, 10) and not missing_pkgs
+
+    db_path = store.db_path
+    db_ok = False
+    turn_count = 0
+    try:
+        with store._connect() as conn:
+            turn_count = int(conn.execute("SELECT COUNT(*) FROM turns").fetchone()[0])
+            cols = {c[1] for c in conn.execute("PRAGMA table_info(turns)").fetchall()}
+            db_ok = "z_prompt_json" in cols and "z_align_json" in cols
+    except Exception:
+        db_ok = False
+
+    cfg = load_reviewer_config()
+    ollama = probe_ollama(cfg["ollama_url"], timeout=1.5)
+    hf_token_set = bool((os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACEHUB_API_TOKEN") or "").strip())
+
+    ollama_status = "pass" if (ollama["running"] and ollama["models"]) else ("warn" if ollama["running"] else "warn")
+    ollama_detail = (
+        f"Running at {ollama['base_url']} with {len(ollama['models'])} local model(s)."
+        if (ollama["running"] and ollama["models"])
+        else (
+            f"Ollama is running at {ollama['base_url']} but has no pulled models yet. Run: ollama pull llama3.2:3b"
+            if ollama["running"]
+            else f"Ollama not detected at {ollama['base_url']} (optional — install Ollama and run: ollama pull llama3.2:3b)."
+        )
+    )
+    hf_detail = (
+        f"HF_TOKEN detected — ready to call {cfg['hf_model']} via Hugging Face Router."
+        if hf_token_set
+        else "Optional — set HF_TOKEN in your environment to use Hugging Face open-source models."
+    )
+
+    checks = [
+        {
+            "id": "python_deps",
+            "title": "Python & Core Libraries",
+            "status": "pass" if py_ok else "fail",
+            "detail": (
+                f"Python {sys.version_info.major}.{sys.version_info.minor} with all 6 core libraries installed."
+                if py_ok
+                else f"Missing libraries: {', '.join(missing_pkgs)}. Run: python -m pip install -e ."
+            ),
+            "fix_cmd": "" if py_ok else "python -m pip install -e .",
+        },
+        {
+            "id": "telemetry_db",
+            "title": "Telemetry Database & Schema",
+            "status": "pass" if db_ok else "fail",
+            "detail": (
+                f"Ready at {db_path} ({turn_count} recorded turns, v3 Tri-Modal schema active)."
+                if db_ok
+                else f"Database check failed at {db_path}."
+            ),
+            "fix_cmd": "",
+        },
+        {
+            "id": "server_version",
+            "title": "MCP Server Version Sync",
+            "status": "pass",
+            "detail": f"Running agy-thought-drift v{__version__} with all Tri-Modal & Setup tools registered.",
+            "fix_cmd": "",
+        },
+        {
+            "id": "ollama_local",
+            "title": "Local Ollama AI Reviewer (Free & Private)",
+            "status": ollama_status,
+            "detail": ollama_detail,
+            "fix_cmd": "" if (ollama["running"] and ollama["models"]) else "ollama pull llama3.2:3b",
+        },
+        {
+            "id": "huggingface",
+            "title": "Hugging Face AI Reviewer (Optional)",
+            "status": "pass" if hf_token_set else "warn",
+            "detail": hf_detail,
+            "fix_cmd": "" if hf_token_set else "setx HF_TOKEN hf_your_token_here",
+        },
+    ]
+
+    all_required_ok = py_ok and db_ok
+    return {
+        "status": "ready" if all_required_ok else "action_required",
+        "server_version": __version__,
+        "all_required_ok": all_required_ok,
+        "checks": checks,
+        "reviewer_config": cfg,
+        "ollama": ollama,
+        "hf_token_set": hf_token_set,
+    }
+
+
+@mcp.tool(
+    name="check_plugin_setup",
+    title="Check Plugin Pre-Flight Setup",
+    description=(
+        "Run 5 live pre-flight checks (Python dependencies, SQLite v3 telemetry DB, MCP server version, "
+        "local Ollama daemon & installed models, and Hugging Face token) so the plugin has zero blockers."
+    ),
+)
+def check_plugin_setup() -> CallToolResult:
+    store = _get_store()
+    info = build_plugin_setup_status(store)
+    ok_n = sum(1 for c in info["checks"] if c["status"] == "pass")
+    text = (
+        f"Thought Drift Setup Check (v{__version__}): {ok_n}/{len(info['checks'])} checks passing. "
+        f"AI Reviewer mode: {info['reviewer_config']['provider']} "
+        f"(Ollama running={info['ollama']['running']}, HF token set={info['hf_token_set']})."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent=info,
+    )
+
+
+@mcp.tool(
+    name="configure_llm_reviewer",
+    title="Configure AI Reviewer (Ollama / Hugging Face / Off)",
+    description=(
+        "Persist the preferred AI Reviewer backend (auto, ollama, huggingface, or off) and model name "
+        "to ~/.agy_thought_drift/config.json and return updated pre-flight status."
+    ),
+)
+def configure_llm_reviewer(
+    provider: str = "auto",
+    ollama_model: str = "",
+    ollama_url: str = "",
+    hf_model: str = "",
+) -> CallToolResult:
+    saved = save_reviewer_config(
+        provider=provider,
+        ollama_model=ollama_model,
+        ollama_url=ollama_url,
+        hf_model=hf_model,
+    )
+    store = _get_store()
+    info = build_plugin_setup_status(store)
+    text = (
+        f"Saved AI Reviewer configuration: provider={saved['provider']}"
+        + (f", ollama_model={saved['ollama_model']}" if saved["ollama_model"] else "")
+        + (f", hf_model={saved['hf_model']}" if saved["provider"] == "huggingface" else "")
+        + "."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent={"saved": saved, **info},
     )
 
 

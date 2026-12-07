@@ -17,6 +17,7 @@ import json
 import math
 import os
 import urllib.request
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -294,17 +295,184 @@ def parse_judge_json(raw_text: str) -> LLMDriftEvalPayload:
     return LLMDriftEvalPayload.model_validate(data)
 
 
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_HF_BASE_URL = "https://router.huggingface.co/v1/chat/completions"
+DEFAULT_HF_MODEL = "Qwen/Qwen2.5-7B-Instruct"
+_PREFERRED_OLLAMA_PREFIXES = ("qwen2.5", "llama3.2", "llama3.1", "gemma2", "gemma3", "mistral", "phi4", "phi3", "deepseek")
+
+
+def default_config_path() -> Path:
+    """Return path to persistent reviewer configuration file (~/.agy_thought_drift/config.json)."""
+    env_p = (os.environ.get("AGY_DRIFT_CONFIG_PATH") or "").strip()
+    if env_p:
+        return Path(env_p)
+    return Path.home() / ".agy_thought_drift" / "config.json"
+
+
+def load_reviewer_config() -> dict[str, Any]:
+    """Load persisted AI Reviewer provider settings with safe defaults."""
+    defaults: dict[str, Any] = {
+        "provider": "auto",  # auto | ollama | huggingface | off
+        "ollama_url": (os.environ.get("AGY_DRIFT_OLLAMA_URL") or DEFAULT_OLLAMA_URL).strip(),
+        "ollama_model": (os.environ.get("AGY_DRIFT_OLLAMA_MODEL") or "").strip(),
+        "hf_model": (os.environ.get("AGY_DRIFT_HF_MODEL") or DEFAULT_HF_MODEL).strip(),
+        "hf_base_url": (os.environ.get("AGY_DRIFT_HF_BASE_URL") or DEFAULT_HF_BASE_URL).strip(),
+    }
+    cfg_path = default_config_path()
+    try:
+        if cfg_path.exists():
+            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                for key in defaults:
+                    if key in raw and isinstance(raw[key], str):
+                        defaults[key] = raw[key].strip()
+    except Exception:
+        pass
+    if defaults["provider"] not in ("auto", "ollama", "huggingface", "off"):
+        defaults["provider"] = "auto"
+    if not defaults["ollama_url"]:
+        defaults["ollama_url"] = DEFAULT_OLLAMA_URL
+    if not defaults["hf_model"]:
+        defaults["hf_model"] = DEFAULT_HF_MODEL
+    if not defaults["hf_base_url"]:
+        defaults["hf_base_url"] = DEFAULT_HF_BASE_URL
+    return defaults
+
+
+def save_reviewer_config(
+    provider: str = "auto",
+    ollama_model: str = "",
+    ollama_url: str = "",
+    hf_model: str = "",
+    hf_base_url: str = "",
+) -> dict[str, Any]:
+    """Persist AI Reviewer provider settings to ~/.agy_thought_drift/config.json."""
+    cur = load_reviewer_config()
+    eff_provider = (provider or cur["provider"]).strip().lower()
+    if eff_provider not in ("auto", "ollama", "huggingface", "off"):
+        eff_provider = "auto"
+    updated = {
+        "provider": eff_provider,
+        "ollama_url": (ollama_url or cur["ollama_url"] or DEFAULT_OLLAMA_URL).strip().rstrip("/"),
+        "ollama_model": (ollama_model if ollama_model is not None else cur["ollama_model"]).strip(),
+        "hf_model": (hf_model or cur["hf_model"] or DEFAULT_HF_MODEL).strip(),
+        "hf_base_url": (hf_base_url or cur["hf_base_url"] or DEFAULT_HF_BASE_URL).strip(),
+    }
+    cfg_path = default_config_path()
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+    return updated
+
+
+def probe_ollama(base_url: str = DEFAULT_OLLAMA_URL, timeout: float = 1.5) -> dict[str, Any]:
+    """Check if local Ollama daemon is reachable and list pulled models."""
+    url = (base_url or DEFAULT_OLLAMA_URL).strip().rstrip("/")
+    try:
+        req = urllib.request.Request(f"{url}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        models = [
+            str(m.get("name") or "").strip()
+            for m in (data.get("models") or [])
+            if isinstance(m, dict) and str(m.get("name") or "").strip()
+        ]
+        recommended = ""
+        for pref in _PREFERRED_OLLAMA_PREFIXES:
+            hit = next((m for m in models if m.lower().startswith(pref)), "")
+            if hit:
+                recommended = hit
+                break
+        if not recommended and models:
+            recommended = models[0]
+        return {
+            "running": True,
+            "base_url": url,
+            "models": models,
+            "recommended_model": recommended,
+        }
+    except Exception:
+        return {
+            "running": False,
+            "base_url": url,
+            "models": [],
+            "recommended_model": "",
+        }
+
+
+def _call_ollama_judge(
+    base_url: str,
+    model_name: str,
+    user_prompt: str,
+    timeout: float = 30.0,
+) -> tuple[str, str]:
+    """Call local Ollama /api/chat in strict JSON mode (zero external API keys)."""
+    url = f"{base_url.rstrip('/')}/api/chat"
+    body = json.dumps(
+        {
+            "model": model_name,
+            "stream": False,
+            "format": "json",
+            "options": {"temperature": 0.0},
+            "messages": [
+                {"role": "system", "content": LLM_JUDGE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw_resp = json.loads(resp.read().decode("utf-8"))
+    content = str((raw_resp.get("message") or {}).get("content") or "")
+    return content, f"ollama:{model_name}"
+
+
+def _call_huggingface_judge(
+    token: str,
+    model_name: str,
+    base_url: str,
+    user_prompt: str,
+    timeout: float = 20.0,
+) -> tuple[str, str]:
+    """Call Hugging Face Inference Router (OpenAI-compatible JSON chat completions)."""
+    body = json.dumps(
+        {
+            "model": model_name,
+            "temperature": 0.0,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": LLM_JUDGE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+    ).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    req = urllib.request.Request(base_url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw_resp = json.loads(resp.read().decode("utf-8"))
+    content = str(raw_resp["choices"][0]["message"]["content"])
+    return content, f"huggingface:{model_name}"
+
+
 def run_llm_drift_judge(
     origin_prompt: str,
     prev_effective_prompt: str,
     current_prompt: str,
     tool_events: list[dict[str, Any]],
     deliverable_text: str,
-    timeout: float = 8.0,
+    timeout: float = 25.0,
 ) -> dict[str, Any] | None:
-    """Invoke configured REST LLM-as-Evaluator (Gemini or OpenAI-compatible); return None if unconfigured/failed."""
+    """Invoke configured AI Reviewer (Local Ollama, Hugging Face, custom OpenAI-compat, or Gemini)."""
+    cfg = load_reviewer_config()
+    provider = cfg["provider"]
+    if provider == "off":
+        return None
+
     custom_url = (os.environ.get("AGY_DRIFT_LLM_EVAL_URL") or "").strip()
     custom_key = (os.environ.get("AGY_DRIFT_LLM_EVAL_API_KEY") or "").strip()
+    hf_token = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACEHUB_API_TOKEN") or "").strip()
     gemini_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
     model_name = (os.environ.get("AGY_DRIFT_LLM_EVAL_MODEL") or "gemini-2.5-flash").strip()
 
@@ -317,7 +485,22 @@ def run_llm_drift_judge(
     )
 
     try:
-        if custom_url:
+        content = ""
+        backend_name = ""
+
+        if provider == "ollama":
+            probe = probe_ollama(cfg["ollama_url"])
+            eff_model = cfg["ollama_model"] or probe.get("recommended_model", "")
+            if not probe["running"] or not eff_model:
+                return None
+            content, backend_name = _call_ollama_judge(cfg["ollama_url"], eff_model, user_prompt, timeout=timeout)
+        elif provider == "huggingface":
+            if not hf_token:
+                return None
+            content, backend_name = _call_huggingface_judge(
+                hf_token, cfg["hf_model"], cfg["hf_base_url"], user_prompt, timeout=timeout
+            )
+        elif custom_url:
             body = json.dumps(
                 {
                     "model": model_name,
@@ -337,25 +520,34 @@ def run_llm_drift_judge(
                 raw_resp = json.loads(resp.read().decode("utf-8"))
             content = raw_resp["choices"][0]["message"]["content"]
             backend_name = f"openai_compat:{model_name}"
-        elif gemini_key:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-            body = json.dumps(
-                {
-                    "systemInstruction": {"parts": [{"text": LLM_JUDGE_SYSTEM_PROMPT}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                    "generationConfig": {
-                        "temperature": 0.0,
-                        "responseMimeType": "application/json",
-                    },
-                }
-            ).encode("utf-8")
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw_resp = json.loads(resp.read().decode("utf-8"))
-            content = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
-            backend_name = f"gemini:{model_name}"
         else:
-            return None
+            probe = probe_ollama(cfg["ollama_url"], timeout=1.0)
+            eff_ollama = cfg["ollama_model"] or probe.get("recommended_model", "")
+            if probe["running"] and eff_ollama:
+                content, backend_name = _call_ollama_judge(cfg["ollama_url"], eff_ollama, user_prompt, timeout=timeout)
+            elif hf_token:
+                content, backend_name = _call_huggingface_judge(
+                    hf_token, cfg["hf_model"], cfg["hf_base_url"], user_prompt, timeout=timeout
+                )
+            elif gemini_key:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+                body = json.dumps(
+                    {
+                        "systemInstruction": {"parts": [{"text": LLM_JUDGE_SYSTEM_PROMPT}]},
+                        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0.0,
+                            "responseMimeType": "application/json",
+                        },
+                    }
+                ).encode("utf-8")
+                req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    raw_resp = json.loads(resp.read().decode("utf-8"))
+                content = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+                backend_name = f"gemini:{model_name}"
+            else:
+                return None
 
         parsed = parse_judge_json(content)
         scores = score_llm_eval_payload(parsed)

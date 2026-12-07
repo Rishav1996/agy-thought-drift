@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agy-thought-drift"
-version = "3.3.0"
+version = "3.4.0"
 description = "Research-grounded Antigravity plugin and MCP server for Tri-Modal Drift scoring (34D Thought, 16D Prompt, 14D Prompt-vs-Task + LLM Judge), Linear CKA, online BOCPD, and offline PELT change-point detection."
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}

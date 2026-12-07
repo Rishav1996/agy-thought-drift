@@ -754,6 +754,38 @@
       .tri-ring-wrap, .tri-ring-svg { width: 46px; height: 46px; }
       .tri-ring-center { font-size: 11.5px; }
     }
+    /* M3 Setup & Pre-Flight Check Page */
+    .setup-check-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: var(--md-shape-sm);
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      margin-bottom: 8px;
+    }
+    .setup-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: var(--md-shape-full);
+      flex-shrink: 0;
+    }
+    .setup-badge.pass { background: var(--md-sys-color-ok-container); color: var(--ok); }
+    .setup-badge.warn { background: var(--md-sys-color-warn-container); color: var(--warn); }
+    .setup-badge.fail { background: var(--md-sys-color-error-container); color: var(--danger); }
+    .setup-field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin: 10px 0;
+    }
+    .setup-label { display: block; font-size: 11.5px; font-weight: 600; color: var(--fg-2); margin-bottom: 4px; }
     .req-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
     .req-table th, .req-table td { border-bottom: 1px solid var(--bd-1); padding: 6px 8px; text-align: left; vertical-align: top; }
     .req-table th { color: var(--fg-2); font-weight: 650; }
@@ -790,7 +822,63 @@
     </div>
     <div class="controls">
       <select id="chatSelect" aria-label="Select Project and Chat"></select>
+      <button id="setupToggleBtn" class="btn-rewind" type="button">Setup</button>
       <button id="refreshBtn" type="button">Refresh</button>
+    </div>
+  </div>
+
+  <!-- M3 INSTALLATION & PRE-FLIGHT SETUP PAGE -->
+  <div id="setupView" style="display:none;">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Installation &amp; Pre-Flight Check</div>
+          <div class="subtitle">Everything is verified here so you have zero blockers before inspecting drift.</div>
+        </div>
+        <div class="controls">
+          <button id="setupRerunBtn" type="button">Re-run Checks</button>
+          <button id="setupCloseBtn" class="btn-primary" type="button">Back to Dashboard</button>
+        </div>
+      </div>
+      <div id="setupCheckList" style="margin-top:8px;">Loading pre-flight checks…</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">AI Reviewer Provider (Local Ollama or Hugging Face)</div>
+          <div class="subtitle">Optional second opinion for Prompt &amp; Prompt-vs-Task checks — works 100% locally with Ollama or via Hugging Face.</div>
+        </div>
+      </div>
+      <div class="setup-field-grid">
+        <div>
+          <label class="setup-label" for="setupProviderSelect">Provider Mode</label>
+          <select id="setupProviderSelect" style="width:100%;">
+            <option value="auto">Auto (Prefer Local Ollama, then Hugging Face)</option>
+            <option value="ollama">Ollama (Local, Free &amp; Private)</option>
+            <option value="huggingface">Hugging Face Inference Router</option>
+            <option value="off">Off (100% Pure Local Math Only)</option>
+          </select>
+        </div>
+        <div>
+          <label class="setup-label" for="setupOllamaModel">Ollama Local Model</label>
+          <select id="setupOllamaModel" style="width:100%;">
+            <option value="">Auto-pick detected local model</option>
+          </select>
+        </div>
+        <div>
+          <label class="setup-label" for="setupOllamaUrl">Ollama URL</label>
+          <input id="setupOllamaUrl" type="text" value="http://127.0.0.1:11434" style="width:100%;" />
+        </div>
+        <div>
+          <label class="setup-label" for="setupHfModel">Hugging Face Model</label>
+          <input id="setupHfModel" type="text" value="Qwen/Qwen2.5-7B-Instruct" style="width:100%;" />
+        </div>
+      </div>
+      <div class="controls" style="margin-top:10px;">
+        <button id="setupSaveBtn" class="btn-primary" type="button">Save &amp; Apply</button>
+        <span id="setupSaveMsg" class="subtitle"></span>
+      </div>
     </div>
   </div>
 
@@ -1134,19 +1222,16 @@
 
       <div id="llmEvalPanel" class="panel" style="display:none;">
         <div class="panel-head">
-          <div class="panel-title">AI Reviewer (LLM Judge) &amp; Confidence-Weighted Blend (Turn <span id="llmTurnNum">-</span>)</div>
+          <div class="panel-title">AI Reviewer (Ollama / Hugging Face) &amp; Confidence-Weighted Blend (Turn <span id="llmTurnNum">-</span>)</div>
           <div class="controls">
-            <span id="llmStatusPill" class="status-pill" style="margin-bottom:0;">MATH ENGINE ONLY</span>
+            <span id="llmStatusPill" class="status-pill" style="margin-bottom:0;">AUTOMATED CHECK ONLY</span>
             <button id="runLlmJudgeBtn" class="btn-rewind" type="button">Run AI Reviewer on Turn</button>
+            <button id="openSetupFromLlmBtn" type="button">Setup Provider</button>
           </div>
         </div>
         <div id="llmJudgeFeedback" class="subtitle" style="margin-bottom:8px;"></div>
         <div id="llmFusionSummary" class="integrity-bar"></div>
         <div id="llmChecklistWrap" style="margin-top:8px;"></div>
-        <details id="llmPromptDetails" style="margin-top:10px;">
-          <summary class="subtitle" style="cursor:pointer;">Inspect exact AI Reviewer prompt &amp; JSON output</summary>
-          <div id="llmPromptJsonBox" class="mono-pre" style="margin-top:6px;">No AI Reviewer run recorded yet for this turn.</div>
-        </details>
       </div>
 
       <div class="panel">
@@ -1198,6 +1283,18 @@
       const els = {
         breadcrumbs: document.getElementById("breadcrumbs"),
         chatSelect: document.getElementById("chatSelect"),
+        setupToggleBtn: document.getElementById("setupToggleBtn"),
+        setupView: document.getElementById("setupView"),
+        setupRerunBtn: document.getElementById("setupRerunBtn"),
+        setupCloseBtn: document.getElementById("setupCloseBtn"),
+        setupCheckList: document.getElementById("setupCheckList"),
+        setupProviderSelect: document.getElementById("setupProviderSelect"),
+        setupOllamaModel: document.getElementById("setupOllamaModel"),
+        setupOllamaUrl: document.getElementById("setupOllamaUrl"),
+        setupHfModel: document.getElementById("setupHfModel"),
+        setupSaveBtn: document.getElementById("setupSaveBtn"),
+        setupSaveMsg: document.getElementById("setupSaveMsg"),
+        openSetupFromLlmBtn: document.getElementById("openSetupFromLlmBtn"),
         refreshBtn: document.getElementById("refreshBtn"),
         emptyState: document.getElementById("emptyState"),
         mainView: document.getElementById("mainView"),
@@ -2629,7 +2726,8 @@
 
       function renderLlmEvalPanel(turn) {
         if (!els.llmEvalPanel) return;
-        if (state.lens === "thought") {
+        const rCfg = (state.report && state.report.reviewer_config) || {};
+        if (state.lens === "thought" || rCfg.provider === "off") {
           els.llmEvalPanel.style.display = "none";
           return;
         }
@@ -2643,8 +2741,6 @@
         els.llmStatusPill.textContent = hasLlm ? "AUTOMATED + AI REVIEWER" : "AUTOMATED CHECK ONLY";
         els.llmStatusPill.style.color = hasLlm ? "var(--ok)" : "var(--accent)";
 
-        const vStat = Number(fusion.var_stat ?? 0.025).toFixed(5);
-        const ci = Array.isArray(fusion.ci_95) ? `[${Number(fusion.ci_95[0]).toFixed(3)}, ${Number(fusion.ci_95[1]).toFixed(3)}]` : "—";
         const hasEvalTool = Boolean(state.report && state.report.capabilities && state.report.capabilities.evaluate_turn_with_llm);
         if (hasLlm) {
           els.llmFusionSummary.innerHTML =
@@ -2655,7 +2751,7 @@
           const t1Pct = Math.round(Number(fusion.s_stat ?? (isPrompt ? (turn.prompt_view && turn.prompt_view.stat_score) : (turn.align_view && turn.align_view.stat_score)) ?? 0) * 100);
           els.llmFusionSummary.innerHTML =
             `<span><strong>Automated check:</strong> ${t1Pct}%</span>` +
-            `<span>${hasEvalTool ? 'Click "Run AI Reviewer on Turn" to check requirements &amp; blend.' : 'Reload the agy-thought-drift plugin in Antigravity to activate the AI Reviewer tool.'}</span>`;
+            `<span>${hasEvalTool ? 'Click "Run AI Reviewer on Turn" (Ollama / Hugging Face) or open Setup to pick a model.' : 'Reload the agy-thought-drift plugin in Antigravity to activate the AI Reviewer.'}</span>`;
         }
 
         const jOut = activeLlm.judge_output || {};
@@ -2671,12 +2767,6 @@
           els.llmChecklistWrap.innerHTML = rowsHtml;
         } else {
           els.llmChecklistWrap.innerHTML = "";
-        }
-        if (activeLlm.user_prompt || jOut.prompt_eval) {
-          els.llmPromptJsonBox.textContent =
-            `=== JUDGE SYSTEM PROMPT ===\n${activeLlm.system_prompt || ""}\n\n=== JUDGE USER PROMPT ===\n${activeLlm.user_prompt || ""}\n\n=== VALIDATED JUDGE JSON ===\n${JSON.stringify(jOut, null, 2)}`;
-        } else {
-          els.llmPromptJsonBox.textContent = "No persisted LLM Judge output for this turn yet. Click 'Run LLM Judge on Turn' to run or prepare the frozen prompt.";
         }
       }
 
@@ -3176,11 +3266,10 @@
             });
             const sc = (res && res.structuredContent) || {};
             if (sc.status === "evaluated") {
-              els.llmJudgeFeedback.textContent = `Fused! Prompt=${Number(sc.fused_prompt_drift).toFixed(3)}, Alignment=${Number(sc.fused_alignment_drift).toFixed(3)}.`;
+              els.llmJudgeFeedback.textContent = `Reviewed & blended! Prompt: ${Math.round(Number(sc.fused_prompt_drift) * 100)}%, Prompt vs Task: ${Math.round(Number(sc.fused_alignment_drift) * 100)}%.`;
               await refreshDashboard(state.report.project_id, state.report.chat_id, keepTurn);
             } else if (sc.status === "prompt_ready") {
-              els.llmPromptJsonBox.textContent = `=== JUDGE SYSTEM PROMPT ===\n${sc.judge_system_prompt || ""}\n\n=== JUDGE USER PROMPT ===\n${sc.judge_user_prompt || ""}`;
-              els.llmJudgeFeedback.textContent = "No external API key set — frozen Judge prompt loaded below for in-session subagent evaluation.";
+              els.llmJudgeFeedback.textContent = "No local Ollama model or Hugging Face token detected yet — click 'Setup Provider' to connect one in 10 seconds.";
             } else {
               els.llmJudgeFeedback.textContent = sc.message || "Completed.";
             }
@@ -3266,6 +3355,91 @@
         els.guideMathFeedback.textContent = "";
       }
 
+      async function loadSetupChecks() {
+        if (!els.setupCheckList) return;
+        els.setupCheckList.textContent = "Running pre-flight checks…";
+        try {
+          const res = await rpcRequest("tools/call", { name: "check_plugin_setup", arguments: {} });
+          const sc = (res && res.structuredContent) || {};
+          renderSetupStatus(sc);
+        } catch (err) {
+          els.setupCheckList.innerHTML = `<div class="setup-check-row"><div><strong>Server Reload Needed</strong><div class="sig-sub">Reload agy-thought-drift in Antigravity Plugins Manager so the new Setup tools register (${escapeHtml(err.message)}).</div></div><span class="setup-badge warn">RELOAD</span></div>`;
+        }
+      }
+
+      function renderSetupStatus(sc) {
+        const checks = Array.isArray(sc.checks) ? sc.checks : [];
+        els.setupCheckList.innerHTML = "";
+        checks.forEach((c) => {
+          const row = document.createElement("div");
+          row.className = "setup-check-row";
+          const fixHtml = c.fix_cmd ? `<div class="subtitle" style="margin-top:4px;">Command: <code>${escapeHtml(c.fix_cmd)}</code></div>` : "";
+          row.innerHTML = `
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:600;font-size:13px;">${escapeHtml(c.title)}</div>
+              <div class="sig-sub">${escapeHtml(c.detail)}</div>
+              ${fixHtml}
+            </div>
+            <span class="setup-badge ${escapeHtml(c.status || "warn")}">${escapeHtml(c.status === "pass" ? "READY" : (c.status === "fail" ? "FIX" : "OPTIONAL"))}</span>
+          `;
+          els.setupCheckList.appendChild(row);
+        });
+        const cfg = sc.reviewer_config || {};
+        if (els.setupProviderSelect && cfg.provider) els.setupProviderSelect.value = cfg.provider;
+        if (els.setupOllamaUrl && cfg.ollama_url) els.setupOllamaUrl.value = cfg.ollama_url;
+        if (els.setupHfModel && cfg.hf_model) els.setupHfModel.value = cfg.hf_model;
+        if (els.setupOllamaModel) {
+          const models = (sc.ollama && Array.isArray(sc.ollama.models)) ? sc.ollama.models : [];
+          els.setupOllamaModel.innerHTML = '<option value="">Auto-pick detected local model</option>';
+          models.forEach((m) => {
+            const opt = document.createElement("option");
+            opt.value = m;
+            opt.textContent = m;
+            if (cfg.ollama_model === m) opt.selected = true;
+            els.setupOllamaModel.appendChild(opt);
+          });
+        }
+      }
+
+      function toggleSetupView(show) {
+        const open = Boolean(show);
+        if (els.setupView) els.setupView.style.display = open ? "block" : "none";
+        if (els.mainView && state.report && state.report.status === "ready") {
+          els.mainView.style.display = open ? "none" : "block";
+        }
+        if (open) loadSetupChecks();
+      }
+
+      if (els.setupToggleBtn) els.setupToggleBtn.addEventListener("click", () => toggleSetupView(els.setupView.style.display === "none"));
+      if (els.setupCloseBtn) els.setupCloseBtn.addEventListener("click", () => toggleSetupView(false));
+      if (els.setupRerunBtn) els.setupRerunBtn.addEventListener("click", () => loadSetupChecks());
+      if (els.openSetupFromLlmBtn) els.openSetupFromLlmBtn.addEventListener("click", () => toggleSetupView(true));
+      if (els.setupSaveBtn) {
+        els.setupSaveBtn.addEventListener("click", async () => {
+          try {
+            els.setupSaveBtn.disabled = true;
+            els.setupSaveMsg.textContent = "Saving…";
+            const res = await rpcRequest("tools/call", {
+              name: "configure_llm_reviewer",
+              arguments: {
+                provider: els.setupProviderSelect.value,
+                ollama_model: els.setupOllamaModel.value,
+                ollama_url: els.setupOllamaUrl.value,
+                hf_model: els.setupHfModel.value,
+              },
+            });
+            const sc = (res && res.structuredContent) || {};
+            renderSetupStatus(sc);
+            if (state.report && sc.reviewer_config) state.report.reviewer_config = sc.reviewer_config;
+            els.setupSaveMsg.textContent = "Saved! Ready to use.";
+          } catch (err) {
+            els.setupSaveMsg.textContent = `Save error: ${err.message}`;
+          } finally {
+            els.setupSaveBtn.disabled = false;
+          }
+        });
+      }
+
       els.refreshBtn.addEventListener("click", () => {
         const [pid, cid] = decodeChatOption(els.chatSelect.value);
         refreshDashboard(pid || "", cid || "");
@@ -3297,7 +3471,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.3.0" },
+            appInfo: { name: "Thought Drift", version: "3.4.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

@@ -7,68 +7,135 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg-1: var(--color-background-primary, #0f1218);
-      --bg-2: var(--color-background-secondary, #161b24);
-      --bg-3: var(--color-background-tertiary, #1f2633);
-      --fg-1: var(--color-text-primary, #eef2f8);
-      --fg-2: var(--color-text-secondary, #9aa6b8);
-      --fg-3: var(--color-text-tertiary, #738096);
-      --bd-1: var(--color-border-primary, #2a3342);
-      --accent: var(--color-text-info, #5aa9ff);
-      --danger: var(--color-text-danger, #ff6b6b);
-      --warn: var(--color-text-warning, #f6b73c);
-      --ok: var(--color-text-success, #3dd598);
-      --btn-fg: #0b1018;
-      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      /* Google Material 3 — Deep Indigo-Blue Seed (#2563EB) Dark Scheme */
+      --md-sys-color-primary: #adc6ff;
+      --md-sys-color-on-primary: #002e69;
+      --md-sys-color-primary-container: #1b449b;
+      --md-sys-color-on-primary-container: #d8e2ff;
+      --md-sys-color-secondary: #bfc6dc;
+      --md-sys-color-on-secondary: #293041;
+      --md-sys-color-secondary-container: #3a4560;
+      --md-sys-color-on-secondary-container: #dbe2f9;
+      --md-sys-color-tertiary: #debcdf;
+      --md-sys-color-surface: #11131a;
+      --md-sys-color-surface-container-lowest: #0c0e14;
+      --md-sys-color-surface-container-low: #171a23;
+      --md-sys-color-surface-container: #1c202b;
+      --md-sys-color-surface-container-high: #262b38;
+      --md-sys-color-surface-container-highest: #313746;
+      --md-sys-color-on-surface: #e3e6f0;
+      --md-sys-color-on-surface-variant: #c2c7d6;
+      --md-sys-color-outline: #8c91a0;
+      --md-sys-color-outline-variant: #3f4556;
+      --md-sys-color-error: #ffb4ab;
+      --md-sys-color-error-container: #691b1c;
+      --md-sys-color-on-error-container: #ffdad6;
+      --md-sys-color-ok: #72dca6;
+      --md-sys-color-ok-container: #12442e;
+      --md-sys-color-warn: #f8c456;
+      --md-sys-color-warn-container: #4d3607;
+
+      /* Compatibility aliases for SVG charts & components */
+      --bg-1: var(--md-sys-color-surface);
+      --bg-2: var(--md-sys-color-surface-container);
+      --bg-3: var(--md-sys-color-surface-container-high);
+      --fg-1: var(--md-sys-color-on-surface);
+      --fg-2: var(--md-sys-color-on-surface-variant);
+      --fg-3: var(--md-sys-color-outline);
+      --bd-1: var(--md-sys-color-outline-variant);
+      --accent: var(--md-sys-color-primary);
+      --danger: var(--md-sys-color-error);
+      --warn: var(--md-sys-color-warn);
+      --ok: var(--md-sys-color-ok);
+      --btn-fg: var(--md-sys-color-on-primary);
+      --font: "Google Sans", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --md-shape-sm: 10px;
+      --md-shape-md: 16px;
+      --md-shape-lg: 24px;
+      --md-shape-full: 9999px;
     }
     :root[data-theme="light"] {
       color-scheme: light;
-      --bg-1: var(--color-background-primary, #ffffff);
-      --bg-2: var(--color-background-secondary, #f5f7fb);
-      --bg-3: var(--color-background-tertiary, #e9eef6);
-      --fg-1: var(--color-text-primary, #141923);
-      --fg-2: var(--color-text-secondary, #4b5669);
-      --fg-3: var(--color-text-tertiary, #69758a);
-      --bd-1: var(--color-border-primary, #d5dde9);
-      --accent: var(--color-text-info, #1a66d2);
-      --danger: var(--color-text-danger, #d93025);
-      --warn: var(--color-text-warning, #b76e00);
-      --ok: var(--color-text-success, #168052);
-      --btn-fg: #ffffff;
+      /* Google Material 3 — Deep Indigo-Blue Seed (#2563EB) Light Scheme */
+      --md-sys-color-primary: #2563eb;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #d8e2ff;
+      --md-sys-color-on-primary-container: #001a41;
+      --md-sys-color-secondary: #565e71;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #dbe2f9;
+      --md-sys-color-on-secondary-container: #131b2c;
+      --md-sys-color-tertiary: #705575;
+      --md-sys-color-surface: #f8f9ff;
+      --md-sys-color-surface-container-lowest: #ffffff;
+      --md-sys-color-surface-container-low: #f2f4fc;
+      --md-sys-color-surface-container: #eceff9;
+      --md-sys-color-surface-container-high: #e5e9f5;
+      --md-sys-color-surface-container-highest: #dfe3f0;
+      --md-sys-color-on-surface: #191b22;
+      --md-sys-color-on-surface-variant: #444752;
+      --md-sys-color-outline: #747783;
+      --md-sys-color-outline-variant: #c4c6d4;
+      --md-sys-color-error: #ba1a1a;
+      --md-sys-color-error-container: #ffdad6;
+      --md-sys-color-on-error-container: #410002;
+      --md-sys-color-ok: #0d7a4a;
+      --md-sys-color-ok-container: #d1f5e3;
+      --md-sys-color-warn: #9a5d00;
+      --md-sys-color-warn-container: #ffebbf;
+
+      --bg-1: var(--md-sys-color-surface);
+      --bg-2: var(--md-sys-color-surface-container-low);
+      --bg-3: var(--md-sys-color-surface-container-high);
+      --fg-1: var(--md-sys-color-on-surface);
+      --fg-2: var(--md-sys-color-on-surface-variant);
+      --fg-3: var(--md-sys-color-outline);
+      --bd-1: var(--md-sys-color-outline-variant);
+      --accent: var(--md-sys-color-primary);
+      --danger: var(--md-sys-color-error);
+      --warn: var(--md-sys-color-warn);
+      --ok: var(--md-sys-color-ok);
+      --btn-fg: var(--md-sys-color-on-primary);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px;
-      background: var(--bg-1);
-      color: var(--fg-1);
+      padding: 14px 16px 84px 16px;
+      background: var(--md-sys-color-surface);
+      color: var(--md-sys-color-on-surface);
       font-family: var(--font);
       font-size: 13.5px;
       line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
     }
 
+    /* M3 Top App Bar */
     .header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
       margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--bd-1);
+      padding: 10px 14px;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-lg);
     }
-    .title-wrap h1 { margin: 0; font-size: 16px; font-weight: 650; }
+    .title-wrap h1 { margin: 0; font-size: 16.5px; font-weight: 600; letter-spacing: -0.01em; }
     .brand-row {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 10px;
     }
     .brand-logo {
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       flex-shrink: 0;
       display: block;
+      border-radius: 8px;
     }
     .breadcrumbs {
       display: flex;
@@ -91,27 +158,46 @@
 
     .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     select, button, input {
-      background: var(--bg-2);
-      color: var(--fg-1);
-      border: 1px solid var(--bd-1);
-      border-radius: 7px;
-      padding: 6px 11px;
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-full);
+      padding: 7px 14px;
       font-size: 12.5px;
+      font-family: var(--font);
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
     }
-    button { cursor: pointer; }
-    button:hover { background: var(--bg-3); }
-    button:disabled { opacity: 0.5; cursor: default; }
+    select, input { border-radius: var(--md-shape-sm); padding: 6px 11px; }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover { background: var(--md-sys-color-surface-container-highest); }
+    button:active { transform: scale(0.985); }
+    button:disabled { opacity: 0.48; cursor: default; transform: none; }
 
     .btn-primary {
-      background: var(--accent);
-      color: var(--btn-fg);
-      border-color: var(--accent);
-      font-weight: 650;
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+      border-color: var(--md-sys-color-primary);
+      font-weight: 600;
     }
-    .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
-    .btn-rewind { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    .btn-adopt { border-color: var(--ok); color: var(--ok); font-weight: 600; }
-    .btn-eradicate { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+    .btn-primary:hover { filter: brightness(1.07); background: var(--md-sys-color-primary); }
+    .btn-rewind {
+      background: var(--md-sys-color-primary-container);
+      border-color: transparent;
+      color: var(--md-sys-color-on-primary-container);
+      font-weight: 600;
+    }
+    .btn-adopt {
+      background: var(--md-sys-color-ok-container);
+      border-color: transparent;
+      color: var(--md-sys-color-ok);
+      font-weight: 600;
+    }
+    .btn-eradicate {
+      background: var(--md-sys-color-error-container);
+      border-color: transparent;
+      color: var(--md-sys-color-on-error-container);
+      font-weight: 600;
+    }
     .btn-ghost {
       background: transparent;
       border: none;
@@ -121,32 +207,34 @@
       text-decoration: underline;
     }
 
-    /* Level 1: Ultra-Calm 3-Item Card */
+    /* Level 1: M3 Elevated Hero Verdict Card */
     .calm-card {
-      background: var(--bg-2);
-      border: 1px solid var(--bd-1);
-      border-radius: 12px;
-      padding: 20px 18px;
-      margin-bottom: 12px;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-lg);
+      padding: 20px 20px 16px 20px;
+      margin-bottom: 14px;
     }
     .calm-card.on_track { border-left: 6px solid var(--ok); }
     .calm-card.watch { border-left: 6px solid var(--warn); }
     .calm-card.drifting { border-left: 6px solid var(--danger); }
 
     .status-pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: var(--bg-3);
-      margin-bottom: 8px;
+      padding: 4px 12px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+      margin-bottom: 10px;
     }
-    .calm-card.on_track .status-pill { color: var(--ok); }
-    .calm-card.watch .status-pill { color: var(--warn); }
-    .calm-card.drifting .status-pill { color: var(--danger); }
+    .calm-card.on_track .status-pill { background: var(--md-sys-color-ok-container); color: var(--ok); }
+    .calm-card.watch .status-pill { background: var(--md-sys-color-warn-container); color: var(--warn); }
+    .calm-card.drifting .status-pill { background: var(--md-sys-color-error-container); color: var(--danger); }
 
     .calm-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
     .calm-desc { color: var(--fg-2); font-size: 13.5px; margin-bottom: 16px; }
@@ -488,53 +576,157 @@
       border-radius: 6px;
       border: 1px solid var(--bd-1);
     }
+    /* M3 Segmented Button for 3 Drift Lenses */
     .lens-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 12px;
-      align-items: center;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-bottom: 14px;
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: var(--md-shape-full);
+      overflow: hidden;
+      background: var(--md-sys-color-surface-container-low);
     }
     .lens-btn {
       font-size: 12px;
       font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: var(--bg-2);
-      border: 1px solid var(--bd-1);
-      color: var(--fg-2);
+      padding: 9px 12px;
+      border: none;
+      border-right: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: 0;
+      background: transparent;
+      color: var(--md-sys-color-on-surface-variant);
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
+    .lens-btn:last-child { border-right: none; }
+    .lens-btn:hover { background: var(--md-sys-color-surface-container-high); }
     .lens-btn.active {
-      background: var(--accent);
-      color: var(--btn-fg);
-      border-color: var(--accent);
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
     }
+    .lens-btn.active::before { content: "✓"; font-size: 12px; font-weight: 700; }
+
+    /* M3 Expressive Tri-Health Cards with Radial Progress Rings */
     .tri-strip {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
+      gap: 12px;
+      margin-bottom: 14px;
     }
     @media (max-width: 720px) {
       .tri-strip { grid-template-columns: 1fr; }
+      .lens-bar { grid-template-columns: 1fr; border-radius: var(--md-shape-md); }
+      .lens-btn { border-right: none; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+      .lens-btn:last-child { border-bottom: none; }
     }
     .tri-card {
-      background: var(--bg-2);
-      border: 1px solid var(--bd-1);
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-lg);
+      padding: 14px 14px;
       cursor: pointer;
       text-align: left;
-      transition: border-color 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
-    .tri-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-    .tri-card.on_track { border-left: 4px solid var(--ok); }
-    .tri-card.watch { border-left: 4px solid var(--warn); }
-    .tri-card.drifting { border-left: 4px solid var(--danger); }
-    .tri-kicker { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-2); font-weight: 700; }
-    .tri-score { font-size: 18px; font-weight: 750; margin: 2px 0; }
-    .tri-sub { font-size: 11.5px; color: var(--fg-2); }
+    .tri-card:hover { background: var(--md-sys-color-surface-container); }
+    .tri-card.active {
+      background: var(--md-sys-color-surface-container);
+      border-color: var(--md-sys-color-primary);
+      box-shadow: 0 0 0 1.5px var(--md-sys-color-primary);
+    }
+    .tri-ring-wrap {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      flex-shrink: 0;
+    }
+    .tri-ring-svg { width: 56px; height: 56px; transform: rotate(-90deg); display: block; }
+    .tri-ring-track { fill: none; stroke: var(--md-sys-color-surface-container-highest); stroke-width: 5.5; }
+    .tri-ring-arc {
+      fill: none;
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      stroke-dasharray: 138.23;
+      stroke-dashoffset: 138.23;
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.2, 0, 0, 1), stroke 0.25s ease;
+    }
+    .tri-card.on_track .tri-ring-arc { stroke: var(--ok); }
+    .tri-card.watch .tri-ring-arc { stroke: var(--warn); }
+    .tri-card.drifting .tri-ring-arc { stroke: var(--danger); }
+    .tri-ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--md-sys-color-on-surface);
+    }
+    .tri-meta { min-width: 0; flex: 1; }
+    .tri-kicker { font-size: 11px; letter-spacing: 0.03em; color: var(--fg-2); font-weight: 600; }
+    .tri-sub { font-size: 12px; color: var(--fg-1); font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* M3 Sticky Bottom Navigation Bar */
+    .m3-nav-bar {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 6px 8px;
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-lg);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    }
+    .m3-nav-item {
+      background: transparent;
+      border: none;
+      border-radius: var(--md-shape-md);
+      padding: 4px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .m3-nav-item:hover { background: transparent; color: var(--md-sys-color-on-surface); }
+    .m3-nav-pill {
+      width: 52px;
+      height: 26px;
+      border-radius: var(--md-shape-full);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .m3-nav-item.active { color: var(--md-sys-color-on-surface); }
+    .m3-nav-item.active .m3-nav-pill {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+    }
+
+    /* M3 Shape Scale for Cards & Panels */
+    .panel, .step-card, .story-panel, .stage-card {
+      border-radius: var(--md-shape-md);
+      background: var(--md-sys-color-surface-container-low);
+      border-color: var(--md-sys-color-outline-variant);
+    }
+    .story-card, .group-card { border-radius: var(--md-shape-sm); }
     .req-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
     .req-table th, .req-table td { border-bottom: 1px solid var(--bd-1); padding: 6px 8px; text-align: left; vertical-align: top; }
     .req-table th { color: var(--fg-2); font-weight: 650; }
@@ -588,19 +780,43 @@
     <div id="level1">
       <div id="triHealthStrip" class="tri-strip">
         <button id="triThoughtCard" class="tri-card on_track active" type="button">
-          <div class="tri-kicker">1. Planner Thought (34D)</div>
-          <div id="triThoughtVal" class="tri-score">0%</div>
-          <div id="triThoughtSub" class="tri-sub">On Track</div>
+          <div class="tri-ring-wrap">
+            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+              <circle id="triThoughtArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+            </svg>
+            <div id="triThoughtVal" class="tri-ring-center">0%</div>
+          </div>
+          <div class="tri-meta">
+            <div class="tri-kicker">Planner Thought</div>
+            <div id="triThoughtSub" class="tri-sub">On Track</div>
+          </div>
         </button>
         <button id="triPromptCard" class="tri-card on_track" type="button">
-          <div class="tri-kicker">2. User Prompt (16D)</div>
-          <div id="triPromptVal" class="tri-score">0%</div>
-          <div id="triPromptSub" class="tri-sub">Steady continuation</div>
+          <div class="tri-ring-wrap">
+            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+              <circle id="triPromptArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+            </svg>
+            <div id="triPromptVal" class="tri-ring-center">0%</div>
+          </div>
+          <div class="tri-meta">
+            <div class="tri-kicker">User Prompt</div>
+            <div id="triPromptSub" class="tri-sub">Steady continuation</div>
+          </div>
         </button>
         <button id="triAlignCard" class="tri-card on_track" type="button">
-          <div class="tri-kicker">3. Prompt vs Task (14D + LLM)</div>
-          <div id="triAlignVal" class="tri-score">0%</div>
-          <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
+          <div class="tri-ring-wrap">
+            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+              <circle id="triAlignArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+            </svg>
+            <div id="triAlignVal" class="tri-ring-center">0%</div>
+          </div>
+          <div class="tri-meta">
+            <div class="tri-kicker">Prompt vs Task</div>
+            <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
+          </div>
         </button>
       </div>
 
@@ -860,6 +1076,26 @@
         <div id="mathStages"></div>
       </div>
     </div>
+
+    <!-- M3 STICKY BOTTOM NAVIGATION BAR -->
+    <nav id="m3NavBar" class="m3-nav-bar" aria-label="Dashboard Levels">
+      <button id="navLvl1" class="m3-nav-item active" type="button">
+        <span class="m3-nav-pill">◎</span>
+        <span>Overview</span>
+      </button>
+      <button id="navLvl2" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">✦</span>
+        <span>Why</span>
+      </button>
+      <button id="navLvl3" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">▤</span>
+        <span>Signals</span>
+      </button>
+      <button id="navLvl4" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">◈</span>
+        <span>Scored</span>
+      </button>
+    </nav>
   </div>
 
   <script>
@@ -891,12 +1127,19 @@
         triThoughtCard: document.getElementById("triThoughtCard"),
         triPromptCard: document.getElementById("triPromptCard"),
         triAlignCard: document.getElementById("triAlignCard"),
+        triThoughtArc: document.getElementById("triThoughtArc"),
+        triPromptArc: document.getElementById("triPromptArc"),
+        triAlignArc: document.getElementById("triAlignArc"),
         triThoughtVal: document.getElementById("triThoughtVal"),
         triThoughtSub: document.getElementById("triThoughtSub"),
         triPromptVal: document.getElementById("triPromptVal"),
         triPromptSub: document.getElementById("triPromptSub"),
         triAlignVal: document.getElementById("triAlignVal"),
         triAlignSub: document.getElementById("triAlignSub"),
+        navLvl1: document.getElementById("navLvl1"),
+        navLvl2: document.getElementById("navLvl2"),
+        navLvl3: document.getElementById("navLvl3"),
+        navLvl4: document.getElementById("navLvl4"),
         level1: document.getElementById("level1"),
         level2: document.getElementById("level2"),
         level3: document.getElementById("level3"),
@@ -1128,6 +1371,9 @@
         els.level2.style.display = state.level === 2 ? "block" : "none";
         els.level3.style.display = state.level === 3 ? "block" : "none";
         els.level4.style.display = state.level === 4 ? "block" : "none";
+        [els.navLvl1, els.navLvl2, els.navLvl3, els.navLvl4].forEach((btn, idx) => {
+          if (btn) btn.classList.toggle("active", state.level === idx + 1);
+        });
         renderBreadcrumbs();
         if (state.report) renderSelectedTurnViews();
       }
@@ -2198,15 +2444,27 @@
         const pStatus = (pView.plain_summary && pView.plain_summary.status) || (pScore >= 0.65 ? "drifting" : (pScore >= 0.42 ? "watch" : "on_track"));
         const aStatus = (aView.plain_summary && aView.plain_summary.status) || (aScore >= 0.65 ? "drifting" : (aScore >= 0.42 ? "watch" : "on_track"));
         if (els.triThoughtVal) {
+          const RING_C = 138.23;
+          const setRing = (arcEl, scoreVal) => {
+            if (!arcEl) return;
+            const frac = Math.max(0.03, Math.min(1, Number(scoreVal) || 0));
+            arcEl.style.strokeDashoffset = (RING_C * (1 - frac)).toFixed(2);
+          };
+          const tScore = Number(turn.unified_drift_score || 0);
           els.triThoughtCard.className = `tri-card ${tStatus} ${state.lens === "thought" ? "active" : ""}`;
-          els.triThoughtVal.textContent = `${Math.round(Number(turn.unified_drift_score || 0) * 100)}%`;
+          els.triThoughtVal.textContent = `${Math.round(tScore * 100)}%`;
           els.triThoughtSub.textContent = (turn.plain_summary && turn.plain_summary.headline) || "On Track";
+          setRing(els.triThoughtArc, tScore);
+
           els.triPromptCard.className = `tri-card ${pStatus} ${state.lens === "prompt" ? "active" : ""}`;
           els.triPromptVal.textContent = `${Math.round(pScore * 100)}%`;
           els.triPromptSub.textContent = (pView.plain_summary && pView.plain_summary.shift_label) || pView.shift_type || "Steady";
+          setRing(els.triPromptArc, pScore);
+
           els.triAlignCard.className = `tri-card ${aStatus} ${state.lens === "prompt_vs_task" ? "active" : ""}`;
           els.triAlignVal.textContent = `${Math.round(aScore * 100)}%`;
           els.triAlignSub.textContent = (aView.plain_summary && aView.plain_summary.headline) || "Task Matches Prompt";
+          setRing(els.triAlignArc, aScore);
         }
 
         const plain = state.lens === "prompt"
@@ -2591,6 +2849,10 @@
       els.backTo2Btn.addEventListener("click", () => goToLevel(2));
       els.toLevel4Btn.addEventListener("click", () => goToLevel(4));
       els.backTo3Btn.addEventListener("click", () => goToLevel(3));
+      if (els.navLvl1) els.navLvl1.addEventListener("click", () => goToLevel(1));
+      if (els.navLvl2) els.navLvl2.addEventListener("click", () => goToLevel(2));
+      if (els.navLvl3) els.navLvl3.addEventListener("click", () => goToLevel(3));
+      if (els.navLvl4) els.navLvl4.addEventListener("click", () => goToLevel(4));
 
       els.goalChangedBtn.addEventListener("click", () => {
         els.goalChangedDrawer.style.display = els.goalChangedDrawer.style.display === "none" ? "block" : "none";
@@ -2671,7 +2933,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.1.0" },
+            appInfo: { name: "Thought Drift", version: "3.2.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

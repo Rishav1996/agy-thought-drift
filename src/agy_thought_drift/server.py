@@ -1140,7 +1140,7 @@ def _enrich_turn_for_ui(
     compact["thought_text"] = raw_thought[:800]
     compact["prompt_excerpt"] = _clean_excerpt(raw_prompt, max_chars=220)
     compact["thought_excerpt"] = _clean_excerpt(raw_thought, max_chars=240, prefer_end=False)
-    compact["conclusion_excerpt"] = _clean_excerpt(raw_thought, max_chars=240, prefer_end=True)
+    compact["conclusion_excerpt"] = _clean_excerpt(raw_thought, max_chars=240, prefer_end=False)
     compact["tool_events"] = compact_tools
     compact["tool_event_count"] = len(raw_events)
     compact["tool_fail_count"] = fail_count

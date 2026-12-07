@@ -798,14 +798,28 @@ _HOOK_BOILERPLATE_RE = re.compile(
     r"^(?:\[hook[^\]]*\]|hook\s+(?:stop|posttooluse|pretooluse)[^:.\n]*[:.\-]\s*)",
     re.IGNORECASE,
 )
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_MD_HEADING_RE = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
+_MD_BULLET_RE = re.compile(r"(?m)^\s*[-*•]\s+")
+_MD_DECOR_RE = re.compile(r"\*\*|__|~~|`")
+
+
+def _strip_markdown_to_plain(text: str) -> str:
+    """Convert raw Markdown links, bold/code markers, headings, and bullets into clean plain prose."""
+    cleaned = _MD_LINK_RE.sub(r"\1", text)
+    cleaned = _MD_HEADING_RE.sub("", cleaned)
+    cleaned = _MD_BULLET_RE.sub("• ", cleaned)
+    cleaned = _MD_DECOR_RE.sub("", cleaned)
+    return cleaned
 
 
 def _clean_excerpt(text: str, max_chars: int = 200, prefer_end: bool = False) -> str:
-    """Produce a readable single-line excerpt trimmed on word/sentence boundaries."""
+    """Produce a readable single-line excerpt trimmed cleanly on word/sentence boundaries."""
     raw = strip_prompt_wrappers(str(text or ""))
     if not raw:
         return ""
     raw = _HOOK_BOILERPLATE_RE.sub("", raw)
+    raw = _strip_markdown_to_plain(raw)
     collapsed = re.sub(r"\s+", " ", raw).strip()
     if not collapsed:
         return ""
@@ -913,9 +927,9 @@ def _format_anchor_block(turn: dict[str, Any]) -> dict[str, Any]:
     return {
         "turn_index": int(turn.get("turn_index", 1)),
         "user_goal_excerpt": goal_excerpt,
-        "user_goal_full": raw_prompt[:800],
+        "user_goal_full": _clean_excerpt(raw_prompt, max_chars=750, prefer_end=False),
         "thought_excerpt": thought_excerpt,
-        "thought_full": raw_thought[:800],
+        "thought_full": _clean_excerpt(raw_thought, max_chars=750, prefer_end=False),
         "tool_summary": tool_sum,
         "task_type_label": str(ta.get("task_type_label") or "General Engineering"),
     }
@@ -1005,7 +1019,7 @@ def build_thought_journey(
     ta_target = target.get("task_assessment") or {}
     raw_conc_thought = str(target.get("thought_text") or target.get("conclusion_excerpt") or target.get("thought_excerpt") or "").strip()
     conc_tools = str(target.get("tool_outcome_summary") or summarize_tool_outcomes(target.get("tool_events")))
-    conc_excerpt = _clean_excerpt(raw_conc_thought, max_chars=220, prefer_end=True)
+    conc_excerpt = _clean_excerpt(raw_conc_thought, max_chars=220, prefer_end=False)
     if not conc_excerpt:
         conc_excerpt = f"Finished Turn {target_idx} by executing: {conc_tools}"
 
@@ -1015,7 +1029,7 @@ def build_thought_journey(
         "turn_index": target_idx,
         "user_goal_excerpt": _clean_excerpt(str(target.get("task_prompt") or target.get("prompt_excerpt") or ""), max_chars=170),
         "thought_excerpt": conc_excerpt,
-        "thought_full": raw_conc_thought[:800],
+        "thought_full": _clean_excerpt(raw_conc_thought, max_chars=750, prefer_end=False),
         "tool_summary": conc_tools,
         "status": status,
         "headline": str(plain.get("headline") or "On Track"),

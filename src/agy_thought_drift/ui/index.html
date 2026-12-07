@@ -489,9 +489,12 @@
     }
     .story-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 10px;
+    }
+    @media (max-width: 640px) {
+      .story-grid { grid-template-columns: 1fr; }
     }
     .story-card {
       background: var(--bg-1);
@@ -501,6 +504,8 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .story-card.initial { border-top: 3px solid var(--accent); }
     .story-card.pivot { border-top: 3px solid var(--warn); cursor: pointer; }
@@ -727,6 +732,28 @@
       border-color: var(--md-sys-color-outline-variant);
     }
     .story-card, .group-card { border-radius: var(--md-shape-sm); }
+    .chart-sub {
+      font-size: 11.5px;
+      color: var(--fg-2);
+      margin: -4px 0 8px 0;
+      line-height: 1.4;
+    }
+    .chart-takeaway {
+      margin-top: 8px;
+      padding: 7px 11px;
+      border-radius: var(--md-shape-sm);
+      background: var(--md-sys-color-surface-container-high);
+      border-left: 3px solid var(--md-sys-color-primary);
+      font-size: 11.5px;
+      color: var(--md-sys-color-on-surface);
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 520px) {
+      .tri-card { padding: 10px 11px; gap: 9px; }
+      .tri-ring-wrap, .tri-ring-svg { width: 46px; height: 46px; }
+      .tri-ring-center { font-size: 11.5px; }
+    }
     .req-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
     .req-table th, .req-table td { border-bottom: 1px solid var(--bd-1); padding: 6px 8px; text-align: left; vertical-align: top; }
     .req-table th { color: var(--fg-2); font-weight: 650; }
@@ -933,7 +960,24 @@
             <span><span class="dot" style="background:#ff6b6b"></span>Off Track / Break (65%+)</span>
           </div>
         </div>
-        <svg id="overviewJourneyChart" class="svg-viz" viewBox="0 0 760 175" preserveAspectRatio="none" style="height:175px;"></svg>
+        <div class="chart-sub">Tracks how much the active lens shifted on every turn from start to finish.</div>
+        <svg id="overviewJourneyChart" class="svg-viz" style="height:180px;"></svg>
+        <div id="overviewJourneyTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- NEW GRAPH (LEVEL 1): TRI-LENS OVERLAY TIMELINE -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Tri-Lens Overlay: Thought vs. Prompt vs. Task Fidelity</div>
+          <div class="legend">
+            <span><span class="dot" style="background:#adc6ff"></span>Planner Thought</span>
+            <span><span class="dot" style="background:#f8c456"></span>User Prompt</span>
+            <span><span class="dot" style="background:#72dca6"></span>Prompt vs Task</span>
+          </div>
+        </div>
+        <div class="chart-sub">Plots all 3 drift lenses on the same 0–100% scale so you can immediately see which shift led the others.</div>
+        <svg id="triOverlayChart" class="svg-viz" style="height:175px;"></svg>
+        <div id="triOverlayTakeaway" class="chart-takeaway">-</div>
       </div>
     </div>
 
@@ -948,17 +992,32 @@
         <div id="l2Step1Num" class="step-num">Step 1 — Words vs. Actions &amp; Steadiness</div>
         <div id="l2WvaTitle" class="step-title">-</div>
         <div id="l2WvaBody" class="step-body">-</div>
-        <div style="margin-top:10px;">
-          <svg id="wordsVsActionsChart" class="svg-viz" viewBox="0 0 760 108" preserveAspectRatio="none" style="height:108px;"></svg>
+        <div class="chart-sub" style="margin-top:6px;">Compares the two main halves of this turn's score side-by-side to spot mismatches.</div>
+        <div style="margin-top:6px;">
+          <svg id="wordsVsActionsChart" class="svg-viz" style="height:108px;"></svg>
         </div>
+        <div id="wvaTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- NEW GRAPH (LEVEL 2): HABIT RADAR / BALANCE WEB -->
+      <div class="step-card">
+        <div class="step-num">Habit Balance Web</div>
+        <div class="step-title">This Turn vs. Your Normal Baseline Shape</div>
+        <div class="chart-sub">The dashed inner ring is your normal project baseline; spikes reaching outward show which habit families pulled this turn off balance.</div>
+        <div style="margin:6px 0 6px 0;">
+          <svg id="habitRadarChart" class="svg-viz" style="height:230px;"></svg>
+        </div>
+        <div id="habitRadarTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="step-card">
         <div class="step-num">Step 2 — What Habits Shifted Most</div>
         <div class="step-title">Plain-English Visual Breakdown</div>
-        <div style="margin:8px 0 10px 0;">
-          <svg id="topHabitsChart" class="svg-viz" viewBox="0 0 760 154" preserveAspectRatio="none" style="height:154px;"></svg>
+        <div class="chart-sub">Ranks the top 5 individual habits that changed most on this turn; green bars are expected for your task type.</div>
+        <div style="margin:6px 0 8px 0;">
+          <svg id="topHabitsChart" class="svg-viz" style="height:154px;"></svg>
         </div>
+        <div id="topHabitsTakeaway" class="chart-takeaway" style="margin-bottom:8px;">-</div>
         <div id="l2Causes"></div>
       </div>
 
@@ -990,6 +1049,21 @@
         <button id="toLevel4Btn" class="btn-primary" type="button">See how this score was built →</button>
       </div>
 
+      <!-- NEW GRAPH (LEVEL 3): SESSION HEALTH HEATMAP STRIP -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Session Health Heatmap Strip (All 3 Lenses × Every Turn)</div>
+          <div class="legend">
+            <span><span class="dot" style="background:#72dca6"></span>On Track</span>
+            <span><span class="dot" style="background:#f8c456"></span>Quick Check</span>
+            <span><span class="dot" style="background:#ffb4ab"></span>Off Track</span>
+          </div>
+        </div>
+        <div class="chart-sub">One cell per turn across all 3 lenses — click any cell to jump straight to that turn and spot drift clusters at a glance.</div>
+        <svg id="healthHeatmapChart" class="svg-viz" style="height:98px;"></svg>
+        <div id="heatmapTakeaway" class="chart-takeaway">-</div>
+      </div>
+
       <div class="panel">
         <div class="panel-head">
           <div class="panel-title">Session Timeline (Click any dot to inspect that turn)</div>
@@ -1000,15 +1074,19 @@
             <span><span class="dot" style="background:#ff6b6b"></span>Turning Point</span>
           </div>
         </div>
-        <svg id="driftChart" class="chart" viewBox="0 0 760 200" preserveAspectRatio="none"></svg>
+        <div class="chart-sub">Shows how the overall score and its sub-components evolved over time; vertical dashed red lines mark sudden turning points.</div>
+        <svg id="driftChart" class="chart" style="height:200px;"></svg>
         <div id="cpBar" style="margin-top:8px;"></div>
+        <div id="timelineTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="panel">
         <div class="panel-head">
           <div id="l3GroupHeading" class="panel-title">8 Habit Families — Share of Total Shift (Turn <span id="l3GroupTurnNum">-</span>)</div>
         </div>
-        <svg id="groupShareChart" class="svg-viz" viewBox="0 0 760 198" preserveAspectRatio="none" style="height:198px;"></svg>
+        <div class="chart-sub">Breaks 100% of this turn's total shift down by habit family so you can see where the biggest change is concentrated.</div>
+        <svg id="groupShareChart" class="svg-viz" style="height:198px;"></svg>
+        <div id="groupShareTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="panel">
@@ -1049,7 +1127,9 @@
         <div class="panel-head">
           <div class="panel-title">Score Decomposition Waterfall — <span id="mathWfLensTitle">Raw vs. Task-Adjusted Drift</span> (Turn <span id="mathWfTurnNum">-</span>)</div>
         </div>
-        <svg id="mathWaterfallChart" class="svg-viz" viewBox="0 0 760 165" preserveAspectRatio="none" style="height:165px;"></svg>
+        <div class="chart-sub">Shows step-by-step how each component adds up (or gets discounted for expected task work) to produce the final score.</div>
+        <svg id="mathWaterfallChart" class="svg-viz" style="height:170px;"></svg>
+        <div id="waterfallTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div id="llmEvalPanel" class="panel" style="display:none;">
@@ -1191,6 +1271,9 @@
         whySummary: document.getElementById("whySummary"),
         whyDriverTags: document.getElementById("whyDriverTags"),
         overviewJourneyChart: document.getElementById("overviewJourneyChart"),
+        overviewJourneyTakeaway: document.getElementById("overviewJourneyTakeaway"),
+        triOverlayChart: document.getElementById("triOverlayChart"),
+        triOverlayTakeaway: document.getElementById("triOverlayTakeaway"),
         toLevel2Btn: document.getElementById("toLevel2Btn"),
         backTo1Btn: document.getElementById("backTo1Btn"),
         l2Step1Num: document.getElementById("l2Step1Num"),
@@ -1198,7 +1281,11 @@
         l2WvaTitle: document.getElementById("l2WvaTitle"),
         l2WvaBody: document.getElementById("l2WvaBody"),
         wordsVsActionsChart: document.getElementById("wordsVsActionsChart"),
+        wvaTakeaway: document.getElementById("wvaTakeaway"),
+        habitRadarChart: document.getElementById("habitRadarChart"),
+        habitRadarTakeaway: document.getElementById("habitRadarTakeaway"),
         topHabitsChart: document.getElementById("topHabitsChart"),
+        topHabitsTakeaway: document.getElementById("topHabitsTakeaway"),
         l2Causes: document.getElementById("l2Causes"),
         tpBtn: document.getElementById("tpBtn"),
         fpBtn: document.getElementById("fpBtn"),
@@ -1208,12 +1295,16 @@
         toLevel3Btn: document.getElementById("toLevel3Btn"),
         backTo2Btn: document.getElementById("backTo2Btn"),
         toLevel4Btn: document.getElementById("toLevel4Btn"),
+        healthHeatmapChart: document.getElementById("healthHeatmapChart"),
+        heatmapTakeaway: document.getElementById("heatmapTakeaway"),
         l3TimelineLegend: document.getElementById("l3TimelineLegend"),
         driftChart: document.getElementById("driftChart"),
         cpBar: document.getElementById("cpBar"),
+        timelineTakeaway: document.getElementById("timelineTakeaway"),
         l3GroupHeading: document.getElementById("l3GroupHeading"),
         l3GroupTurnNum: document.getElementById("l3GroupTurnNum"),
         groupShareChart: document.getElementById("groupShareChart"),
+        groupShareTakeaway: document.getElementById("groupShareTakeaway"),
         l3SignalsHeading: document.getElementById("l3SignalsHeading"),
         l3TurnNum: document.getElementById("l3TurnNum"),
         l3ProfileTitle: document.getElementById("l3ProfileTitle"),
@@ -1229,6 +1320,7 @@
         mathWfTurnNum: document.getElementById("mathWfTurnNum"),
         mathWfLensTitle: document.getElementById("mathWfLensTitle"),
         mathWaterfallChart: document.getElementById("mathWaterfallChart"),
+        waterfallTakeaway: document.getElementById("waterfallTakeaway"),
         llmEvalPanel: document.getElementById("llmEvalPanel"),
         llmTurnNum: document.getElementById("llmTurnNum"),
         llmStatusPill: document.getElementById("llmStatusPill"),
@@ -1568,6 +1660,25 @@
         ];
       }
 
+      function getChartWidth(svg, fallback) {
+        const w = svg ? Math.round(svg.getBoundingClientRect().width) : 0;
+        return Math.max(300, w || fallback || 560);
+      }
+
+      function cleanPlainText(raw, maxChars) {
+        const s = String(raw || "")
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+          .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+          .replace(/^\s*[-*•]\s+/gm, "• ")
+          .replace(/\*\*|__|~~|`/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!maxChars || s.length <= maxChars) return s;
+        const cut = s.slice(0, maxChars - 1);
+        const sp = cut.lastIndexOf(" ");
+        return (sp > maxChars * 0.55 ? cut.slice(0, sp) : cut).trim() + "…";
+      }
+
       function addSvg(svg, tag, attrs, textContent) {
         const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
         for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
@@ -1656,7 +1767,7 @@
         const status = plain.status || "on_track";
         const necessity = taTarget.drift_necessity || plain.drift_necessity || "aligned";
         const concTools = String(turn.tool_outcome_summary || "Completed turn");
-        const concThought = String(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Finished Turn ${targetIdx} (${concTools})`).slice(0, 220);
+        const concThought = cleanPlainText(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Finished Turn ${targetIdx} (${concTools})`, 220);
 
         const expFlags = turn.task_expected_flags || [];
         const featNames = report.feature_names || [];
@@ -1837,7 +1948,8 @@
         const svg = els.overviewJourneyChart;
         if (!svg) return;
         svg.innerHTML = "";
-        const W = 760, H = 175, padL = 38, padR = 20, padT = 16, padB = 26;
+        const W = getChartWidth(svg, 560), H = 180, padL = 36, padR = 16, padT = 18, padB = 26;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         const innerW = W - padL - padR;
         const innerH = H - padT - padB;
         const n = turns.length;
@@ -1846,7 +1958,6 @@
         const xFor = (i) => n === 1 ? padL + innerW / 2 : padL + (i / (n - 1)) * innerW;
         const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, Number(v) || 0))) * innerH;
 
-        // Soft On-Track / Quick-Check / Off-Track horizontal zones
         const y100 = yFor(1.0), y65 = yFor(0.65), y42 = yFor(0.42), y0 = yFor(0.0);
         addSvg(svg, "rect", { x: padL, y: y100, width: innerW, height: y65 - y100, fill: "rgba(255, 107, 107, 0.10)" });
         addSvg(svg, "rect", { x: padL, y: y65, width: innerW, height: y42 - y65, fill: "rgba(246, 183, 60, 0.09)" });
@@ -1855,80 +1966,154 @@
         for (const [val, lbl, col] of [[0.42, "42%", "var(--warn)"], [0.65, "65%", "var(--danger)"], [0.0, "0%", "var(--fg-3)"]]) {
           const y = yFor(val);
           addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: val > 0 ? col : "var(--bd-1)", "stroke-dasharray": val > 0 ? "4 3" : "none", "stroke-width": 1, opacity: 0.75 });
-          addSvg(svg, "text", { x: 5, y: y + 4, fill: "var(--fg-2)", "font-size": 10 }, lbl);
+          addSvg(svg, "text", { x: 4, y: y + 4, fill: "var(--fg-2)", "font-size": 10 }, lbl);
         }
 
         const anchorMode = state.anchorMode || (journey && journey.default_anchor_mode) || "session_start";
         const anchorTurn = journey ? Number((anchorMode === "task_start" ? journey.task_start : journey.session_start).turn_index) : Number(turns[0].turn_index);
         const pivotTurn = journey && journey.turning_point ? Number(journey.turning_point.turn_index) : null;
-        const cpTurns = new Set((changePoints || []).map((c) => Number(c.turn_tau)));
 
         const scoreField = (t) => {
           if (state.lens === "prompt") return Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0);
           if (state.lens === "prompt_vs_task") return Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0);
           return Number(t.unified_drift_score || 0);
         };
-        const activeCps = state.lens === "prompt" ? (state.report.prompt_change_points || []) : (state.lens === "prompt_vs_task" ? (state.report.align_change_points || []) : changePoints);
+        const activeCps = activeChangePoints();
 
         if (n >= 2) {
           const areaPts = [`${xFor(0).toFixed(1)},${y0.toFixed(1)}`];
           turns.forEach((t, i) => areaPts.push(`${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`));
           areaPts.push(`${xFor(n - 1).toFixed(1)},${y0.toFixed(1)}`);
-          addSvg(svg, "polygon", { points: areaPts.join(" "), fill: "rgba(90, 169, 255, 0.18)" });
+          addSvg(svg, "polygon", { points: areaPts.join(" "), fill: "rgba(173, 198, 255, 0.16)" });
         }
 
         const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`).join(" ");
-        addSvg(svg, "polyline", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.4, points: linePts });
+        addSvg(svg, "polyline", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, points: linePts });
 
         const cpSetLens = new Set((activeCps || []).map((c) => Number(c.turn_tau)));
+        const placedTags = [];
+        let peakVal = -1, peakTurn = turns[0].turn_index, selVal = 0;
         turns.forEach((t, i) => {
           const ti = Number(t.turn_index);
           const sv = scoreField(t);
+          if (sv > peakVal) { peakVal = sv; peakTurn = ti; }
           const cx = xFor(i);
           const cy = yFor(sv);
           const isSelected = ti === Number(state.selectedTurnIdx);
+          if (isSelected) selVal = sv;
           const isStart = ti === anchorTurn;
           const isPivot = (state.lens === "thought" && ti === pivotTurn) || cpSetLens.has(ti) || Boolean(state.lens === "prompt" ? t.prompt_bocpd_alert : (state.lens === "prompt_vs_task" ? t.align_bocpd_alert : t.bocpd_alert));
           const statusCol = sv >= 0.65 ? "var(--danger)" : (sv >= 0.42 ? "var(--warn)" : "var(--ok)");
 
           const dot = addSvg(svg, "circle", {
             cx, cy,
-            r: isSelected ? 6 : (isPivot || isStart ? 4.8 : (n > 60 ? 2.5 : 3.5)),
+            r: isSelected ? 5.8 : (isPivot || isStart ? 4.4 : (n > 80 ? 2.2 : 3.2)),
             fill: isPivot ? "var(--danger)" : (isStart ? "var(--accent)" : statusCol),
             stroke: isSelected ? "var(--fg-1)" : "var(--bg-1)",
-            "stroke-width": isSelected ? 2.2 : 1,
+            "stroke-width": isSelected ? 2 : 1,
             style: "cursor:pointer",
           });
-          addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(sv * 100)}% drift`);
+          addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(sv * 100)}%`);
           dot.addEventListener("click", () => {
             state.selectedTurnIdx = ti;
             renderSelectedTurnViews();
           });
 
-          if (isStart || ti === pivotTurn || isSelected) {
+          if (isStart || (state.lens === "thought" && ti === pivotTurn) || isSelected) {
             const tag = isSelected ? `Now (T${ti})` : (isStart ? `Start (T${ti})` : `Shift (T${ti})`);
-            const tx = Math.max(padL + 22, Math.min(W - padR - 26, cx));
-            const ty = cy < padT + 18 ? cy + 15 : cy - 8;
+            const tx = Math.max(padL + 28, Math.min(W - padR - 28, cx));
+            let ty = cy < padT + 20 ? cy + 16 : cy - 9;
+            if (placedTags.some((p) => Math.abs(p.x - tx) < 58 && Math.abs(p.y - ty) < 14)) {
+              ty = cy < H / 2 ? cy + 17 : cy - 16;
+            }
+            placedTags.push({ x: tx, y: ty });
             addSvg(svg, "text", { x: tx, y: ty, fill: isPivot ? "var(--danger)" : "var(--fg-1)", "font-size": 10, "font-weight": 700, "text-anchor": "middle" }, tag);
           }
         });
 
         addSvg(svg, "text", { x: padL, y: H - 6, fill: "var(--fg-3)", "font-size": 10 }, `Turn ${turns[0].turn_index}`);
         addSvg(svg, "text", { x: W - padR, y: H - 6, fill: "var(--fg-3)", "font-size": 10, "text-anchor": "end" }, `Turn ${turns[n - 1].turn_index}`);
+
+        if (els.overviewJourneyTakeaway) {
+          const lensName = state.lens === "prompt" ? "User Prompt" : (state.lens === "prompt_vs_task" ? "Prompt vs Task" : "Planner Thought");
+          const curPct = Math.round(selVal * 100);
+          const pkPct = Math.round(Math.max(0, peakVal) * 100);
+          els.overviewJourneyTakeaway.textContent =
+            `Takeaway: ${lensName} is at ${curPct}% on Turn ${state.selectedTurnIdx} (session peak was ${pkPct}% on Turn ${peakTurn}, with ${activeCps.length} turning point${activeCps.length === 1 ? "" : "s"}).`;
+        }
+      }
+
+      function renderTriOverlayChart(turns) {
+        const svg = els.triOverlayChart;
+        if (!svg || !turns.length) return;
+        svg.innerHTML = "";
+        const W = getChartWidth(svg, 560), H = 175, padL = 36, padR = 16, padT = 16, padB = 26;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const innerW = W - padL - padR, innerH = H - padT - padB;
+        const n = turns.length;
+        const xFor = (i) => n === 1 ? padL + innerW / 2 : padL + (i / (n - 1)) * innerW;
+        const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, Number(v) || 0))) * innerH;
+
+        for (const [val, lbl] of [[0.65, "65%"], [0.42, "42%"], [0.0, "0%"]]) {
+          const y = yFor(val);
+          addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": val > 0 ? "3 3" : "none", "stroke-width": 1 });
+          addSvg(svg, "text", { x: 4, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, lbl);
+        }
+
+        const tGet = (t) => Number(t.unified_drift_score || 0);
+        const pGet = (t) => Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0);
+        const aGet = (t) => Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0);
+
+        const drawLine = (getter, col, width) => {
+          const pts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(getter(t)).toFixed(1)}`).join(" ");
+          addSvg(svg, "polyline", { fill: "none", stroke: col, "stroke-width": width, points: pts, "stroke-linejoin": "round" });
+        };
+        drawLine(tGet, "var(--accent)", 2.1);
+        drawLine(pGet, "var(--warn)", 1.9);
+        drawLine(aGet, "var(--ok)", 1.9);
+
+        const selIdx = turns.findIndex((t) => Number(t.turn_index) === Number(state.selectedTurnIdx));
+        const activeI = selIdx >= 0 ? selIdx : n - 1;
+        const sx = xFor(activeI);
+        addSvg(svg, "line", { x1: sx, y1: padT, x2: sx, y2: H - padB, stroke: "var(--fg-2)", "stroke-dasharray": "3 3", "stroke-width": 1.2 });
+        const st = turns[activeI];
+        const tv = tGet(st), pv = pGet(st), av = aGet(st);
+        [[tv, "var(--accent)", "Thought"], [pv, "var(--warn)", "Prompt"], [av, "var(--ok)", "Task"]].forEach(([v, c, lbl]) => {
+          const dot = addSvg(svg, "circle", { cx: sx, cy: yFor(v), r: 4.5, fill: c, stroke: "var(--bg-1)", "stroke-width": 1.5 });
+          addSvg(dot, "title", {}, `${lbl} on Turn ${st.turn_index}: ${Math.round(v * 100)}%`);
+        });
+
+        addSvg(svg, "text", { x: padL, y: H - 6, fill: "var(--fg-3)", "font-size": 10 }, `Turn ${turns[0].turn_index}`);
+        addSvg(svg, "text", { x: W - padR, y: H - 6, fill: "var(--fg-3)", "font-size": 10, "text-anchor": "end" }, `Turn ${turns[n - 1].turn_index}`);
+
+        if (els.triOverlayTakeaway) {
+          const ranked = [
+            { name: "Planner Thought", v: tv },
+            { name: "User Prompt", v: pv },
+            { name: "Prompt vs Task", v: av },
+          ].sort((a, b) => b.v - a.v);
+          const lead = ranked[0];
+          els.triOverlayTakeaway.textContent = lead.v < 0.42
+            ? `Takeaway: All 3 lenses are calm on Turn ${st.turn_index} (Thought ${Math.round(tv * 100)}%, Prompt ${Math.round(pv * 100)}%, Task ${Math.round(av * 100)}%).`
+            : `Takeaway: On Turn ${st.turn_index}, ${lead.name} is the highest signal at ${Math.round(lead.v * 100)}% (Thought ${Math.round(tv * 100)}% · Prompt ${Math.round(pv * 100)}% · Task ${Math.round(av * 100)}%).`;
+        }
       }
 
       function renderWordsVsActionsChart(turn) {
         const svg = els.wordsVsActionsChart;
         if (!svg) return;
         svg.innerHTML = "";
-        const trackX = 165, trackW = 500;
+        const W = getChartWidth(svg, 560), H = 108;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const trackX = Math.min(155, Math.round(W * 0.34));
+        const trackW = Math.max(100, W - trackX - 48);
         const drawBar = (y, label, val, col) => {
           const clamped = Math.max(0, Math.min(1, Number(val) || 0));
-          addSvg(svg, "text", { x: 12, y: y + 13, fill: "var(--fg-1)", "font-size": 12, "font-weight": 600 }, label);
-          addSvg(svg, "rect", { x: trackX, y, width: trackW, height: 16, rx: 8, fill: "var(--bg-3)" });
+          addSvg(svg, "text", { x: 10, y: y + 13, fill: "var(--fg-1)", "font-size": 11.5, "font-weight": 600 }, label);
+          addSvg(svg, "rect", { x: trackX, y, width: trackW, height: 15, rx: 7.5, fill: "var(--bg-3)" });
           const w = Math.max(4, clamped * trackW);
-          addSvg(svg, "rect", { x: trackX, y, width: w.toFixed(1), height: 16, rx: 8, fill: col });
-          addSvg(svg, "text", { x: trackX + trackW + 12, y: y + 13, fill: col, "font-size": 12, "font-weight": 700 }, `${Math.round(clamped * 100)}%`);
+          addSvg(svg, "rect", { x: trackX, y, width: w.toFixed(1), height: 15, rx: 7.5, fill: col });
+          addSvg(svg, "text", { x: trackX + trackW + 8, y: y + 12, fill: col, "font-size": 11.5, "font-weight": 700 }, `${Math.round(clamped * 100)}%`);
         };
         const colFor = (v) => v >= 0.65 ? "var(--danger)" : (v >= 0.42 ? "var(--warn)" : "var(--ok)");
 
@@ -1936,24 +2121,30 @@
           const pv = turn.prompt_view || {};
           const pScore = Number(pv.score ?? turn.prompt_drift_score ?? 0);
           const pEma = Number(pv.ema_score ?? turn.prompt_ema_score ?? pScore);
-          drawBar(18, "This Turn Prompt Shift", pScore, colFor(pScore));
-          drawBar(48, "Smoothed Session Trend", pEma, colFor(pEma));
+          drawBar(18, "This Turn Shift", pScore, colFor(pScore));
+          drawBar(48, "Session Trend", pEma, colFor(pEma));
           const msg = pScore >= 0.65
-            ? "Prompt shifted strongly from earlier session goals"
-            : (pScore >= 0.42 ? "Noticeable scope or constraint change on this turn" : "Prompt stays aligned with earlier session goals");
-          addSvg(svg, "text", { x: trackX, y: 92, fill: colFor(pScore), "font-size": 11, "font-weight": 600 }, msg);
+            ? "Prompt shifted strongly from earlier goals"
+            : (pScore >= 0.42 ? "Noticeable scope or constraint change" : "Prompt stays aligned with earlier goals");
+          addSvg(svg, "text", { x: 10, y: 92, fill: colFor(pScore), "font-size": 11, "font-weight": 600 }, msg);
+          if (els.wvaTakeaway) {
+            els.wvaTakeaway.textContent = `Takeaway: This turn's prompt shift is ${Math.round(pScore * 100)}% vs. the smoothed session trend of ${Math.round(pEma * 100)}%.`;
+          }
           return;
         }
         if (state.lens === "prompt_vs_task") {
           const av = turn.align_view || {};
           const aScore = Number(av.score ?? turn.align_drift_score ?? 0);
           const aEma = Number(av.ema_score ?? turn.align_ema_score ?? aScore);
-          drawBar(18, "This Turn Task Gap", aScore, colFor(aScore));
-          drawBar(48, "Smoothed Fidelity Trend", aEma, colFor(aEma));
+          drawBar(18, "This Turn Gap", aScore, colFor(aScore));
+          drawBar(48, "Fidelity Trend", aEma, colFor(aEma));
           const msg = av.readonly_violation
-            ? "Read-only /plan lock violated — workspace files were edited"
-            : (aScore >= 0.65 ? "Performed tools/edits diverged noticeably from the prompt" : (aScore >= 0.42 ? "Some targets or checks need a quick look" : "Performed tools and files cleanly matched your prompt"));
-          addSvg(svg, "text", { x: trackX, y: 92, fill: colFor(aScore), "font-size": 11, "font-weight": 600 }, msg);
+            ? "Read-only /plan lock violated"
+            : (aScore >= 0.65 ? "Performed work diverged from prompt" : (aScore >= 0.42 ? "Some targets or checks need a look" : "Performed tools cleanly matched prompt"));
+          addSvg(svg, "text", { x: 10, y: 92, fill: colFor(aScore), "font-size": 11, "font-weight": 600 }, msg);
+          if (els.wvaTakeaway) {
+            els.wvaTakeaway.textContent = `Takeaway: Execution gap on Turn ${turn.turn_index} is ${Math.round(aScore * 100)}% (session trend: ${Math.round(aEma * 100)}%).`;
+          }
           return;
         }
 
@@ -1961,8 +2152,8 @@
         const sAct = Math.max(0, Math.min(1, Number(turn.structural_action_drift ?? 0)));
         const dDisc = Math.max(0, Math.min(1, Number(turn.cross_modal_discordance ?? Math.abs(sLing - sAct))));
 
-        drawBar(18, "Words & Tone Shift", sLing, colFor(sLing));
-        drawBar(48, "Tool Actions Shift", sAct, colFor(sAct));
+        drawBar(18, "Words & Tone", sLing, colFor(sLing));
+        drawBar(48, "Tool Actions", sAct, colFor(sAct));
 
         const minX = trackX + Math.min(sLing, sAct) * trackW;
         const gapW = Math.max(0, Math.abs(sLing - sAct) * trackW);
@@ -1975,7 +2166,128 @@
         const gapMsg = dDisc >= 0.30
           ? `Gap: ${Math.round(dDisc * 100)}% — Words and actions disagree`
           : `Gap: ${Math.round(dDisc * 100)}% — Words and actions match well`;
-        addSvg(svg, "text", { x: trackX, y: 96, fill: dDisc >= 0.30 ? "var(--danger)" : "var(--fg-2)", "font-size": 11, "font-weight": 600 }, gapMsg);
+        addSvg(svg, "text", { x: 10, y: 96, fill: dDisc >= 0.30 ? "var(--danger)" : "var(--fg-2)", "font-size": 11, "font-weight": 600 }, gapMsg);
+        if (els.wvaTakeaway) {
+          els.wvaTakeaway.textContent = dDisc >= 0.30
+            ? `Takeaway: Words (${Math.round(sLing * 100)}%) and Tool Actions (${Math.round(sAct * 100)}%) disagree by ${Math.round(dDisc * 100)}% — watch for calm wording hiding tool errors.`
+            : `Takeaway: Words (${Math.round(sLing * 100)}%) and Tool Actions (${Math.round(sAct * 100)}%) stay in sync (only ${Math.round(dDisc * 100)}% apart).`;
+        }
+      }
+
+      function renderHabitRadarChart(turn) {
+        const svg = els.habitRadarChart;
+        if (!svg) return;
+        svg.innerHTML = "";
+        const dd = buildClientDrilldown(turn);
+        const groups = (dd && dd.groups) || [];
+        if (groups.length < 3) return;
+
+        const W = getChartWidth(svg, 520), H = 230;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const cx = W / 2, cy = H / 2 + 4;
+        const R = Math.min(W * 0.27, H * 0.36);
+        const k = groups.length;
+
+        // Concentric rings (33% = normal baseline ring, 66%, 100%)
+        [0.35, 0.68, 1.0].forEach((frac, idx) => {
+          addSvg(svg, "circle", {
+            cx, cy, r: (R * frac).toFixed(1),
+            fill: "none",
+            stroke: idx === 0 ? "var(--ok)" : "var(--bd-1)",
+            "stroke-dasharray": idx === 0 ? "4 3" : "2 3",
+            "stroke-width": idx === 0 ? 1.4 : 1,
+            opacity: idx === 0 ? 0.85 : 0.65,
+          });
+        });
+
+        const pts = [];
+        let topGroup = groups[0], topMag = -1;
+        groups.forEach((g, i) => {
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / k;
+          const maxZ = g.signals.reduce((m, s) => Math.max(m, s.abs_z), 0);
+          const norm = Math.max(0.18, Math.min(1.0, 0.25 + (maxZ / 4.0) * 0.75));
+          if (maxZ > topMag) { topMag = maxZ; topGroup = g; }
+
+          const ax = cx + Math.cos(angle) * R;
+          const ay = cy + Math.sin(angle) * R;
+          addSvg(svg, "line", { x1: cx, y1: cy, x2: ax.toFixed(1), y2: ay.toFixed(1), stroke: "var(--bd-1)", "stroke-width": 1, opacity: 0.55 });
+
+          const px = cx + Math.cos(angle) * R * norm;
+          const py = cy + Math.sin(angle) * R * norm;
+          pts.push({ x: px, y: py, label: g.label, share: g.group_share_pct });
+
+          const lx = cx + Math.cos(angle) * (R + 16);
+          const ly = cy + Math.sin(angle) * (R + 14);
+          const anchor = Math.cos(angle) > 0.25 ? "start" : (Math.cos(angle) < -0.25 ? "end" : "middle");
+          const cleanName = g.label.replace(/^\d+\.\s*/, "");
+          const shortName = cleanName.length > 18 ? cleanName.slice(0, 17) + "…" : cleanName;
+          addSvg(svg, "text", { x: lx.toFixed(1), y: (ly + 3).toFixed(1), fill: "var(--fg-2)", "font-size": 10, "font-weight": 600, "text-anchor": anchor }, shortName);
+        });
+
+        const polyStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+        addSvg(svg, "polygon", { points: polyStr, fill: "rgba(173, 198, 255, 0.24)", stroke: "var(--accent)", "stroke-width": 2 });
+        pts.forEach((p) => {
+          const dot = addSvg(svg, "circle", { cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: 3.6, fill: "var(--accent)", stroke: "var(--bg-1)", "stroke-width": 1.2 });
+          addSvg(dot, "title", {}, `${p.label}: ${p.share.toFixed(1)}% of total shift`);
+        });
+
+        if (els.habitRadarTakeaway) {
+          const cleanTop = (topGroup.label || "").replace(/^\d+\.\s*/, "");
+          els.habitRadarTakeaway.textContent = topMag < 1.2
+            ? `Takeaway: Every habit family stays close to the green dashed normal ring — well-balanced turn.`
+            : `Takeaway: "${cleanTop}" pulls outward most strongly (${topGroup.group_share_pct.toFixed(0)}% of this turn's shift).`;
+        }
+      }
+
+      function renderHealthHeatmapChart(turns) {
+        const svg = els.healthHeatmapChart;
+        if (!svg || !turns.length) return;
+        svg.innerHTML = "";
+        const W = getChartWidth(svg, 560), H = 98, padL = 56, padR = 12, padT = 12, rowH = 22, gapY = 4;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const n = turns.length;
+        const innerW = W - padL - padR;
+        const cellW = Math.max(2.5, innerW / n);
+        const colFor = (v) => v >= 0.65 ? "var(--danger)" : (v >= 0.42 ? "var(--warn)" : "var(--ok)");
+
+        const rows = [
+          { label: "Thought", get: (t) => Number(t.unified_drift_score || 0) },
+          { label: "Prompt", get: (t) => Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0) },
+          { label: "Task", get: (t) => Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0) },
+        ];
+        let redCount = 0;
+        rows.forEach((row, rIdx) => {
+          const y = padT + rIdx * (rowH + gapY);
+          addSvg(svg, "text", { x: 8, y: y + 14, fill: "var(--fg-2)", "font-size": 10.5, "font-weight": 600 }, row.label);
+          turns.forEach((t, i) => {
+            const v = row.get(t);
+            if (v >= 0.65) redCount++;
+            const isSel = Number(t.turn_index) === Number(state.selectedTurnIdx);
+            const rect = addSvg(svg, "rect", {
+              x: (padL + i * cellW).toFixed(1),
+              y,
+              width: Math.max(1.8, cellW - (n > 80 ? 0.4 : 1.2)).toFixed(1),
+              height: rowH - 2,
+              rx: n > 80 ? 1 : 3,
+              fill: colFor(v),
+              opacity: isSel ? 1 : 0.82,
+              stroke: isSel ? "var(--fg-1)" : "none",
+              "stroke-width": isSel ? 1.5 : 0,
+              style: "cursor:pointer",
+            });
+            addSvg(rect, "title", {}, `Turn ${t.turn_index} · ${row.label}: ${Math.round(v * 100)}%`);
+            rect.addEventListener("click", () => {
+              state.selectedTurnIdx = Number(t.turn_index);
+              renderSelectedTurnViews();
+            });
+          });
+        });
+
+        if (els.heatmapTakeaway) {
+          els.heatmapTakeaway.textContent = redCount === 0
+            ? `Takeaway: Zero red off-track spikes across all ${n} turns and all 3 lenses.`
+            : `Takeaway: ${redCount} off-track cell${redCount === 1 ? "" : "s"} spotted across ${n} turns × 3 lenses — click any red or amber cell to inspect that turn.`;
+        }
       }
 
       function renderTopHabitsChart(turn) {
@@ -1986,18 +2298,31 @@
         const allItems = dd.groups.flatMap((g) => g.signals).sort((a, b) => b.abs_z - a.abs_z).slice(0, 5);
         if (!allItems.length) return;
 
-        const labelX = 12, barX = 270, barMaxW = 340, rowH = 27;
+        const W = getChartWidth(svg, 560), H = 154;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const labelX = 10;
+        const barX = Math.min(220, Math.round(W * 0.40));
+        const rightPad = Math.min(118, Math.round(W * 0.24));
+        const barMaxW = Math.max(80, W - barX - rightPad);
+        const maxChars = Math.max(16, Math.floor((barX - 18) / 6.3));
+        const rowH = 27;
+
         allItems.forEach((s, idx) => {
           const y = 14 + idx * rowH;
-          const shortLabel = s.plain_label.length > 34 ? `${s.plain_label.slice(0, 32)}…` : s.plain_label;
-          addSvg(svg, "text", { x: labelX, y: y + 13, fill: "var(--fg-1)", "font-size": 11.5 }, shortLabel);
+          const shortLabel = s.plain_label.length > maxChars ? `${s.plain_label.slice(0, maxChars - 1)}…` : s.plain_label;
+          addSvg(svg, "text", { x: labelX, y: y + 13, fill: "var(--fg-1)", "font-size": 11 }, shortLabel);
           addSvg(svg, "rect", { x: barX, y: y + 2, width: barMaxW, height: 13, rx: 6, fill: "var(--bg-3)" });
           const fillW = Math.max(4, Math.min(1, s.abs_z / 4.0) * barMaxW);
           const col = s.task_expected ? "var(--ok)" : (s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.2 ? "var(--warn)" : "var(--accent)"));
           addSvg(svg, "rect", { x: barX, y: y + 2, width: fillW.toFixed(1), height: 13, rx: 6, fill: col });
-          const tag = s.task_expected ? "Expected for task" : (s.z_score >= 0 ? "Higher than usual" : "Lower than usual");
-          addSvg(svg, "text", { x: barX + barMaxW + 10, y: y + 13, fill: col, "font-size": 11, "font-weight": 600 }, tag);
+          const tag = s.task_expected ? "Expected" : (s.z_score >= 0 ? "Higher" : "Lower");
+          addSvg(svg, "text", { x: barX + barMaxW + 8, y: y + 12, fill: col, "font-size": 10.5, "font-weight": 600 }, `${tag} (${s.variance_share_pct.toFixed(0)}%)`);
         });
+
+        if (els.topHabitsTakeaway) {
+          const top = allItems[0];
+          els.topHabitsTakeaway.textContent = `Takeaway: Top shifted habit is "${top.plain_label}" (${top.variance_share_pct.toFixed(0)}% of this turn's shift${top.task_expected ? ", expected for this task" : ""}).`;
+        }
       }
 
       function setLens(nextLens) {
@@ -2026,27 +2351,43 @@
         const svg = els.groupShareChart;
         if (!svg || !dd) return;
         svg.innerHTML = "";
+        const W = getChartWidth(svg, 560);
         const rowH = 22;
         const dynH = Math.max(106, dd.groups.length * rowH + 22);
-        svg.setAttribute("viewBox", `0 0 760 ${dynH}`);
+        svg.setAttribute("viewBox", `0 0 ${W} ${dynH}`);
         svg.style.height = `${dynH}px`;
-        const barX = 240, barW = 410;
+        const barX = Math.min(200, Math.round(W * 0.38));
+        const rightPad = Math.min(108, Math.round(W * 0.22));
+        const barW = Math.max(70, W - barX - rightPad);
+        const maxChars = Math.max(14, Math.floor((barX - 16) / 6.3));
+
+        let topG = dd.groups[0];
         dd.groups.forEach((g, idx) => {
+          if (topG && g.group_share_pct > topG.group_share_pct) topG = g;
           const y = 12 + idx * rowH;
           const col = g.stream === "linguistic" || g.stream === "prompt" ? "var(--accent)" : (g.stream === "alignment" ? "var(--warn)" : "var(--ok)");
-          addSvg(svg, "text", { x: 10, y: y + 12, fill: "var(--fg-1)", "font-size": 11 }, g.label);
+          const lbl = g.label.length > maxChars ? g.label.slice(0, maxChars - 1) + "…" : g.label;
+          addSvg(svg, "text", { x: 8, y: y + 12, fill: "var(--fg-1)", "font-size": 10.5 }, lbl);
           addSvg(svg, "rect", { x: barX, y: y + 2, width: barW, height: 12, rx: 5, fill: "var(--bg-3)" });
           const pct = Math.max(0, Math.min(100, Number(g.group_share_pct || 0)));
           addSvg(svg, "rect", { x: barX, y: y + 2, width: Math.max(3, (pct / 100) * barW).toFixed(1), height: 12, rx: 5, fill: col });
           const tag = g.stream === "linguistic" ? "Words" : (g.stream === "action" ? "Actions" : (g.stream === "prompt" ? "Prompt" : "Task"));
-          addSvg(svg, "text", { x: barX + barW + 8, y: y + 12, fill: "var(--fg-2)", "font-size": 11 }, `${pct.toFixed(1)}% (${tag})`);
+          addSvg(svg, "text", { x: barX + barW + 6, y: y + 12, fill: "var(--fg-2)", "font-size": 10.5 }, `${pct.toFixed(0)}% (${tag})`);
         });
+        if (els.groupShareTakeaway && topG) {
+          els.groupShareTakeaway.textContent = `Takeaway: "${topG.label.replace(/^\d+\.\s*/, "")}" accounts for the largest share (${topG.group_share_pct.toFixed(1)}%) of this turn's shift.`;
+        }
       }
 
       function renderMathWaterfallChart(turn) {
         const svg = els.mathWaterfallChart;
         if (!svg) return;
         svg.innerHTML = "";
+        const W = getChartWidth(svg, 560), H = 170, padL = 38, padR = 14, padT = 20, padB = 30;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const innerW = W - padL - padR, innerH = H - padT - padB;
+        const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * innerH;
+
         if (state.lens === "prompt" || state.lens === "prompt_vs_task") {
           const isPrompt = state.lens === "prompt";
           const view = isPrompt ? (turn.prompt_view || {}) : (turn.align_view || {});
@@ -2056,32 +2397,34 @@
           const sLlm = fusion.s_llm !== null && fusion.s_llm !== undefined ? Number(fusion.s_llm) : null;
           const sFused = Number(fusion.fused_score ?? view.score ?? sStat);
           const wLlm = Number(fusion.w_llm ?? 0.0);
-          const W = 760, H = 165, padL = 42, padR = 16, padT = 18, padB = 30;
-          const innerW = W - padL - padR, innerH = H - padT - padB;
-          const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * innerH;
           for (const g of [0.0, 0.42, 0.65, 1.0]) {
             const y = yFor(g);
             addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
-            addSvg(svg, "text", { x: 6, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, `${Math.round(g * 100)}%`);
+            addSvg(svg, "text", { x: 4, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, `${Math.round(g * 100)}%`);
           }
           const cVal = isPrompt ? Number(mb.chi2_prompt ?? 0) : Number(mb.chi2_align ?? 0);
           const bars = [
-            { label: "Pattern Check", start: 0, end: cVal, col: "var(--accent)" },
-            { label: "Automated Score", start: 0, end: sStat, col: "var(--warn)" },
-            { label: sLlm !== null ? `AI Review (${Math.round(wLlm * 100)}%)` : "AI Reviewer", start: 0, end: sLlm !== null ? sLlm : 0, col: "#9b72cf" },
-            { label: "Final Score", start: 0, end: sFused, col: sFused >= 0.65 ? "var(--danger)" : (sFused >= 0.42 ? "var(--warn)" : "var(--ok)") },
+            { label: "Pattern", start: 0, end: cVal, col: "var(--accent)" },
+            { label: "Automated", start: 0, end: sStat, col: "var(--warn)" },
+            { label: sLlm !== null ? `AI (${Math.round(wLlm * 100)}%)` : "AI Review", start: 0, end: sLlm !== null ? sLlm : 0, col: "#9b72cf" },
+            { label: "Final", start: 0, end: sFused, col: sFused >= 0.65 ? "var(--danger)" : (sFused >= 0.42 ? "var(--warn)" : "var(--ok)") },
           ];
           const slotW = innerW / bars.length;
-          const bW = Math.min(82, slotW * 0.56);
+          const bW = Math.min(74, slotW * 0.56);
           bars.forEach((b, idx) => {
             const cx = padL + idx * slotW + slotW / 2;
             const yTop = yFor(Math.min(1, Math.max(0, b.end)));
             const yBot = yFor(0);
-            addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: Math.max(3, yBot - yTop).toFixed(1), rx: 4, fill: b.col });
-            addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, (b.label.startsWith("AI Review") && sLlm === null) ? "Off" : `${Math.round(b.end * 100)}%`);
+            addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: Math.max(3, yBot - yTop).toFixed(1), rx: 5, fill: b.col });
+            addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, (b.label.startsWith("AI") && sLlm === null) ? "Off" : `${Math.round(b.end * 100)}%`);
             addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "var(--fg-2)", "font-size": 10.5, "text-anchor": "middle" }, b.label);
           });
           if (els.mathWfLensTitle) els.mathWfLensTitle.textContent = isPrompt ? "User Prompt Score Breakdown" : "Prompt vs Task Score Breakdown";
+          if (els.waterfallTakeaway) {
+            els.waterfallTakeaway.textContent = sLlm !== null
+              ? `Takeaway: Automated score (${Math.round(sStat * 100)}%) and AI Reviewer (${Math.round(sLlm * 100)}%) blended into a final score of ${Math.round(sFused * 100)}%.`
+              : `Takeaway: Automated check produced ${Math.round(sStat * 100)}% (AI Reviewer is off — click "Run AI Reviewer on Turn" to blend a second opinion).`;
+          }
           return;
         }
         if (els.mathWfLensTitle) els.mathWfLensTitle.textContent = "Raw vs. Task-Adjusted Score Breakdown";
@@ -2093,42 +2436,43 @@
         const adjD = Number(mb.task_adjusted_drift_score ?? turn.unified_drift_score ?? rawD);
         const deltaAdj = adjD - rawD;
 
-        const W = 760, H = 165, padL = 42, padR = 16, padT = 18, padB = 30;
-        const innerW = W - padL - padR;
-        const innerH = H - padT - padB;
-        const yFor = (v) => padT + (1 - Math.max(0, Math.min(1, v))) * innerH;
-
         for (const g of [0.0, 0.42, 0.65, 1.0]) {
           const y = yFor(g);
           addSvg(svg, "line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--bd-1)", "stroke-dasharray": g > 0 && g < 1 ? "3 3" : "none", "stroke-width": 1 });
-          addSvg(svg, "text", { x: 6, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, `${Math.round(g * 100)}%`);
+          addSvg(svg, "text", { x: 4, y: y + 4, fill: "var(--fg-3)", "font-size": 10 }, `${Math.round(g * 100)}%`);
         }
 
         const bars = [
-          { label: "Base Combined", start: 0, end: rawNoisyOr, col: "var(--accent)" },
-          { label: "+Mismatch", start: rawNoisyOr, end: Math.min(1, rawNoisyOr + rawDisc), col: "var(--warn)" },
-          { label: "+Goal Shift", start: Math.min(1, rawNoisyOr + rawDisc), end: rawD, col: "#9b72cf" },
-          { label: "Raw Score", start: 0, end: rawD, col: "var(--danger)" },
-          { label: "Task Adjust", start: Math.min(rawD, adjD), end: Math.max(rawD, adjD), col: deltaAdj <= 0 ? "var(--ok)" : "var(--danger)" },
-          { label: "Final Score", start: 0, end: adjD, col: adjD >= 0.65 ? "var(--danger)" : (adjD >= 0.42 ? "var(--warn)" : "var(--ok)") },
+          { label: "Base", start: 0, end: rawNoisyOr, col: "var(--accent)" },
+          { label: "+Gap", start: rawNoisyOr, end: Math.min(1, rawNoisyOr + rawDisc), col: "var(--warn)" },
+          { label: "+Goal", start: Math.min(1, rawNoisyOr + rawDisc), end: rawD, col: "#9b72cf" },
+          { label: "Raw", start: 0, end: rawD, col: "var(--danger)" },
+          { label: "Task Adj", start: Math.min(rawD, adjD), end: Math.max(rawD, adjD), col: deltaAdj <= 0 ? "var(--ok)" : "var(--danger)" },
+          { label: "Final", start: 0, end: adjD, col: adjD >= 0.65 ? "var(--danger)" : (adjD >= 0.42 ? "var(--warn)" : "var(--ok)") },
         ];
         const slotW = innerW / bars.length;
-        const bW = Math.min(72, slotW * 0.58);
+        const bW = Math.min(62, slotW * 0.58);
         bars.forEach((b, idx) => {
           const cx = padL + idx * slotW + slotW / 2;
           const yTop = yFor(Math.min(1, Math.max(0, b.end)));
           const yBot = yFor(Math.min(1, Math.max(0, b.start)));
           const h = Math.max(3, yBot - yTop);
-          addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: h.toFixed(1), rx: 4, fill: b.col });
-          addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700, "text-anchor": "middle" }, b.label === "Task Adjust" ? `${deltaAdj >= 0 ? "+" : ""}${Math.round(deltaAdj * 100)}%` : `${Math.round(b.end * 100)}%`);
-          addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "var(--fg-2)", "font-size": 10.5, "text-anchor": "middle" }, b.label);
+          addSvg(svg, "rect", { x: (cx - bW / 2).toFixed(1), y: yTop.toFixed(1), width: bW.toFixed(1), height: h.toFixed(1), rx: 5, fill: b.col });
+          addSvg(svg, "text", { x: cx.toFixed(1), y: Math.max(12, yTop - 4).toFixed(1), fill: "var(--fg-1)", "font-size": 10, "font-weight": 700, "text-anchor": "middle" }, b.label === "Task Adj" ? `${deltaAdj >= 0 ? "+" : ""}${Math.round(deltaAdj * 100)}%` : `${Math.round(b.end * 100)}%`);
+          addSvg(svg, "text", { x: cx.toFixed(1), y: H - 8, fill: "var(--fg-2)", "font-size": 10, "text-anchor": "middle" }, b.label);
         });
+        if (els.waterfallTakeaway) {
+          els.waterfallTakeaway.textContent = deltaAdj < -0.02
+            ? `Takeaway: Raw score was ${Math.round(rawD * 100)}%, discounted by ${Math.round(Math.abs(deltaAdj) * 100)}% for expected task habits to a final score of ${Math.round(adjD * 100)}%.`
+            : `Takeaway: Combined base (${Math.round(rawNoisyOr * 100)}%) + mismatch/goal adjustments produced a final score of ${Math.round(adjD * 100)}%.`;
+        }
       }
 
       function renderChart(turns, changePoints) {
         const svg = els.driftChart;
         svg.innerHTML = "";
-        const W = 760, H = 200, padL = 36, padR = 16, padT = 14, padB = 24;
+        const W = getChartWidth(svg, 560), H = 200, padL = 36, padR = 14, padT = 14, padB = 24;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         const innerW = W - padL - padR;
         const innerH = H - padT - padB;
         const n = turns.length;
@@ -2199,6 +2543,13 @@
             renderSelectedTurnViews();
           });
         });
+
+        if (els.timelineTakeaway) {
+          const cpN = (changePoints || []).length;
+          els.timelineTakeaway.textContent = cpN > 0
+            ? `Takeaway: ${cpN} sudden turning point${cpN === 1 ? "" : "s"} detected across ${n} turns — click any pill above or dot on the line to jump right to it.`
+            : `Takeaway: No sudden turning points detected across ${n} turns — progression has been smooth.`;
+        }
       }
 
       function renderDrilldown(turn) {
@@ -2513,6 +2864,7 @@
 
         renderStoryPanel(turn, journey);
         renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
+        renderTriOverlayChart(report.turns || []);
 
         // Level 2: Plain-English 3 steps + Lens-Aware Comparison & Top Habits charts
         const lensSigCount = state.lens === "prompt" ? "16" : (state.lens === "prompt_vs_task" ? "14" : "34");
@@ -2534,6 +2886,7 @@
           els.l2WvaBody.textContent = `${plain.necessity_reason ? plain.necessity_reason + " " : ""}${plain.words_vs_actions_detail || ""} (${plain.shift_status || "Steady"}).`;
         }
         renderWordsVsActionsChart(turn);
+        renderHabitRadarChart(turn);
         renderTopHabitsChart(turn);
 
         els.l2Causes.innerHTML = "";
@@ -2574,6 +2927,7 @@
           }
           els.l3GroupTurnNum = document.getElementById("l3GroupTurnNum");
           els.l3TurnNum = document.getElementById("l3TurnNum");
+          renderHealthHeatmapChart(report.turns || []);
           renderChart(report.turns || [], lensCps);
           els.cpBar.innerHTML = "";
           lensCps.forEach((cp) => {
@@ -2924,6 +3278,16 @@
         refreshDashboard(pid || "", cid || "");
       });
 
+      if (typeof ResizeObserver !== "undefined" && els.mainView) {
+        let resizeTimer = null;
+        const ro = new ResizeObserver(() => {
+          if (!state.report) return;
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => renderSelectedTurnViews(), 80);
+        });
+        ro.observe(els.mainView);
+      }
+
       async function init() {
         renderBreadcrumbs();
         if (window.parent === window) {
@@ -2933,7 +3297,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.2.0" },
+            appInfo: { name: "Thought Drift", version: "3.3.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

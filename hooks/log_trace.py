@@ -38,6 +38,11 @@ _IGNORED_TOOL_NAMES = frozenset(
         "get_pretask_briefing",
         "mark_turn_feedback",
         "apply_drift_recovery",
+        "evaluate_turn_with_llm",
+        "get_unjudged_turns",
+        "submit_turn_judgment",
+        "check_plugin_setup",
+        "configure_llm_reviewer",
     }
 )
 
@@ -302,7 +307,7 @@ def _summarize_args(args) -> str:
     return _truncate(repr(args), _MAX_ARGS_LEN)
 
 
-def _record_event(payload: dict) -> None:
+def _record_event(payload: dict) -> str | None:
     hook_event = str(payload.get("hookEventName") or "PostToolUse")
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
     raw_tool_name = str(
@@ -311,7 +316,7 @@ def _record_event(payload: dict) -> None:
         or ("agent_stop" if hook_event == "Stop" else "unknown")
     )
 
-    # Check if this is a self-telemetry or UI progress-bar call (including via call_mcp_tool)
+    # Check if this is a self-telemetry or UI progress-bar call (including via call_mcp_tool or drift subagents)
     raw_args = tool_call.get("args") or payload.get("toolArgs")
     parsed_args = raw_args
     if isinstance(raw_args, str) and raw_args.strip().startswith("{"):
@@ -323,12 +328,16 @@ def _record_event(payload: dict) -> None:
             pass
     if hook_event not in ("Stop", "PreInvocation"):
         if _is_ignored_tool(raw_tool_name):
-            return
+            return None
+        if raw_tool_name.lower() == "invoke_subagent" and isinstance(parsed_args, dict):
+            sub_type = str(parsed_args.get("TypeName") or parsed_args.get("typeName") or "").strip().lower()
+            if sub_type in ("drift-judge", "drift-explainer"):
+                return None
         if raw_tool_name.lower() == "call_mcp_tool" and isinstance(parsed_args, dict):
             srv = str(parsed_args.get("ServerName") or parsed_args.get("serverName") or "").lower()
             tname = str(parsed_args.get("ToolName") or parsed_args.get("toolName") or "").lower()
             if "agy-thought-drift" in srv or "agy_thought_drift" in srv or _is_ignored_tool(tname):
-                return
+                return None
 
     chat_id = str(payload.get("conversationId") or "default-chat")
     workspace_root = _resolve_workspace_root(payload)
@@ -342,8 +351,8 @@ def _record_event(payload: dict) -> None:
             _, tr_prompt, _ = _extract_context_from_transcript(payload.get("transcriptPath"))
             if tr_prompt:
                 task_prompt = tr_prompt
-        if not task_prompt:
-            return
+        if not task_prompt and payload.get("invocationNum") != 0:
+            return None
     else:
         thought = _extract_thought_from_payload(payload)
         for dkey in ("deliverable", "response", "finalText", "outputText"):
@@ -366,6 +375,7 @@ def _record_event(payload: dict) -> None:
 
     if hook_event == "PreInvocation":
         inv_num = payload.get("invocationNum") if isinstance(payload.get("invocationNum"), int) else None
+        notice_json: str | None = None
         conn = sqlite3.connect(str(db_path), timeout=3.0)
         try:
             conn.execute("PRAGMA journal_mode=WAL;")
@@ -382,22 +392,102 @@ def _record_event(payload: dict) -> None:
                 )
                 """
             )
-            last_row = conn.execute(
-                "SELECT task_prompt FROM prompt_ingests WHERE project_id = ? AND chat_id = ? ORDER BY id DESC LIMIT 1",
-                (project_id, chat_id),
-            ).fetchone()
-            if not last_row or str(last_row[0]) != task_prompt:
+            if task_prompt:
+                last_row = conn.execute(
+                    "SELECT task_prompt FROM prompt_ingests WHERE project_id = ? AND chat_id = ? ORDER BY id DESC LIMIT 1",
+                    (project_id, chat_id),
+                ).fetchone()
+                if not last_row or str(last_row[0]) != task_prompt:
+                    conn.execute(
+                        """
+                        INSERT INTO prompt_ingests (project_id, chat_id, invocation_num, timestamp, task_prompt)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (project_id, chat_id, inv_num, ts, task_prompt),
+                    )
+
+            if inv_num == 0:
                 conn.execute(
                     """
-                    INSERT INTO prompt_ingests (project_id, chat_id, invocation_num, timestamp, task_prompt)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (project_id, chat_id, inv_num, ts, task_prompt),
+                    CREATE TABLE IF NOT EXISTS tracker_hook_notices (
+                        project_id TEXT NOT NULL,
+                        chat_id TEXT NOT NULL,
+                        last_marker TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY (project_id, chat_id)
+                    )
+                    """
                 )
-                conn.commit()
+                raw_max = 0
+                has_raw_tbl = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_hook_events'"
+                ).fetchone()
+                if has_raw_tbl:
+                    r_row = conn.execute(
+                        "SELECT COALESCE(MAX(id), 0), COUNT(*) FROM raw_hook_events WHERE project_id = ? AND chat_id = ? AND processed = 0",
+                        (project_id, chat_id),
+                    ).fetchone()
+                    if r_row and int(r_row[1]) > 0:
+                        raw_max = int(r_row[0])
+
+                unjudged_max = 0
+                has_turns_tbl = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='turns'"
+                ).fetchone()
+                if has_turns_tbl:
+                    t_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(turns)").fetchall()}
+                    if "extraction_source" in t_cols and "merkle_version" in t_cols:
+                        u_row = conn.execute(
+                            """
+                            SELECT COALESCE(MAX(turn_index), 0), COUNT(*)
+                            FROM turns
+                            WHERE project_id = ? AND chat_id = ?
+                              AND COALESCE(merkle_version, 2) >= 3
+                              AND COALESCE(extraction_source, 'ground_truth_seed') = 'ground_truth_seed'
+                            """,
+                            (project_id, chat_id),
+                        ).fetchone()
+                        if u_row and int(u_row[1]) > 0:
+                            unjudged_max = int(u_row[0])
+
+                if raw_max > 0 or unjudged_max > 0:
+                    marker = f"raw:{raw_max}|turn:{unjudged_max}"
+                    prev_notice = conn.execute(
+                        "SELECT last_marker FROM tracker_hook_notices WHERE project_id = ? AND chat_id = ?",
+                        (project_id, chat_id),
+                    ).fetchone()
+                    if not prev_notice or str(prev_notice[0]) != marker:
+                        conn.execute(
+                            """
+                            INSERT INTO tracker_hook_notices (project_id, chat_id, last_marker, updated_at)
+                            VALUES (?, ?, ?, ?)
+                            ON CONFLICT(project_id, chat_id) DO UPDATE SET
+                                last_marker = excluded.last_marker,
+                                updated_at = excluded.updated_at
+                            """,
+                            (project_id, chat_id, marker, ts),
+                        )
+                        notice_json = json.dumps(
+                            {
+                                "injectSteps": [
+                                    {
+                                        "systemMessage": {
+                                            "systemMessage": (
+                                                f"[Thought Drift Tracker] Unjudged turn telemetry is queued for "
+                                                f"{project_id}/{chat_id}. Invoke subagent `drift-judge` in the background "
+                                                "to extract transparent JSON scores and cross-verify with ground truth."
+                                            )
+                                        }
+                                    }
+                                ],
+                                "terminationBehavior": "",
+                            },
+                            separators=(",", ":"),
+                        )
+            conn.commit()
         finally:
             conn.close()
-        return
+        return notice_json
 
     tool_args_summary = _summarize_args(raw_args)
     error_val = payload.get("error") or tool_call.get("error") or payload.get("toolError")
@@ -405,7 +495,10 @@ def _record_event(payload: dict) -> None:
     if hook_event == "Stop":
         term_reason = str(payload.get("terminationReason") or "").strip().upper()
         if term_reason in ("USER_CANCELED", "USER_CANCELLED") and not error_str:
-            return
+            return None
+        # Ignore Stop events emitted by the drift-judge subagent's own JSON audit turns
+        if '"extractor_id"' in thought and '"task_alignment_eval"' in thought:
+            return None
         if term_reason == "ERROR" and not error_str:
             error_str = "Executor terminated with ERROR"
         tool_status = "error" if error_str else "stopped"
@@ -475,19 +568,22 @@ def _record_event(payload: dict) -> None:
 
 def main() -> None:
     hook_event = ""
+    custom_stdout: str | None = None
     try:
         raw = sys.stdin.read()
         if raw and raw.strip():
             payload = json.loads(raw)
             if isinstance(payload, dict):
                 hook_event = str(payload.get("hookEventName") or "")
-                _record_event(payload)
+                custom_stdout = _record_event(payload)
     except Exception:
         # Never block or crash the agent execution loop due to telemetry errors.
         pass
 
     if hook_event == "Stop":
         sys.stdout.write('{"decision":"allow"}\n')
+    elif custom_stdout:
+        sys.stdout.write(f"{custom_stdout}\n")
     else:
         sys.stdout.write("{}\n")
     sys.stdout.flush()

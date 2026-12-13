@@ -843,6 +843,226 @@
     .verdict-badge.partial { color: var(--warn); }
     .verdict-badge.omitted, .verdict-badge.violated { color: var(--danger); }
     .mono-pre { background: var(--bg-1); border: 1px solid var(--bd-1); border-radius: 6px; padding: 8px; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
+
+    /* v3.6.0 Macro-to-Micro Storytelling Chrome & Responsive Grids */
+    .chapter-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 8px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+    }
+    .scrubber-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-md);
+    }
+    .scrubber-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .scrubber-btn {
+      padding: 4px 9px;
+      font-size: 11.5px;
+      border-radius: var(--md-shape-sm);
+    }
+    .scrubber-slider-wrap {
+      flex: 1 1 140px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 120px;
+    }
+    .scrubber-slider-wrap input[type="range"] {
+      flex: 1;
+      padding: 0;
+      border: none;
+      background: transparent;
+      accent-color: var(--md-sys-color-primary);
+      cursor: pointer;
+    }
+    .scrubber-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+      white-space: nowrap;
+    }
+    .scrubber-jumps {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .jump-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-warn-container);
+      color: var(--warn);
+      border: 1px solid transparent;
+    }
+    .jump-chip.break {
+      background: var(--md-sys-color-error-container);
+      color: var(--danger);
+    }
+    .vitals-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .vital-chip {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--fg-2);
+    }
+    .vital-chip strong { color: var(--fg-1); }
+    .cause-grid-2col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 780px) {
+      .cause-grid-2col { grid-template-columns: 1fr; }
+    }
+    .behavior-meter {
+      height: 5px;
+      border-radius: 3px;
+      background: var(--bg-3);
+      overflow: hidden;
+      margin: 5px 0 4px 0;
+    }
+    .behavior-meter-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--accent);
+    }
+    .behavior-chip.active .behavior-meter-fill { background: var(--warn); }
+    .turn-reader-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .reader-card {
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-sm);
+      padding: 11px 13px;
+    }
+    .reader-kicker {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+    .reader-body {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--fg-1);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .tool-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 4px 9px;
+      border-radius: var(--md-shape-sm);
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      color: var(--fg-1);
+    }
+    .tool-chip.ok { border-color: var(--ok); }
+    .tool-chip.err { border-color: var(--danger); color: var(--danger); }
+    .trans-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 8px 0;
+    }
+    .trans-tab-btn {
+      font-size: 11.5px;
+      padding: 5px 12px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--fg-2);
+    }
+    .trans-tab-btn.active {
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      border-color: var(--md-sys-color-primary);
+      font-weight: 600;
+    }
+    .trans-code-box {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-shape-sm);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.48;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--fg-1);
+    }
+    .gt-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: var(--md-shape-full);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .gt-badge.verified { background: var(--md-sys-color-ok-container); color: var(--ok); }
+    .gt-badge.blended { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+    .gt-badge.clamped { background: var(--md-sys-color-error-container); color: var(--danger); }
+    .gt-badge.seed { background: var(--md-sys-color-surface-container-high); color: var(--fg-2); }
+    .sr-only-lens {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
   </style>
 </head>
 <body>
@@ -934,60 +1154,83 @@
   <div id="emptyState" class="empty-state">Connecting to Thought Drift telemetry…</div>
 
   <div id="mainView" style="display:none;">
-    <div id="lensSwitcher" class="lens-bar" role="tablist" aria-label="Drift Lens Switcher">
+    <!-- Accessible lens buttons synced with unified 3-Lens Radial Strip -->
+    <div id="lensSwitcher" class="sr-only-lens" role="tablist" aria-label="Drift Lens Switcher">
       <button id="lensThoughtBtn" class="lens-btn active" type="button">Planner Thought (34D)</button>
       <button id="lensPromptBtn" class="lens-btn" type="button">User Prompt (16D)</button>
       <button id="lensAlignBtn" class="lens-btn" type="button">Prompt vs Task (14D + LLM)</button>
     </div>
 
-    <!-- LEVEL 1: ULTRA-CALM 3-ITEM OVERVIEW -->
-    <div id="level1">
-      <div id="triHealthStrip" class="tri-strip">
-        <button id="triThoughtCard" class="tri-card on_track active" type="button">
-          <div class="tri-ring-wrap">
-            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
-              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
-              <circle id="triThoughtArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
-            </svg>
-            <div id="triThoughtVal" class="tri-ring-center">0%</div>
-          </div>
-          <div class="tri-meta">
-            <div class="tri-kicker">Planner Thought</div>
-            <div id="triThoughtSub" class="tri-sub">On Track</div>
-          </div>
-        </button>
-        <button id="triPromptCard" class="tri-card on_track" type="button">
-          <div class="tri-ring-wrap">
-            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
-              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
-              <circle id="triPromptArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
-            </svg>
-            <div id="triPromptVal" class="tri-ring-center">0%</div>
-          </div>
-          <div class="tri-meta">
-            <div class="tri-kicker">User Prompt</div>
-            <div id="triPromptSub" class="tri-sub">Steady continuation</div>
-          </div>
-        </button>
-        <button id="triAlignCard" class="tri-card on_track" type="button">
-          <div class="tri-ring-wrap">
-            <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
-              <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
-              <circle id="triAlignArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
-            </svg>
-            <div id="triAlignVal" class="tri-ring-center">0%</div>
-          </div>
-          <div class="tri-meta">
-            <div class="tri-kicker">Prompt vs Task</div>
-            <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
-          </div>
-        </button>
-      </div>
+    <!-- GLOBAL UNIFIED 3-LENS STORY SELECTOR -->
+    <div id="triHealthStrip" class="tri-strip">
+      <button id="triThoughtCard" class="tri-card on_track active" type="button">
+        <div class="tri-ring-wrap">
+          <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+            <circle id="triThoughtArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+          </svg>
+          <div id="triThoughtVal" class="tri-ring-center">0%</div>
+        </div>
+        <div class="tri-meta">
+          <div class="tri-kicker">Planner Thought · 34D</div>
+          <div id="triThoughtSub" class="tri-sub">On Track</div>
+        </div>
+      </button>
+      <button id="triPromptCard" class="tri-card on_track" type="button">
+        <div class="tri-ring-wrap">
+          <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+            <circle id="triPromptArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+          </svg>
+          <div id="triPromptVal" class="tri-ring-center">0%</div>
+        </div>
+        <div class="tri-meta">
+          <div class="tri-kicker">User Prompt · 16D</div>
+          <div id="triPromptSub" class="tri-sub">Steady continuation</div>
+        </div>
+      </button>
+      <button id="triAlignCard" class="tri-card on_track" type="button">
+        <div class="tri-ring-wrap">
+          <svg class="tri-ring-svg" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="tri-ring-track" cx="26" cy="26" r="22"></circle>
+            <circle id="triAlignArc" class="tri-ring-arc" cx="26" cy="26" r="22"></circle>
+          </svg>
+          <div id="triAlignVal" class="tri-ring-center">0%</div>
+        </div>
+        <div class="tri-meta">
+          <div class="tri-kicker">Prompt vs Task · 14D</div>
+          <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
+        </div>
+      </button>
+    </div>
 
+    <!-- PERSISTENT TURN STORY SCRUBBER BAR (ALL 4 CHAPTERS) -->
+    <div id="turnScrubberBar" class="scrubber-bar" aria-label="Turn Story Scrubber">
+      <div class="scrubber-nav">
+        <button id="scrubStartBtn" class="scrubber-btn" type="button" title="Jump to Turn 1">⏮</button>
+        <button id="scrubPrevBtn" class="scrubber-btn" type="button" title="Previous Turn">◀</button>
+      </div>
+      <div class="scrubber-slider-wrap">
+        <input id="turnScrubberRange" type="range" min="1" max="1" value="1" aria-label="Scrub conversation turns" />
+      </div>
+      <div class="scrubber-nav">
+        <button id="scrubNextBtn" class="scrubber-btn" type="button" title="Next Turn">▶</button>
+        <button id="scrubLatestBtn" class="scrubber-btn" type="button" title="Jump to Latest Turn">⏭</button>
+      </div>
+      <span id="scrubberTurnPill" class="scrubber-pill">Turn -</span>
+      <div class="scrubber-jumps">
+        <button id="scrubOnsetBtn" class="jump-chip" type="button" style="display:none;">⚡ Root Trigger</button>
+        <button id="scrubBreakBtn" class="jump-chip break" type="button" style="display:none;">⚑ Turning Point</button>
+      </div>
+    </div>
+
+    <!-- CHAPTER 1: THE STORY (MACRO — PROJECT LINEAGE -> 3-ACT STORY -> CONVERSATION HORIZON) -->
+    <div id="level1">
       <div id="calmCard" class="calm-card on_track">
         <div id="calmPill" class="status-pill">ON TRACK</div>
         <div id="calmTitle" class="calm-title">Everything looks steady</div>
         <div id="calmDesc" class="calm-desc">Loading status...</div>
+        <div id="sessionVitalsStrip" class="vitals-strip"></div>
 
         <!-- Off-track progressive 2-button recovery -->
         <div id="offTrackActions" style="display:none;">
@@ -1038,10 +1281,23 @@
         </div>
       </div>
 
-      <!-- LEVEL 1 STORY PANEL: INITIAL THOUGHT -> TURNING POINT -> CONCLUDED + WHY -->
+      <!-- MACRO CONTEXT: CROSS-CHAT & OLD-MEMORY PROJECT LINEAGE -->
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <span class="chapter-badge">Chapter Context</span>
+            <div class="panel-title" style="margin-top:4px;">Prior Project Chats &amp; Old-Memory Lineage</div>
+          </div>
+        </div>
+        <div class="chart-sub">Shows how earlier project conversations and archived/rejected memories connect to this session — click any node to jump.</div>
+        <svg id="memoryLineageChart" class="svg-viz" style="height:118px;"></svg>
+        <div id="memoryLineageTakeaway" class="chart-takeaway">-</div>
+      </div>
+
+      <!-- 3-ACT CONVERSATION STORYBOARD: INITIAL THOUGHT -> TURNING POINT -> CONCLUDED + WHY -->
       <div id="storyPanel" class="story-panel">
         <div class="story-head">
-          <div class="story-title">Thought Story: Initial Thought → What It Concluded</div>
+          <div class="story-title">Conversation Story: Act 1 (Start) → Act 2 (Shift) → Act 3 (Conclusion)</div>
           <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
             <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
             <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
@@ -1051,7 +1307,7 @@
         <div class="story-grid">
           <div class="story-card initial">
             <div class="story-kicker">
-              <span>Initial Thought</span>
+              <span>Act 1 · Initial Thought</span>
               <span id="storyStartTurn" class="story-turn-tag">Turn 1</span>
             </div>
             <div id="storyStartGoal" class="story-goal">-</div>
@@ -1062,7 +1318,7 @@
 
           <div id="storyPivotCard" class="story-card pivot" style="display:none;" title="Click to jump to this turning point">
             <div class="story-kicker">
-              <span>Turning Point</span>
+              <span>Act 2 · Turning Point</span>
               <span id="storyPivotTurn" class="story-turn-tag">Turn -</span>
             </div>
             <div id="storyPivotReason" class="story-excerpt">-</div>
@@ -1071,7 +1327,7 @@
 
           <div id="storyConcCard" class="story-card conclusion on_track">
             <div class="story-kicker">
-              <span>What It Concluded</span>
+              <span>Act 3 · What It Concluded</span>
               <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
             </div>
             <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
@@ -1093,67 +1349,44 @@
         </div>
       </div>
 
-      <!-- GRAPH 1 (LEVEL 1): JOURNEY DRIFT AREA GRAPH -->
+      <!-- UNIFIED CONVERSATION HORIZON: ACTIVE STORY CURVE + 3-LENS HEATMAP + COLLAPSIBLE OVERLAY -->
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Session Path: From Initial Thought to Conclusion (Click any dot to inspect)</div>
-          <div class="legend">
-            <span><span class="dot" style="background:#3dd598"></span>On Track (0–42%)</span>
-            <span><span class="dot" style="background:#f6b73c"></span>Quick Check (42–65%)</span>
-            <span><span class="dot" style="background:#ff6b6b"></span>Off Track / Break (65%+)</span>
+          <div class="panel-title">Conversation Horizon: Active Story Curve &amp; 3-Lens Pulse</div>
+          <div class="controls">
+            <button id="toggleTriOverlayBtn" type="button" class="scrubber-btn">Compare 3-Lens Lines</button>
           </div>
         </div>
-        <div class="chart-sub">Tracks how much the active lens shifted on every turn from start to finish.</div>
+        <div class="chart-sub">Top: active lens trajectory from start to finish (click any dot). Bottom: 3-lens health pulse across every turn.</div>
         <svg id="overviewJourneyChart" class="svg-viz" style="height:180px;"></svg>
-        <div id="overviewJourneyTakeaway" class="chart-takeaway">-</div>
-      </div>
+        <div id="overviewJourneyTakeaway" class="chart-takeaway" style="margin-bottom:10px;">-</div>
 
-      <!-- NEW GRAPH (LEVEL 1): TRI-LENS OVERLAY TIMELINE -->
-      <div class="panel">
-        <div class="panel-head">
-          <div class="panel-title">Tri-Lens Overlay: Thought vs. Prompt vs. Task Fidelity</div>
-          <div class="legend">
-            <span><span class="dot" style="background:#adc6ff"></span>Planner Thought</span>
-            <span><span class="dot" style="background:#f8c456"></span>User Prompt</span>
-            <span><span class="dot" style="background:#72dca6"></span>Prompt vs Task</span>
+        <svg id="healthHeatmapChart" class="svg-viz" style="height:98px;"></svg>
+        <div id="heatmapTakeaway" class="chart-takeaway">-</div>
+
+        <div id="triOverlayWrap" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--bd-1);">
+          <div class="panel-head">
+            <div class="panel-title">Tri-Lens Overlay: Thought vs. Prompt vs. Task Fidelity</div>
+            <div class="legend">
+              <span><span class="dot" style="background:#adc6ff"></span>Planner Thought</span>
+              <span><span class="dot" style="background:#f8c456"></span>User Prompt</span>
+              <span><span class="dot" style="background:#72dca6"></span>Prompt vs Task</span>
+            </div>
           </div>
+          <svg id="triOverlayChart" class="svg-viz" style="height:175px;"></svg>
+          <div id="triOverlayTakeaway" class="chart-takeaway">-</div>
         </div>
-        <div class="chart-sub">Plots all 3 drift lenses on the same 0–100% scale so you can immediately see which shift led the others.</div>
-        <svg id="triOverlayChart" class="svg-viz" style="height:175px;"></svg>
-        <div id="triOverlayTakeaway" class="chart-takeaway">-</div>
       </div>
     </div>
 
-    <!-- LEVEL 2: PLAIN-ENGLISH STEP-BY-STEP -->
+    <!-- CHAPTER 2: CAUSES (MESO — CAUSAL CHAIN, MARKOV RHYTHM & TURN BALANCE) -->
     <div id="level2" style="display:none;">
       <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
-        <button id="backTo1Btn" type="button">← Back</button>
+        <button id="backTo1Btn" type="button">← Back to Story</button>
         <span id="l2TurnBadge" class="subtitle">Turn -</span>
       </div>
 
-      <div class="step-card">
-        <div id="l2Step1Num" class="step-num">Step 1 — Words vs. Actions &amp; Steadiness</div>
-        <div id="l2WvaTitle" class="step-title">-</div>
-        <div id="l2WvaBody" class="step-body">-</div>
-        <div class="chart-sub" style="margin-top:6px;">Compares the two main halves of this turn's score side-by-side to spot mismatches.</div>
-        <div style="margin-top:6px;">
-          <svg id="wordsVsActionsChart" class="svg-viz" style="height:108px;"></svg>
-        </div>
-        <div id="wvaTakeaway" class="chart-takeaway">-</div>
-      </div>
-
-      <!-- NEW GRAPH (LEVEL 2): HABIT RADAR / BALANCE WEB -->
-      <div class="step-card">
-        <div class="step-num">Habit Balance Web</div>
-        <div class="step-title">This Turn vs. Your Normal Baseline Shape</div>
-        <div class="chart-sub">The dashed inner ring is your normal project baseline; spikes reaching outward show which habit families pulled this turn off balance.</div>
-        <div style="margin:6px 0 6px 0;">
-          <svg id="habitRadarChart" class="svg-viz" style="height:230px;"></svg>
-        </div>
-        <div id="habitRadarTakeaway" class="chart-takeaway">-</div>
-      </div>
-
-      <!-- NEW GRAPH (LEVEL 2): CAUSAL ROOT-CAUSE CHAIN & 4 BEHAVIORS -->
+      <!-- CAUSAL ROOT-CAUSE CHAIN & 4 BEHAVIORS -->
       <div class="step-card">
         <div class="panel-head" style="margin-bottom:4px;">
           <div>
@@ -1171,67 +1404,103 @@
         <div id="causalChainTakeaway" class="chart-takeaway">-</div>
       </div>
 
-      <!-- NEW GRAPH (LEVEL 2): CROSS-CHAT & OLD-MEMORY LINEAGE TIMELINE -->
-      <div class="step-card">
-        <div class="step-num">Cross-Chat &amp; Old-Memory Lineage</div>
-        <div class="step-title">Prior Chats → Archived Mistakes → This Session</div>
-        <div class="chart-sub">Shows how earlier project chats and rejected/superseded memories connect to this session — click any prior chat node to inspect it.</div>
-        <svg id="memoryLineageChart" class="svg-viz" style="height:118px;"></svg>
-        <div id="memoryLineageTakeaway" class="chart-takeaway">-</div>
+      <!-- WORKFLOW MARKOV TRANSITION MATRIX & LOOP RISK (PROMOTED TO CHAPTER 2) -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Workflow Markov Rhythm &amp; Stuck-Loop Risk</div>
+          <div class="scope-row" role="group" aria-label="Markov Scope">
+            <button id="markovScopeChatBtn" type="button" class="active">This Conversation</button>
+            <button id="markovScopeLineageBtn" type="button">Cross-Chat History</button>
+          </div>
+        </div>
+        <div class="chart-sub">Shows how often the AI moves between Explore, Edit, Verify, Error, and Reason — red cells highlight risky loops above your usual baseline.</div>
+        <svg id="markovFlowChart" class="svg-viz" style="height:185px;"></svg>
+        <div id="markovFlowTakeaway" class="chart-takeaway">-</div>
       </div>
 
-      <div class="step-card">
-        <div class="step-num">Step 2 — What Habits Shifted Most</div>
-        <div class="step-title">Plain-English Visual Breakdown</div>
-        <div class="chart-sub">Ranks the top 5 individual habits that changed most on this turn; green bars are expected for your task type.</div>
-        <div style="margin:6px 0 8px 0;">
-          <svg id="topHabitsChart" class="svg-viz" style="height:154px;"></svg>
-        </div>
-        <div id="topHabitsTakeaway" class="chart-takeaway" style="margin-bottom:8px;">-</div>
-        <div id="l2Causes"></div>
-      </div>
+      <!-- 2-COLUMN TURN BALANCE DIAGNOSTICS -->
+      <div class="cause-grid-2col">
+        <div>
+          <div class="step-card">
+            <div id="l2Step1Num" class="step-num">Step 1 — Words vs. Actions &amp; Steadiness</div>
+            <div id="l2WvaTitle" class="step-title">-</div>
+            <div id="l2WvaBody" class="step-body">-</div>
+            <div style="margin-top:8px;">
+              <svg id="wordsVsActionsChart" class="svg-viz" style="height:108px;"></svg>
+            </div>
+            <div id="wvaTakeaway" class="chart-takeaway">-</div>
+          </div>
 
-      <div class="step-card">
-        <div class="step-num">Step 3 — Teach the Detector</div>
-        <div class="step-title">Was this verdict accurate for you?</div>
-        <div class="controls" style="margin-top:8px;">
-          <button id="tpBtn" class="btn-eradicate" type="button">Yes, it drifted</button>
-          <button id="fpBtn" class="btn-adopt" type="button">No, this was fine</button>
+          <div class="step-card">
+            <div class="step-num">Habit Balance Web</div>
+            <div class="step-title">This Turn vs. Your Normal Baseline Shape</div>
+            <div class="chart-sub">Dashed inner ring = normal baseline; spikes outward show which habit families pulled this turn off balance.</div>
+            <svg id="habitRadarChart" class="svg-viz" style="height:230px;"></svg>
+            <div id="habitRadarTakeaway" class="chart-takeaway">-</div>
+          </div>
         </div>
-        <div id="feedbackStatus" class="subtitle" style="margin-top:6px;"></div>
-      </div>
 
-      <div class="step-card">
-        <div class="step-num">AI Guide</div>
-        <div class="step-body" style="margin-bottom:8px;">Want an interactive walkthrough in chat? Our read-only explainer subagent will walk you through how this started, what it concluded, and why step-by-step.</div>
-        <div class="controls">
-          <button id="askGuidePlainBtn" class="btn-rewind" type="button">Ask AI Guide to explain step-by-step in chat</button>
-          <button id="toLevel3Btn" class="btn-primary" type="button">See session timeline &amp; all 34 signals →</button>
+        <div>
+          <div class="step-card">
+            <div class="step-num">Step 2 — What Habits Shifted Most</div>
+            <div class="step-title">Plain-English Visual Breakdown</div>
+            <div class="chart-sub">Ranks the top 5 individual habits that changed most on this turn; green bars are expected for your task type.</div>
+            <div style="margin:6px 0 8px 0;">
+              <svg id="topHabitsChart" class="svg-viz" style="height:154px;"></svg>
+            </div>
+            <div id="topHabitsTakeaway" class="chart-takeaway" style="margin-bottom:8px;">-</div>
+            <div id="l2Causes"></div>
+          </div>
+
+          <div class="step-card">
+            <div class="step-num">Step 3 — Teach the Detector &amp; AI Guide</div>
+            <div class="step-title">Was this verdict accurate for you?</div>
+            <div class="controls" style="margin-top:8px;">
+              <button id="tpBtn" class="btn-eradicate" type="button">Yes, it drifted</button>
+              <button id="fpBtn" class="btn-adopt" type="button">No, this was fine</button>
+            </div>
+            <div id="feedbackStatus" class="subtitle" style="margin-top:6px;"></div>
+            <div class="controls" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd-1);">
+              <button id="askGuidePlainBtn" class="btn-rewind" type="button">Ask AI Guide to explain step-by-step in chat</button>
+              <button id="toLevel3Btn" class="btn-primary" type="button">See session timeline &amp; all 34 signals →</button>
+            </div>
+            <div id="guidePlainFeedback" class="subtitle" style="margin-top:6px;"></div>
+          </div>
         </div>
-        <div id="guidePlainFeedback" class="subtitle" style="margin-top:6px;"></div>
       </div>
     </div>
 
-    <!-- LEVEL 3: VISUAL EVIDENCE & FULL 34D BREAKDOWN -->
+    <!-- CHAPTER 3: INSPECT (MICRO — STRUCTURED TURN READER -> TIMELINE -> ALL SIGNALS) -->
     <div id="level3" style="display:none;">
       <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
-        <button id="backTo2Btn" type="button">← Back</button>
+        <button id="backTo2Btn" type="button">← Back to Causes</button>
         <button id="toLevel4Btn" class="btn-primary" type="button">See how this score was built →</button>
       </div>
 
-      <!-- NEW GRAPH (LEVEL 3): SESSION HEALTH HEATMAP STRIP -->
+      <!-- STRUCTURED 3-PART TURN STORY READER -->
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Session Health Heatmap Strip (All 3 Lenses × Every Turn)</div>
-          <div class="legend">
-            <span><span class="dot" style="background:#72dca6"></span>On Track</span>
-            <span><span class="dot" style="background:#f8c456"></span>Quick Check</span>
-            <span><span class="dot" style="background:#ffb4ab"></span>Off Track</span>
+          <div id="l3ProfileTitle" class="panel-title">Turn Story Reader &amp; Executed Tools</div>
+          <button id="toggleRawLogBtn" type="button" class="scrubber-btn">Hide Raw Log</button>
+        </div>
+        <div id="turnStoryReader" class="turn-reader-grid">
+          <div class="reader-card">
+            <div class="reader-kicker">User Ask</div>
+            <div id="readerPromptBody" class="reader-body">-</div>
+          </div>
+          <div class="reader-card">
+            <div class="reader-kicker">AI Reasoning</div>
+            <div id="readerThoughtBody" class="reader-body">-</div>
+          </div>
+          <div class="reader-card">
+            <div id="readerToolsKicker" class="reader-kicker">Executed Tools</div>
+            <div id="readerToolsList" class="tool-chip-row"></div>
           </div>
         </div>
-        <div class="chart-sub">One cell per turn across all 3 lenses — click any cell to jump straight to that turn and spot drift clusters at a glance.</div>
-        <svg id="healthHeatmapChart" class="svg-viz" style="height:98px;"></svg>
-        <div id="heatmapTakeaway" class="chart-takeaway">-</div>
+        <div id="rawLogDrawer" style="display:block;padding-top:10px;border-top:1px solid var(--bd-1);">
+          <div id="dnaBars" style="margin-bottom:10px;"></div>
+          <div id="thoughtBox" class="thought-box"></div>
+        </div>
       </div>
 
       <div class="panel">
@@ -1248,20 +1517,6 @@
         <svg id="driftChart" class="chart" style="height:200px;"></svg>
         <div id="cpBar" style="margin-top:8px;"></div>
         <div id="timelineTakeaway" class="chart-takeaway">-</div>
-      </div>
-
-      <!-- NEW GRAPH (LEVEL 3): MARKOV WORKFLOW TRANSITION MATRIX & LOOP RISK -->
-      <div class="panel">
-        <div class="panel-head">
-          <div class="panel-title">Workflow Markov Chain &amp; Stuck-Loop Risk</div>
-          <div class="scope-row" role="group" aria-label="Markov Scope">
-            <button id="markovScopeChatBtn" type="button" class="active">This Conversation</button>
-            <button id="markovScopeLineageBtn" type="button">Cross-Chat History</button>
-          </div>
-        </div>
-        <div class="chart-sub">Shows how often the AI moves between Explore, Edit, Verify, Error, and Reason — red cells highlight risky loops above your usual baseline.</div>
-        <svg id="markovFlowChart" class="svg-viz" style="height:185px;"></svg>
-        <div id="markovFlowTakeaway" class="chart-takeaway">-</div>
       </div>
 
       <div class="panel">
@@ -1289,20 +1544,12 @@
         <div id="integrityBar" class="integrity-bar"></div>
         <div id="drillGroups"></div>
       </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <div id="l3ProfileTitle" class="panel-title">5-Part Behavior Profile &amp; Turn Log</div>
-        </div>
-        <div id="dnaBars" style="margin-bottom:10px;"></div>
-        <div id="thoughtBox" class="thought-box"></div>
-      </div>
     </div>
 
-    <!-- LEVEL 4: MATH DEEP-DIVE -->
+    <!-- CHAPTER 4: PROOF (ATOMIC — WATERFALL, TRUST AUDIT, AI REVIEWER & SCORE RECIPE) -->
     <div id="level4" style="display:none;">
       <div class="controls" style="justify-content:space-between;margin-bottom:10px;">
-        <button id="backTo3Btn" type="button">← Back</button>
+        <button id="backTo3Btn" type="button">← Back to Inspect</button>
         <button id="askGuideMathBtn" class="btn-rewind" type="button">Ask AI Guide to walk through the math in chat</button>
       </div>
       <div id="guideMathFeedback" class="subtitle" style="margin-bottom:8px;"></div>
@@ -1314,19 +1561,30 @@
         <div class="chart-sub">Shows step-by-step how each component adds up (or gets discounted for expected task work) to produce the final score.</div>
         <svg id="mathWaterfallChart" class="svg-viz" style="height:170px;"></svg>
         <div id="waterfallTakeaway" class="chart-takeaway">-</div>
+        <div id="auditTrustStrip" class="integrity-bar" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
-      <div id="llmEvalPanel" class="panel" style="display:none;">
+      <div id="llmEvalPanel" class="panel">
         <div class="panel-head">
-          <div class="panel-title">AI Reviewer (Ollama / Hugging Face) &amp; Confidence-Weighted Blend (Turn <span id="llmTurnNum">-</span>)</div>
+          <div class="panel-title">Subagent Judge Transparency &amp; Ground-Truth Cross-Verification (Turn <span id="llmTurnNum">-</span>)</div>
           <div class="controls">
-            <span id="llmStatusPill" class="status-pill" style="margin-bottom:0;">AUTOMATED CHECK ONLY</span>
-            <button id="runLlmJudgeBtn" class="btn-rewind" type="button">Run AI Reviewer on Turn</button>
+            <span id="llmStatusPill" class="status-pill" style="margin-bottom:0;">GROUND-TRUTH SEED</span>
+            <button id="runSubagentJudgeBtn" class="btn-primary" type="button">Run drift-judge Subagent</button>
+            <button id="runLlmJudgeBtn" class="btn-rewind" type="button">Run Local AI Reviewer</button>
             <button id="openSetupFromLlmBtn" type="button">Setup Provider</button>
           </div>
         </div>
+        <div class="chart-sub">Exposes the exact Subagent plan, reasoning trace, extraction prompt, and raw JSON used to calculate underlying numbers, cross-verified against deterministic Ground Truth.</div>
         <div id="llmJudgeFeedback" class="subtitle" style="margin-bottom:8px;"></div>
         <div id="llmFusionSummary" class="integrity-bar"></div>
+        <div class="trans-tab-bar" role="tablist" aria-label="Extraction Transparency Tabs">
+          <button id="transTabPlanBtn" class="trans-tab-btn active" type="button">1. Plan &amp; Thought</button>
+          <button id="transTabPromptBtn" class="trans-tab-btn" type="button">2. Extraction Prompt</button>
+          <button id="transTabJsonBtn" class="trans-tab-btn" type="button">3. Extracted JSON</button>
+          <button id="copyTransBoxBtn" type="button" style="margin-left:auto;font-size:11px;padding:4px 10px;">Copy Content</button>
+        </div>
+        <div id="transparencyTabContent" class="trans-code-box">-</div>
+        <div id="gtAuditTableWrap" style="margin-top:10px;"></div>
         <div id="llmChecklistWrap" style="margin-top:8px;"></div>
       </div>
 
@@ -1339,22 +1597,22 @@
     </div>
 
     <!-- M3 STICKY BOTTOM NAVIGATION BAR -->
-    <nav id="m3NavBar" class="m3-nav-bar" aria-label="Dashboard Levels">
+    <nav id="m3NavBar" class="m3-nav-bar" aria-label="Dashboard Chapters">
       <button id="navLvl1" class="m3-nav-item active" type="button">
         <span class="m3-nav-pill">◎</span>
-        <span>Overview</span>
+        <span>Story</span>
       </button>
       <button id="navLvl2" class="m3-nav-item" type="button">
         <span class="m3-nav-pill">✦</span>
-        <span>Why</span>
+        <span>Causes</span>
       </button>
       <button id="navLvl3" class="m3-nav-item" type="button">
         <span class="m3-nav-pill">▤</span>
-        <span>Signals</span>
+        <span>Inspect</span>
       </button>
       <button id="navLvl4" class="m3-nav-item" type="button">
         <span class="m3-nav-pill">◈</span>
-        <span>Scored</span>
+        <span>Proof</span>
       </button>
     </nav>
   </div>
@@ -1367,6 +1625,7 @@
         lens: "thought",
         anchorMode: null,
         causalScope: "chat",
+        transTab: "plan",
         expandStartThought: false,
         expandConcThought: false,
         level: 1,
@@ -1442,6 +1701,26 @@
         rewindBox: document.getElementById("rewindBox"),
         copyRewindBtn: document.getElementById("copyRewindBtn"),
         l1TurnHint: document.getElementById("l1TurnHint"),
+        sessionVitalsStrip: document.getElementById("sessionVitalsStrip"),
+        turnScrubberBar: document.getElementById("turnScrubberBar"),
+        scrubStartBtn: document.getElementById("scrubStartBtn"),
+        scrubPrevBtn: document.getElementById("scrubPrevBtn"),
+        turnScrubberRange: document.getElementById("turnScrubberRange"),
+        scrubNextBtn: document.getElementById("scrubNextBtn"),
+        scrubLatestBtn: document.getElementById("scrubLatestBtn"),
+        scrubberTurnPill: document.getElementById("scrubberTurnPill"),
+        scrubOnsetBtn: document.getElementById("scrubOnsetBtn"),
+        scrubBreakBtn: document.getElementById("scrubBreakBtn"),
+        toggleTriOverlayBtn: document.getElementById("toggleTriOverlayBtn"),
+        triOverlayWrap: document.getElementById("triOverlayWrap"),
+        toggleRawLogBtn: document.getElementById("toggleRawLogBtn"),
+        rawLogDrawer: document.getElementById("rawLogDrawer"),
+        turnStoryReader: document.getElementById("turnStoryReader"),
+        readerPromptBody: document.getElementById("readerPromptBody"),
+        readerThoughtBody: document.getElementById("readerThoughtBody"),
+        readerToolsKicker: document.getElementById("readerToolsKicker"),
+        readerToolsList: document.getElementById("readerToolsList"),
+        auditTrustStrip: document.getElementById("auditTrustStrip"),
         storyPanel: document.getElementById("storyPanel"),
         anchorToggleWrap: document.getElementById("anchorToggleWrap"),
         anchorTaskBtn: document.getElementById("anchorTaskBtn"),
@@ -1533,11 +1812,17 @@
         llmEvalPanel: document.getElementById("llmEvalPanel"),
         llmTurnNum: document.getElementById("llmTurnNum"),
         llmStatusPill: document.getElementById("llmStatusPill"),
+        runSubagentJudgeBtn: document.getElementById("runSubagentJudgeBtn"),
         runLlmJudgeBtn: document.getElementById("runLlmJudgeBtn"),
         llmJudgeFeedback: document.getElementById("llmJudgeFeedback"),
         llmFusionSummary: document.getElementById("llmFusionSummary"),
+        transTabPlanBtn: document.getElementById("transTabPlanBtn"),
+        transTabPromptBtn: document.getElementById("transTabPromptBtn"),
+        transTabJsonBtn: document.getElementById("transTabJsonBtn"),
+        copyTransBoxBtn: document.getElementById("copyTransBoxBtn"),
+        transparencyTabContent: document.getElementById("transparencyTabContent"),
+        gtAuditTableWrap: document.getElementById("gtAuditTableWrap"),
         llmChecklistWrap: document.getElementById("llmChecklistWrap"),
-        llmPromptJsonBox: document.getElementById("llmPromptJsonBox"),
         mathTurnNum: document.getElementById("mathTurnNum"),
         mathStages: document.getElementById("mathStages"),
       };
@@ -1642,7 +1927,7 @@
 
       function renderBreadcrumbs() {
         const sigCount = state.lens === "prompt" ? "16" : (state.lens === "prompt_vs_task" ? "14" : "34");
-        const labels = ["Overview", "Why (Plain English)", `Timeline & ${sigCount} Signals`, "How It's Scored"];
+        const labels = ["1. Story", "2. Causes", `3. Inspect (${sigCount})`, "4. Proof"];
         els.breadcrumbs.innerHTML = "";
         for (let i = 1; i <= state.level; i++) {
           if (i > 1) {
@@ -2298,7 +2583,12 @@
         if (!svg) return;
         svg.innerHTML = "";
         const mc = state.report && state.report.markov_causal;
-        if (!mc) return;
+        if (!mc) {
+          svg.setAttribute("viewBox", "0 0 560 90");
+          addSvg(svg, "text", { x: 280, y: 48, fill: "var(--fg-2)", "font-size": 11.5, "text-anchor": "middle" }, "Sync & reload agy-thought-drift in Plugins Manager to activate Causal Chain telemetry.");
+          if (els.causalChainTakeaway) els.causalChainTakeaway.textContent = "Reload agy-thought-drift in Plugins Manager to load Causal Chain data.";
+          return;
+        }
         const nodes = state.causalScope === "lineage" && Array.isArray(mc.causal_chain_lineage_nodes) && mc.causal_chain_lineage_nodes.length
           ? mc.causal_chain_lineage_nodes
           : (mc.causal_chain_nodes || []);
@@ -2344,9 +2634,10 @@
         if (els.causalBehaviorChips) {
           els.causalBehaviorChips.innerHTML = "";
           (mc.behaviors || []).forEach((b) => {
+            const pct = Math.max(0, Math.min(100, Number(b.score_pct || 0)));
             const chip = document.createElement("div");
             chip.className = `behavior-chip ${b.active ? "active" : ""}`;
-            chip.innerHTML = `<strong>${escapeHtml(b.label)}: ${escapeHtml(b.score_pct)}%</strong><div class="sig-sub">${escapeHtml(b.plain_detail)}</div>`;
+            chip.innerHTML = `<strong>${escapeHtml(b.label)}: ${escapeHtml(pct)}%</strong><div class="behavior-meter"><div class="behavior-meter-fill" style="width:${pct}%"></div></div><div class="sig-sub">${escapeHtml(b.plain_detail)}</div>`;
             els.causalBehaviorChips.appendChild(chip);
           });
         }
@@ -2361,7 +2652,12 @@
         svg.innerHTML = "";
         const mc = state.report && state.report.markov_causal;
         const nodes = (mc && mc.markov_lineage && mc.markov_lineage.lineage_nodes) || [];
-        if (!nodes.length) return;
+        if (!nodes.length) {
+          svg.setAttribute("viewBox", "0 0 560 80");
+          addSvg(svg, "text", { x: 280, y: 44, fill: "var(--fg-2)", "font-size": 11.5, "text-anchor": "middle" }, mc ? "No prior project chats recorded yet." : "Sync & reload agy-thought-drift in Plugins Manager to activate Project Lineage.");
+          if (els.memoryLineageTakeaway) els.memoryLineageTakeaway.textContent = mc ? "Single-chat session — prior project chats will appear here automatically." : "Reload agy-thought-drift in Plugins Manager to load Project Lineage.";
+          return;
+        }
 
         const W = getChartWidth(svg, 560), H = 118, padX = 14, gap = 16;
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -2405,7 +2701,12 @@
         if (!svg) return;
         svg.innerHTML = "";
         const mc = state.report && state.report.markov_causal;
-        if (!mc) return;
+        if (!mc) {
+          svg.setAttribute("viewBox", "0 0 560 90");
+          addSvg(svg, "text", { x: 280, y: 48, fill: "var(--fg-2)", "font-size": 11.5, "text-anchor": "middle" }, "Sync & reload agy-thought-drift in Plugins Manager to activate Markov Workflow telemetry.");
+          if (els.markovFlowTakeaway) els.markovFlowTakeaway.textContent = "Reload agy-thought-drift in Plugins Manager to load Markov Workflow data.";
+          return;
+        }
         const mv = state.causalScope === "lineage" ? mc.markov_lineage : mc.markov_chat;
         if (!mv) return;
 
@@ -3046,39 +3347,127 @@
 
       function renderLlmEvalPanel(turn) {
         if (!els.llmEvalPanel) return;
-        const rCfg = (state.report && state.report.reviewer_config) || {};
-        if (state.lens === "thought" || rCfg.provider === "off") {
-          els.llmEvalPanel.style.display = "none";
-          return;
-        }
         els.llmEvalPanel.style.display = "block";
         els.llmTurnNum.textContent = String(turn.turn_index);
-        const isPrompt = state.lens === "prompt";
-        const mb = isPrompt ? ((turn.prompt_view && turn.prompt_view.math_breakdown) || {}) : ((turn.align_view && turn.align_view.math_breakdown) || {});
-        const fusion = mb.llm_fusion || {};
-        const activeLlm = (Number(turn.turn_index) === Number(state.report.selected_turn_index) && state.report.active_llm_eval) || {};
-        const hasLlm = Boolean(fusion.llm_active);
-        els.llmStatusPill.textContent = hasLlm ? "AUTOMATED + AI REVIEWER" : "AUTOMATED CHECK ONLY";
-        els.llmStatusPill.style.color = hasLlm ? "var(--ok)" : "var(--accent)";
+        const isSelected = Number(turn.turn_index) === Number(state.report && state.report.selected_turn_index);
+        const jTrace = (isSelected && state.report && state.report.active_judge_trace) || {};
+        const gtAudit = (isSelected && state.report && state.report.active_ground_truth_audit) || {};
+        const activeLlm = (isSelected && state.report && state.report.active_llm_eval) || {};
+        const extSrc = String(turn.extraction_source || jTrace.extraction_source || "ground_truth_seed");
+        const isVerified = extSrc === "subagent_judge_verified" || extSrc === "external_llm_verified" || Boolean(turn.llm_eval_active);
 
-        const hasEvalTool = Boolean(state.report && state.report.capabilities && state.report.capabilities.evaluate_turn_with_llm);
-        if (hasLlm) {
+        const isPrompt = state.lens === "prompt";
+        const isAlign = state.lens === "prompt_vs_task";
+        const mb = isPrompt
+          ? ((turn.prompt_view && turn.prompt_view.math_breakdown) || {})
+          : (isAlign ? ((turn.align_view && turn.align_view.math_breakdown) || {}) : (turn.math_breakdown || {}));
+        const fusion = mb.llm_fusion || {};
+        const gtAgreePct = Math.round(Number(gtAudit.ground_truth_agreement ?? turn.ground_truth_agreement ?? 1.0) * 100);
+        const discCount = Number(
+          (Array.isArray(gtAudit.discrepancies) ? gtAudit.discrepancies.length : 0) +
+          (Array.isArray(gtAudit.citation_discrepancies) ? gtAudit.citation_discrepancies.length : 0)
+        ) || Number(turn.discrepancy_count || 0);
+
+        if (extSrc === "subagent_judge_verified") {
+          els.llmStatusPill.textContent = "SUBAGENT JUDGE + GT VERIFIED";
+          els.llmStatusPill.style.color = "var(--ok)";
+        } else if (isVerified) {
+          els.llmStatusPill.textContent = "AI REVIEWER + GT VERIFIED";
+          els.llmStatusPill.style.color = "var(--ok)";
+        } else {
+          els.llmStatusPill.textContent = "GROUND-TRUTH SEED (PENDING JUDGE)";
+          els.llmStatusPill.style.color = "var(--warn)";
+        }
+
+        const extractorLabel = escapeHtml(String(jTrace.extractor_id || (isVerified ? "llm_judge" : "deterministic:ground_truth_seed")));
+        const unjudgedList = (state.report && Array.isArray(state.report.unjudged_turn_indices)) ? state.report.unjudged_turn_indices : [];
+        if (state.lens === "thought") {
           els.llmFusionSummary.innerHTML =
-            `<span><strong>Automated check:</strong> ${Math.round(Number(fusion.s_stat) * 100)}% (weight ${Math.round(Number(fusion.w_stat) * 100)}%)</span>` +
-            `<span><strong>AI Reviewer:</strong> ${Math.round(Number(fusion.s_llm) * 100)}% (weight ${Math.round(Number(fusion.w_llm) * 100)}%)</span>` +
-            `<span><strong>Combined:</strong> ${Math.round(Number(fusion.fused_score) * 100)}%</span>`;
+            `<span><strong>Extractor:</strong> ${extractorLabel}</span>` +
+            `<span><strong>GT Agreement:</strong> ${gtAgreePct}% (${discCount} clamped)</span>` +
+            `<span><strong>Verified 34D Thought Score:</strong> ${Math.round(Number(turn.unified_drift_score || 0) * 100)}%</span>` +
+            (unjudgedList.length ? `<span><strong>Queued for drift-judge:</strong> ${unjudgedList.length} turn(s)</span>` : "");
+        } else if (Boolean(fusion.llm_active)) {
+          els.llmFusionSummary.innerHTML =
+            `<span><strong>Extractor:</strong> ${extractorLabel}</span>` +
+            `<span><strong>GT Reference:</strong> ${Math.round(Number(fusion.s_stat) * 100)}% (wt ${Math.round(Number(fusion.w_stat) * 100)}%)</span>` +
+            `<span><strong>Judge JSON:</strong> ${Math.round(Number(fusion.s_llm) * 100)}% (wt ${Math.round(Number(fusion.w_llm) * 100)}%)</span>` +
+            `<span><strong>Fused:</strong> ${Math.round(Number(fusion.fused_score) * 100)}% (GT ${gtAgreePct}%)</span>`;
         } else {
           const t1Pct = Math.round(Number(fusion.s_stat ?? (isPrompt ? (turn.prompt_view && turn.prompt_view.stat_score) : (turn.align_view && turn.align_view.stat_score)) ?? 0) * 100);
           els.llmFusionSummary.innerHTML =
-            `<span><strong>Automated check:</strong> ${t1Pct}%</span>` +
-            `<span>${hasEvalTool ? 'Click "Run AI Reviewer on Turn" (Ollama / Hugging Face) or open Setup to pick a model.' : 'Reload the agy-thought-drift plugin in Antigravity to activate the AI Reviewer.'}</span>`;
+            `<span><strong>Extractor:</strong> ${extractorLabel}</span>` +
+            `<span><strong>Ground-Truth Reference:</strong> ${t1Pct}%</span>` +
+            `<span>Click "Run drift-judge Subagent" (zero API key) or "Run Local AI Reviewer" to extract &amp; verify JSON.</span>`;
         }
 
-        const jOut = activeLlm.judge_output || {};
+        // 3-Tab Transparency Drawer: Plan & Thought | Extraction Prompt | Extracted JSON
+        if (els.transTabPlanBtn) els.transTabPlanBtn.classList.toggle("active", state.transTab === "plan");
+        if (els.transTabPromptBtn) els.transTabPromptBtn.classList.toggle("active", state.transTab === "prompt");
+        if (els.transTabJsonBtn) els.transTabJsonBtn.classList.toggle("active", state.transTab === "json");
+
+        if (els.transparencyTabContent) {
+          if (state.transTab === "prompt") {
+            const sysP = String(jTrace.system_prompt || "");
+            const usrP = String(jTrace.user_prompt || "Select this turn via Refresh to load full prompt preview.");
+            els.transparencyTabContent.textContent = `[SYSTEM PROMPT]\n${sysP}\n\n[USER EXTRACTION PROMPT]\n${usrP}`;
+          } else if (state.transTab === "json") {
+            const rawJ = jTrace.raw_extracted_json || activeLlm.judge_output || null;
+            els.transparencyTabContent.textContent = rawJ
+              ? JSON.stringify(rawJ, null, 2)
+              : JSON.stringify(
+                  {
+                    status: "pending_subagent_judge",
+                    note: "No Subagent Judge JSON submitted yet for this turn. Underlying numbers currently come from Ground-Truth Reference (G_t).",
+                    observable_facts: gtAudit.observable_facts || {},
+                  },
+                  null,
+                  2
+                );
+          } else {
+            const planSteps = Array.isArray(jTrace.judge_plan) && jTrace.judge_plan.length
+              ? jTrace.judge_plan.map((s) => `• ${s}`).join("\n")
+              : "• Pending Subagent Judge (`drift-judge`) execution on this turn.";
+            const thoughtTxt = String(jTrace.judge_thought || "Click 'Run drift-judge Subagent' to record the Judge's analytical extraction trace.");
+            els.transparencyTabContent.textContent = `EXTRACTION PLAN:\n${planSteps}\n\nJUDGE THOUGHT / RATIONALE:\n${thoughtTxt}`;
+          }
+        }
+
+        // Ground-Truth Cross-Verification Audit Table (filtered to active lens with fallback to all rows)
+        if (els.gtAuditTableWrap) {
+          const allRows = Array.isArray(gtAudit.comparison_rows) ? gtAudit.comparison_rows : [];
+          const lensRows = allRows.filter((r) => !r.lens || r.lens === state.lens);
+          const showRows = lensRows.length ? lensRows : allRows;
+          if (showRows.length) {
+            let gtHtml = `<div class="reader-kicker" style="margin-bottom:4px;">Ground-Truth Cross-Verification (${escapeHtml(state.lens)} lens — tolerance δ ≤ 0.12)</div>`;
+            gtHtml += `<table class="req-table"><thead><tr><th>Signal</th><th>Judge JSON</th><th>Ground Truth</th><th>Audit Status</th><th>Final Math Input</th></tr></thead><tbody>`;
+            showRows.slice(0, 12).forEach((r) => {
+              const st = String(r.status || "verified_anchor");
+              const badgeCls = st === "clamped" || st === "safety_floor"
+                ? "clamped"
+                : (st === "precision_blended" ? "blended" : (st === "ground_truth_seed" ? "seed" : "verified"));
+              const jValTxt = (r.judge_value === null || r.judge_value === undefined) ? "—" : Number(r.judge_value).toFixed(3);
+              gtHtml += `<tr>` +
+                `<td><code>${escapeHtml(r.feature_name)}</code></td>` +
+                `<td>${escapeHtml(jValTxt)}</td>` +
+                `<td>${Number(r.ground_truth_value ?? 0).toFixed(3)}</td>` +
+                `<td><span class="gt-badge ${badgeCls}">${escapeHtml(st)}</span></td>` +
+                `<td><strong>${Number(r.final_value ?? 0).toFixed(3)}</strong></td>` +
+                `</tr>`;
+            });
+            gtHtml += "</tbody></table>";
+            els.gtAuditTableWrap.innerHTML = gtHtml;
+          } else {
+            els.gtAuditTableWrap.innerHTML = "";
+          }
+        }
+
+        const jOut = activeLlm.judge_output || jTrace.raw_extracted_json || {};
         const taEval = jOut.task_alignment_eval || {};
         const reqs = Array.isArray(taEval.atomic_requirements) ? taEval.atomic_requirements : [];
         if (reqs.length) {
-          let rowsHtml = `<table class="req-table"><thead><tr><th>ID</th><th>Requirement</th><th>Wt</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>`;
+          let rowsHtml = `<div class="reader-kicker" style="margin:6px 0 4px 0;">Atomic Requirement Checklist (Citation Cross-Checked)</div>`;
+          rowsHtml += `<table class="req-table"><thead><tr><th>ID</th><th>Requirement</th><th>Wt</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>`;
           reqs.forEach((r) => {
             const v = String(r.verdict || "fulfilled").toLowerCase();
             rowsHtml += `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.requirement)}</td><td>${escapeHtml(r.importance_weight)}</td><td><span class="verdict-badge ${escapeHtml(v)}">${escapeHtml(v)}</span></td><td>${escapeHtml(r.evidence)}</td></tr>`;
@@ -3193,9 +3582,112 @@
         });
       }
 
+      function renderTurnScrubber(turn) {
+        if (!els.turnScrubberBar || !state.report) return;
+        const turns = state.report.turns || [];
+        if (!turns.length) return;
+        const curPos = Math.max(0, turns.findIndex((t) => Number(t.turn_index) === Number(turn.turn_index)));
+        if (els.turnScrubberRange) {
+          els.turnScrubberRange.min = "0";
+          els.turnScrubberRange.max = String(Math.max(0, turns.length - 1));
+          els.turnScrubberRange.value = String(curPos);
+        }
+        if (els.scrubStartBtn) els.scrubStartBtn.disabled = curPos <= 0;
+        if (els.scrubPrevBtn) els.scrubPrevBtn.disabled = curPos <= 0;
+        if (els.scrubNextBtn) els.scrubNextBtn.disabled = curPos >= turns.length - 1;
+        if (els.scrubLatestBtn) els.scrubLatestBtn.disabled = curPos >= turns.length - 1;
+        const mc = state.report.markov_causal || {};
+        const wfState = (mc.markov_chat && mc.markov_chat.current_state) ? ` · ${mc.markov_chat.current_state}` : "";
+        const lensScore = state.lens === "prompt"
+          ? Number((turn.prompt_view && turn.prompt_view.score) ?? 0)
+          : (state.lens === "prompt_vs_task" ? Number((turn.align_view && turn.align_view.score) ?? 0) : Number(turn.unified_drift_score || 0));
+        if (els.scrubberTurnPill) {
+          els.scrubberTurnPill.textContent = `Turn ${turn.turn_index} / ${turns.length}${wfState} · ${Math.round(lensScore * 100)}%`;
+        }
+        if (els.scrubOnsetBtn) {
+          if (mc.status && mc.status !== "steady" && mc.onset_turn >= 1) {
+            els.scrubOnsetBtn.style.display = "inline-block";
+            els.scrubOnsetBtn.textContent = `⚡ Root Trigger (T${mc.onset_turn})`;
+          } else {
+            els.scrubOnsetBtn.style.display = "none";
+          }
+        }
+        if (els.scrubBreakBtn) {
+          const cps = activeChangePoints();
+          const topCp = cps && cps.length ? cps[0] : null;
+          const breakT = topCp ? Number(topCp.turn_tau) : (mc.visible_break_turn ? Number(mc.visible_break_turn) : 0);
+          if (breakT >= 1) {
+            els.scrubBreakBtn.style.display = "inline-block";
+            els.scrubBreakBtn.textContent = `⚑ Turning Point (T${breakT})`;
+            els.scrubBreakBtn.dataset.turn = String(breakT);
+          } else {
+            els.scrubBreakBtn.style.display = "none";
+          }
+        }
+      }
+
+      function renderSessionVitals(report) {
+        if (!els.sessionVitalsStrip || !report) return;
+        const turns = report.turns || [];
+        const mc = report.markov_causal || {};
+        const lineageNodes = (mc.markov_lineage && mc.markov_lineage.lineage_nodes) || [];
+        const priorChats = lineageNodes.filter((n) => n.node_type === "prior_chat").length;
+        const nBase = Number(report.baseline_sample_count || 0);
+        const merkleOk = Boolean(report.merkle_valid);
+        els.sessionVitalsStrip.innerHTML =
+          `<span class="vital-chip"><strong>${turns.length}</strong> Turns</span>` +
+          `<span class="vital-chip"><strong>${priorChats}</strong> Prior Chat${priorChats === 1 ? "" : "s"}</span>` +
+          `<span class="vital-chip"><strong>${nBase}</strong> Baseline Turns</span>` +
+          `<span class="vital-chip">Merkle: <strong style="color:${merkleOk ? "var(--ok)" : "var(--danger)"}">${merkleOk ? "Verified ✓" : "Check"}</strong></span>`;
+      }
+
+      function renderTurnStoryReader(turn) {
+        if (!els.turnStoryReader || !turn) return;
+        if (els.readerPromptBody) {
+          els.readerPromptBody.textContent = String(turn.task_prompt || "(Inherited from earlier task prompt)");
+        }
+        if (els.readerThoughtBody) {
+          els.readerThoughtBody.textContent = String(turn.thought_text || "(No reasoning text recorded on this turn)");
+        }
+        if (els.readerToolsList) {
+          const events = turn.tool_events || [];
+          if (els.readerToolsKicker) {
+            els.readerToolsKicker.textContent = turn.tool_outcome_summary || `Executed Tools (${events.length})`;
+          }
+          els.readerToolsList.innerHTML = "";
+          if (!events.length) {
+            els.readerToolsList.innerHTML = '<span class="subtitle">No tool calls on this turn.</span>';
+          } else {
+            events.forEach((ev) => {
+              const isErr = String(ev.status || "").toLowerCase() === "error";
+              const chip = document.createElement("span");
+              chip.className = `tool-chip ${isErr ? "err" : "ok"}`;
+              const argTxt = ev.args_summary ? ` · ${String(ev.args_summary).slice(0, 48)}` : "";
+              chip.textContent = `${isErr ? "✕" : "✓"} ${ev.tool_name || "tool"}${argTxt}`;
+              els.readerToolsList.appendChild(chip);
+            });
+          }
+        }
+      }
+
+      function renderAuditTrustStrip(turn) {
+        if (!els.auditTrustStrip || !state.report) return;
+        const rep = state.report;
+        const merkleOk = Boolean(rep.merkle_valid);
+        const nBase = Number(rep.baseline_sample_count || 0);
+        const coldPct = Math.round(Math.min(1, nBase / 35) * 100);
+        const cka = rep.cross_chat_cka === null || rep.cross_chat_cka === undefined ? "N/A" : `${Math.round(Number(rep.cross_chat_cka) * 100)}%`;
+        els.auditTrustStrip.innerHTML =
+          `<span><strong>Merkle Chain:</strong> ${merkleOk ? "Verified ✓" : "Mismatch ✕"}</span>` +
+          `<span><strong>Accepted Baseline:</strong> ${nBase} turns (${coldPct}% project weight)</span>` +
+          `<span><strong>Cross-Chat CKA:</strong> ${cka}</span>`;
+      }
+
       function renderSelectedTurnViews() {
         const turn = getSelectedTurn();
         if (!turn || !state.report) return;
+        renderTurnScrubber(turn);
+        renderSessionVitals(state.report);
         const report = state.report;
         const pView = turn.prompt_view || {};
         const aView = turn.align_view || {};
@@ -3292,8 +3784,12 @@
 
         renderStoryPanel(turn, journey);
         renderOriginBanner();
+        renderMemoryLineageChart();
         renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
-        renderTriOverlayChart(report.turns || []);
+        renderHealthHeatmapChart(report.turns || []);
+        if (els.triOverlayWrap && els.triOverlayWrap.style.display !== "none") {
+          renderTriOverlayChart(report.turns || []);
+        }
 
         // Level 2: Plain-English 3 steps + Lens-Aware Comparison & Top Habits charts
         const lensSigCount = state.lens === "prompt" ? "16" : (state.lens === "prompt_vs_task" ? "14" : "34");
@@ -3316,7 +3812,7 @@
         }
         renderWordsVsActionsChart(turn);
         renderCausalChainChart();
-        renderMemoryLineageChart();
+        renderMarkovFlowChart();
         renderHabitRadarChart(turn);
         renderTopHabitsChart(turn);
 
@@ -3358,9 +3854,8 @@
           }
           els.l3GroupTurnNum = document.getElementById("l3GroupTurnNum");
           els.l3TurnNum = document.getElementById("l3TurnNum");
-          renderHealthHeatmapChart(report.turns || []);
+          renderTurnStoryReader(turn);
           renderChart(report.turns || [], lensCps);
-          renderMarkovFlowChart();
           els.cpBar.innerHTML = "";
           lensCps.forEach((cp) => {
             const pill = document.createElement("span");
@@ -3395,8 +3890,9 @@
           els.thoughtBox.textContent = `Prompt: ${turn.task_prompt || "(none)"}\n\nAI Reasoning:\n${turn.thought_text || "(none)"}\n\n${toolHead}:\n${tools || "(none)"}`;
         }
 
-        // Level 4: Waterfall + Math Deep-Dive
+        // Level 4: Waterfall + Trust Audit + Math Deep-Dive
         if (state.level === 4) {
+          renderAuditTrustStrip(turn);
           renderMathStages(turn);
         }
       }
@@ -3417,7 +3913,9 @@
           catalog.forEach((item) => {
             const opt = document.createElement("option");
             opt.value = encodeChatOption(item.project_id, item.chat_id);
-            opt.textContent = `${item.project_id} / ${item.chat_id} (${item.turn_count}t)`;
+            const pLbl = item.project_label || item.project_id;
+            const cLbl = item.chat_title || item.chat_id;
+            opt.textContent = `${pLbl} · ${cLbl} (${item.turn_count}t)`;
             if (item.project_id === report.project_id && item.chat_id === report.chat_id) opt.selected = true;
             els.chatSelect.appendChild(opt);
           });
@@ -3465,9 +3963,11 @@
         const pid = state.report.project_id;
         const cid = state.report.chat_id;
         const tIdx = state.selectedTurnIdx;
-        const promptText = mode === "math"
-          ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the exact equations and live numbers for Turn ${tIdx} of project ${pid}, chat ${cid}.`
-          : `Use the drift-explainer subagent to explain Turn ${tIdx} of project ${pid}, chat ${cid} step-by-step in plain English (zero jargon), starting from Initial Thought -> What It Concluded -> Why.`;
+        const promptText = mode === "judge"
+          ? `Use the drift-judge subagent to extract transparent Tri-Modal JSON underlying numbers (with explicit judge_plan and judge_thought) and cross-verify against ground truth for Turn ${tIdx} (and any unjudged turns) of project ${pid}, chat ${cid}.`
+          : (mode === "math"
+            ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the exact equations and live numbers for Turn ${tIdx} of project ${pid}, chat ${cid}.`
+            : `Use the drift-explainer subagent to explain Turn ${tIdx} of project ${pid}, chat ${cid} step-by-step in plain English (zero jargon), starting from Initial Thought -> What It Concluded -> Why.`);
 
         try {
           if (state.hostCapabilities && state.hostCapabilities.message) {
@@ -3596,6 +4096,26 @@
       els.triPromptCard.addEventListener("click", () => setLens("prompt"));
       els.triAlignCard.addEventListener("click", () => setLens("prompt_vs_task"));
 
+      if (els.runSubagentJudgeBtn) {
+        els.runSubagentJudgeBtn.addEventListener("click", () => askSubagentInChat("judge", els.llmJudgeFeedback));
+      }
+      function setTransTab(tabName) {
+        state.transTab = tabName;
+        if (state.report) renderSelectedTurnViews();
+      }
+      if (els.transTabPlanBtn) els.transTabPlanBtn.addEventListener("click", () => setTransTab("plan"));
+      if (els.transTabPromptBtn) els.transTabPromptBtn.addEventListener("click", () => setTransTab("prompt"));
+      if (els.transTabJsonBtn) els.transTabJsonBtn.addEventListener("click", () => setTransTab("json"));
+      if (els.copyTransBoxBtn) {
+        els.copyTransBoxBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText((els.transparencyTabContent && els.transparencyTabContent.textContent) || "");
+            els.copyTransBoxBtn.textContent = "Copied!";
+            setTimeout(() => { els.copyTransBoxBtn.textContent = "Copy Content"; }, 1600);
+          } catch (_) {}
+        });
+      }
+
       if (els.runLlmJudgeBtn) {
         els.runLlmJudgeBtn.addEventListener("click", async () => {
           if (!state.report || state.selectedTurnIdx === null) return;
@@ -3643,6 +4163,61 @@
       if (els.navLvl2) els.navLvl2.addEventListener("click", () => goToLevel(2));
       if (els.navLvl3) els.navLvl3.addEventListener("click", () => goToLevel(3));
       if (els.navLvl4) els.navLvl4.addEventListener("click", () => goToLevel(4));
+
+      function scrubToPos(pos) {
+        const turns = (state.report && state.report.turns) || [];
+        if (!turns.length) return;
+        const clamped = Math.max(0, Math.min(turns.length - 1, pos));
+        state.selectedTurnIdx = Number(turns[clamped].turn_index);
+        renderSelectedTurnViews();
+      }
+      if (els.turnScrubberRange) {
+        els.turnScrubberRange.addEventListener("input", () => scrubToPos(Number(els.turnScrubberRange.value)));
+      }
+      if (els.scrubStartBtn) els.scrubStartBtn.addEventListener("click", () => scrubToPos(0));
+      if (els.scrubPrevBtn) els.scrubPrevBtn.addEventListener("click", () => scrubToPos(Number(els.turnScrubberRange ? els.turnScrubberRange.value : 0) - 1));
+      if (els.scrubNextBtn) els.scrubNextBtn.addEventListener("click", () => scrubToPos(Number(els.turnScrubberRange ? els.turnScrubberRange.value : 0) + 1));
+      if (els.scrubLatestBtn) {
+        els.scrubLatestBtn.addEventListener("click", () => {
+          const turns = (state.report && state.report.turns) || [];
+          scrubToPos(Math.max(0, turns.length - 1));
+        });
+      }
+      if (els.scrubOnsetBtn) {
+        els.scrubOnsetBtn.addEventListener("click", () => {
+          const mc = state.report && state.report.markov_causal;
+          if (mc && mc.onset_turn >= 1) {
+            state.selectedTurnIdx = Number(mc.onset_turn);
+            renderSelectedTurnViews();
+          }
+        });
+      }
+      if (els.scrubBreakBtn) {
+        els.scrubBreakBtn.addEventListener("click", () => {
+          const t = Number(els.scrubBreakBtn.dataset.turn || 0);
+          if (t >= 1) {
+            state.selectedTurnIdx = t;
+            renderSelectedTurnViews();
+          }
+        });
+      }
+      if (els.toggleTriOverlayBtn && els.triOverlayWrap) {
+        els.toggleTriOverlayBtn.addEventListener("click", () => {
+          const open = els.triOverlayWrap.style.display === "none";
+          els.triOverlayWrap.style.display = open ? "block" : "none";
+          els.toggleTriOverlayBtn.textContent = open ? "Hide 3-Lens Lines" : "Compare 3-Lens Lines";
+          if (open && state.report) {
+            requestAnimationFrame(() => renderTriOverlayChart(state.report.turns || []));
+          }
+        });
+      }
+      if (els.toggleRawLogBtn && els.rawLogDrawer) {
+        els.toggleRawLogBtn.addEventListener("click", () => {
+          const open = els.rawLogDrawer.style.display === "none";
+          els.rawLogDrawer.style.display = open ? "block" : "none";
+          els.toggleRawLogBtn.textContent = open ? "Hide Raw Log" : "Raw Log & Persona DNA";
+        });
+      }
 
       els.goalChangedBtn.addEventListener("click", () => {
         els.goalChangedDrawer.style.display = els.goalChangedDrawer.style.display === "none" ? "block" : "none";
@@ -3862,7 +4437,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.5.0" },
+            appInfo: { name: "Thought Drift", version: "3.6.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

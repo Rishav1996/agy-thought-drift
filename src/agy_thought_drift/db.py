@@ -276,6 +276,9 @@ class TelemetryStore:
                 ("align_math_json", "TEXT NOT NULL DEFAULT '{}'"),
                 ("llm_eval_json", "TEXT NOT NULL DEFAULT '{}'"),
                 ("merkle_version", "INTEGER NOT NULL DEFAULT 2"),
+                ("extraction_source", "TEXT NOT NULL DEFAULT 'ground_truth_seed'"),
+                ("judge_trace_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ("ground_truth_json", "TEXT NOT NULL DEFAULT '{}'"),
             )
             for col_name, col_def in v3_turn_cols:
                 if col_name not in cols:
@@ -489,6 +492,9 @@ class TelemetryStore:
             prompt_math_s = _utf8_clean(json.dumps(row_data.get("prompt_math", {}), ensure_ascii=False))
             align_math_s = _utf8_clean(json.dumps(row_data.get("align_math", {}), ensure_ascii=False))
             llm_eval_s = _utf8_clean(json.dumps(row_data.get("llm_eval", {}), ensure_ascii=False))
+            extraction_src_s = _utf8_clean(row_data.get("extraction_source") or "ground_truth_seed")
+            judge_trace_s = _utf8_clean(json.dumps(row_data.get("judge_trace", {}), ensure_ascii=False))
+            ground_truth_s = _utf8_clean(json.dumps(row_data.get("ground_truth", {}), ensure_ascii=False))
 
             conn.execute(
                 """
@@ -506,6 +512,7 @@ class TelemetryStore:
                     align_stat_score, align_drift_score, align_ema_score,
                     align_bocpd_prob, align_bocpd_alert,
                     prompt_math_json, align_math_json, llm_eval_json, merkle_version,
+                    extraction_source, judge_trace_json, ground_truth_json,
                     prev_hash, merkle_hash
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?,
@@ -521,6 +528,7 @@ class TelemetryStore:
                     ?, ?, ?,
                     ?, ?,
                     ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?, ?
                 )
                 """,
@@ -570,6 +578,9 @@ class TelemetryStore:
                     align_math_s,
                     llm_eval_s,
                     merkle_version,
+                    extraction_src_s,
+                    judge_trace_s,
+                    ground_truth_s,
                     prev_hash,
                     merkle_hash,
                 ),
@@ -611,6 +622,9 @@ class TelemetryStore:
             item["prompt_math"] = json.loads(item.get("prompt_math_json") or "{}")
             item["align_math"] = json.loads(item.get("align_math_json") or "{}")
             item["llm_eval"] = json.loads(item.get("llm_eval_json") or "{}")
+            item["extraction_source"] = str(item.get("extraction_source") or "ground_truth_seed")
+            item["judge_trace"] = json.loads(item.get("judge_trace_json") or "{}")
+            item["ground_truth"] = json.loads(item.get("ground_truth_json") or "{}")
             item["bocpd_alert"] = bool(item["bocpd_alert"])
             item["prompt_bocpd_alert"] = bool(item.get("prompt_bocpd_alert", 0))
             item["align_bocpd_alert"] = bool(item.get("align_bocpd_alert", 0))
@@ -1144,7 +1158,17 @@ class TelemetryStore:
                 """
                 SELECT project_id, chat_id, COUNT(*) AS turn_count,
                        MAX(timestamp) AS last_timestamp,
-                       MAX(unified_drift_score) AS peak_drift
+                       MAX(unified_drift_score) AS peak_drift,
+                       (SELECT t1.task_prompt FROM turns t1
+                        WHERE t1.project_id = turns.project_id
+                          AND t1.chat_id = turns.chat_id
+                          AND TRIM(COALESCE(t1.task_prompt, '')) != ''
+                        ORDER BY t1.turn_index ASC LIMIT 1) AS first_prompt,
+                       (SELECT t2.task_prompt FROM turns t2
+                        WHERE t2.project_id = turns.project_id
+                          AND t2.chat_id = turns.chat_id
+                          AND TRIM(COALESCE(t2.task_prompt, '')) != ''
+                        ORDER BY t2.turn_index DESC LIMIT 1) AS latest_prompt
                 FROM turns
                 GROUP BY project_id, chat_id
                 ORDER BY last_timestamp DESC
@@ -1689,3 +1713,208 @@ class TelemetryStore:
             "prior_chats": prior_chats,
             "archived_memory_turns": archived_memory_turns,
         }
+
+    def list_unjudged_turns(
+        self,
+        project_id: str,
+        chat_id: str,
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Return chronological turns in `project_id`/`chat_id` still waiting for a verified Subagent Judge pass."""
+        all_turns = self.get_chat_turns(project_id, chat_id)
+        pending = [
+            t
+            for t in all_turns
+            if str(t.get("extraction_source") or "ground_truth_seed") == "ground_truth_seed"
+            and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
+        ]
+        return pending[: max(1, int(limit))]
+
+    def apply_verified_turn_judgment(
+        self,
+        project_id: str,
+        chat_id: str,
+        turn_index: int,
+        *,
+        z_ling: list[float],
+        z_act: list[float],
+        z_prompt: list[float],
+        z_align: list[float],
+        persona_dims: dict[str, Any],
+        unified_drift_score: float,
+        ema_drift_score: float,
+        linguistic_drift: float,
+        structural_action_drift: float,
+        cross_modal_discordance: float,
+        top_signals: list[dict[str, Any]],
+        all_signals: list[dict[str, Any]],
+        math_breakdown: dict[str, Any],
+        prompt_stat_score: float,
+        prompt_drift_score: float,
+        prompt_ema_score: float,
+        prompt_shift_type: str,
+        prompt_math: dict[str, Any],
+        align_stat_score: float,
+        align_drift_score: float,
+        align_ema_score: float,
+        align_math: dict[str, Any],
+        llm_eval_dict: dict[str, Any],
+        extraction_source: str,
+        judge_trace: dict[str, Any],
+        ground_truth_audit: dict[str, Any],
+        corrective_guidance: str,
+    ) -> str:
+        """Persist cross-verified underlying vectors & audit trace and atomically re-link Merkle hashes from `turn_index` onward."""
+        conn = sqlite3.connect(str(self.db_path), timeout=5.0, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.execute("BEGIN IMMEDIATE;")
+
+            z_l = [round(float(x), 6) for x in z_ling]
+            z_a = [round(float(x), 6) for x in z_act]
+            z_p = [round(float(x), 6) for x in z_prompt]
+            z_al = [round(float(x), 6) for x in z_align]
+
+            conn.execute(
+                """
+                UPDATE turns
+                SET z_ling_json = ?,
+                    z_act_json = ?,
+                    z_prompt_json = ?,
+                    z_align_json = ?,
+                    persona_dims_json = ?,
+                    unified_drift_score = ?,
+                    ema_drift_score = ?,
+                    linguistic_drift = ?,
+                    structural_action_drift = ?,
+                    cross_modal_discordance = ?,
+                    top_signals_json = ?,
+                    all_signals_json = ?,
+                    math_breakdown_json = ?,
+                    prompt_stat_score = ?,
+                    prompt_drift_score = ?,
+                    prompt_ema_score = ?,
+                    prompt_shift_type = ?,
+                    prompt_math_json = ?,
+                    align_stat_score = ?,
+                    align_drift_score = ?,
+                    align_ema_score = ?,
+                    align_math_json = ?,
+                    llm_eval_json = ?,
+                    extraction_source = ?,
+                    judge_trace_json = ?,
+                    ground_truth_json = ?,
+                    corrective_guidance = ?
+                WHERE project_id = ? AND chat_id = ? AND turn_index = ?
+                """,
+                (
+                    json.dumps(z_l),
+                    json.dumps(z_a),
+                    json.dumps(z_p),
+                    json.dumps(z_al),
+                    _utf8_clean(json.dumps(persona_dims, ensure_ascii=False)),
+                    float(unified_drift_score),
+                    float(ema_drift_score),
+                    float(linguistic_drift),
+                    float(structural_action_drift),
+                    float(cross_modal_discordance),
+                    _utf8_clean(json.dumps(top_signals, ensure_ascii=False)),
+                    _utf8_clean(json.dumps(all_signals, ensure_ascii=False)),
+                    _utf8_clean(json.dumps(math_breakdown, ensure_ascii=False)),
+                    float(prompt_stat_score),
+                    float(prompt_drift_score),
+                    float(prompt_ema_score),
+                    _utf8_clean(str(prompt_shift_type)),
+                    _utf8_clean(json.dumps(prompt_math, ensure_ascii=False)),
+                    float(align_stat_score),
+                    float(align_drift_score),
+                    float(align_ema_score),
+                    _utf8_clean(json.dumps(align_math, ensure_ascii=False)),
+                    _utf8_clean(json.dumps(llm_eval_dict, ensure_ascii=False)),
+                    _utf8_clean(str(extraction_source)),
+                    _utf8_clean(json.dumps(judge_trace, ensure_ascii=False)),
+                    _utf8_clean(json.dumps(ground_truth_audit, ensure_ascii=False)),
+                    _utf8_clean(str(corrective_guidance)),
+                    project_id,
+                    chat_id,
+                    int(turn_index),
+                ),
+            )
+
+            prior_row = conn.execute(
+                """
+                SELECT merkle_hash FROM turns
+                WHERE project_id = ? AND chat_id = ? AND turn_index < ?
+                ORDER BY turn_index DESC LIMIT 1
+                """,
+                (project_id, chat_id, int(turn_index)),
+            ).fetchone()
+            prev_hash = str(prior_row["merkle_hash"]) if prior_row else "GENESIS"
+
+            tail_rows = conn.execute(
+                """
+                SELECT * FROM turns
+                WHERE project_id = ? AND chat_id = ? AND turn_index >= ?
+                ORDER BY turn_index ASC
+                """,
+                (project_id, chat_id, int(turn_index)),
+            ).fetchall()
+
+            updated_turn_hash = ""
+            for r in tail_rows:
+                t_i = int(r["turn_index"])
+                m_ver = int(r["merkle_version"] or 2)
+                rl = [round(float(x), 6) for x in json.loads(r["z_ling_json"])]
+                ra = [round(float(x), 6) for x in json.loads(r["z_act_json"])]
+                if m_ver >= 3:
+                    rp = [round(float(x), 6) for x in json.loads(r["z_prompt_json"] or "[]")]
+                    ral = [round(float(x), 6) for x in json.loads(r["z_align_json"] or "[]")]
+                    mp: dict[str, Any] = {
+                        "merkle_version": 3,
+                        "project_id": r["project_id"],
+                        "chat_id": r["chat_id"],
+                        "turn_index": t_i,
+                        "timestamp": r["timestamp"],
+                        "task_prompt": r["task_prompt"],
+                        "thought_text": r["thought_text"],
+                        "z_ling": rl,
+                        "z_act": ra,
+                        "z_prompt": rp,
+                        "z_align": ral,
+                        "unified_drift_score": round(float(r["unified_drift_score"]), 6),
+                        "prompt_stat_score": round(float(r["prompt_stat_score"] or 0.0), 6),
+                        "align_stat_score": round(float(r["align_stat_score"] or 0.0), 6),
+                    }
+                else:
+                    mp = {
+                        "project_id": r["project_id"],
+                        "chat_id": r["chat_id"],
+                        "turn_index": t_i,
+                        "timestamp": r["timestamp"],
+                        "task_prompt": r["task_prompt"],
+                        "thought_text": r["thought_text"],
+                        "z_ling": rl,
+                        "z_act": ra,
+                        "unified_drift_score": round(float(r["unified_drift_score"]), 6),
+                    }
+                new_h = compute_turn_merkle_hash(prev_hash, mp)
+                conn.execute(
+                    "UPDATE turns SET prev_hash = ?, merkle_hash = ? WHERE id = ?",
+                    (prev_hash, new_h, int(r["id"])),
+                )
+                if t_i == int(turn_index):
+                    updated_turn_hash = new_h
+                prev_hash = new_h
+
+            conn.execute("COMMIT;")
+            return updated_turn_hash
+        except Exception:
+            try:
+                conn.execute("ROLLBACK;")
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.close()

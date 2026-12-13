@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -50,10 +51,13 @@ from .extractors import (
     strip_prompt_wrappers,
 )
 from .fusion import UnifiedProjectDriftScorer
+from .ground_truth import compute_turn_ground_truth, cross_verify_judgment
 from .markov_causal import analyze_markov_and_causality
 from .llm_eval import (
+    AtomicRequirementEval,
     LLM_JUDGE_SYSTEM_PROMPT,
     build_llm_judge_user_prompt,
+    expand_judge_payload_to_vectors,
     fuse_statistical_and_llm_scores,
     load_reviewer_config,
     maybe_auto_run_llm_judge,
@@ -96,6 +100,7 @@ PANE_META: dict[str, Any] = {
     "com.google.antigravity/ui": {
         "entrypoints": [
             {"type": "aux_pane", "title": "Thought Drift"},
+            {"type": "global", "title": "Thought Drift"},
         ]
     },
 }
@@ -1034,12 +1039,13 @@ def _enrich_turn_for_ui(
     stored_llm = turn.get("llm_eval") if isinstance(turn.get("llm_eval"), dict) else {}
     if stored_llm and stored_llm.get("scores"):
         lscores = stored_llm["scores"]
+        eff_conf = float(lscores.get("verified_confidence", lscores.get("judge_confidence", 0.85)))
         p_fusion = fuse_statistical_and_llm_scores(
             s_stat=p_rescored["prompt_stat_score"],
             n_baseline=p_base["n_samples"],
             s_llm=float(lscores.get("s_prompt_llm", 0.0)),
             n_requirements=max(3, int(lscores.get("n_requirements", 3))),
-            judge_confidence=float(lscores.get("judge_confidence", 0.85)),
+            judge_confidence=eff_conf,
             cold_start_threshold=_PROMPT_SCORER.cold_start_threshold,
         )
         a_fusion = fuse_statistical_and_llm_scores(
@@ -1047,7 +1053,7 @@ def _enrich_turn_for_ui(
             n_baseline=a_base["n_samples"],
             s_llm=float(lscores.get("s_align_llm", 0.0)),
             n_requirements=int(lscores.get("n_requirements", 0)),
-            judge_confidence=float(lscores.get("judge_confidence", 0.85)),
+            judge_confidence=eff_conf,
             cold_start_threshold=_ALIGN_SCORER.cold_start_threshold,
             extra_pass_var=0.05 * float(lscores.get("var_req", 0.0)),
         )
@@ -1127,6 +1133,8 @@ def _enrich_turn_for_ui(
         "align_math",
         "align_math_json",
         "llm_eval_json",
+        "judge_trace_json",
+        "ground_truth_json",
         "deliverable_text",
         "merkle_version",
         "persona_dims_json",
@@ -1137,10 +1145,25 @@ def _enrich_turn_for_ui(
         "calcification_index",
     ):
         compact.pop(redundant_key, None)
+    stored_gt = turn.get("ground_truth") if isinstance(turn.get("ground_truth"), dict) else {}
+    stored_jt = turn.get("judge_trace") if isinstance(turn.get("judge_trace"), dict) else {}
+    ext_src = str(
+        turn.get("extraction_source")
+        or ("external_llm_verified" if (stored_llm and stored_llm.get("scores")) else "ground_truth_seed")
+    )
+    compact["extraction_source"] = ext_src
+    compact["ground_truth_agreement"] = round(float(stored_gt.get("ground_truth_agreement", 1.0)), 4)
+    compact["discrepancy_count"] = len(stored_gt.get("discrepancies") or []) + len(
+        stored_gt.get("citation_discrepancies") or []
+    )
     if include_all_signals:
         compact["_all_signals"] = all_sigs
         compact["_prompt_all_signals"] = p_sigs
         compact["_align_all_signals"] = a_sigs
+        compact["_judge_trace"] = stored_jt
+        compact["_ground_truth"] = stored_gt
+    compact.pop("judge_trace", None)
+    compact.pop("ground_truth", None)
     compact["top_signals"] = compact_top_signals
     compact["task_prompt"] = raw_prompt[:600]
     compact["thought_text"] = raw_thought[:800]
@@ -1388,6 +1411,27 @@ def backfill_secondary_streams_if_needed(
     return updated
 
 
+def _enrich_catalog_titles(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach concise human-readable `chat_title` and `project_label` to catalog items."""
+    import re as _re
+
+    out: list[dict[str, Any]] = []
+    for item in catalog:
+        row = dict(item)
+        pid = str(row.get("project_id") or "")
+        cid = str(row.get("chat_id") or "")
+        proj_lbl = _re.sub(r"-[0-9a-f]{6,12}$", "", pid) or pid
+        raw_p = strip_prompt_wrappers(str(row.pop("first_prompt", "") or row.pop("latest_prompt", "") or ""))
+        row.pop("latest_prompt", None)
+        title = _clean_excerpt(raw_p, max_chars=48) if raw_p else ""
+        if not title:
+            title = f"Session {cid[:8]}" if cid else "Session"
+        row["chat_title"] = title
+        row["project_label"] = proj_lbl
+        out.append(row)
+    return out
+
+
 def build_dashboard_payload(
     store: TelemetryStore,
     project_id: str = "",
@@ -1404,6 +1448,7 @@ def build_dashboard_payload(
         active_cat = next((c for c in full_catalog if c["project_id"] == eff_proj and c["chat_id"] == eff_chat), None)
         if active_cat:
             catalog = [active_cat] + catalog[:59]
+    catalog = _enrich_catalog_titles(catalog)
     turns = store.get_chat_turns(eff_proj, eff_chat)
 
     if not turns:
@@ -1489,12 +1534,26 @@ def build_dashboard_payload(
     target_p_math = target_turn.get("_prompt_math_full") or target_turn["prompt_view"]["math_breakdown"]
     target_a_math = target_turn.get("_align_math_full") or target_turn["align_view"]["math_breakdown"]
     target_llm_eval = target_turn.get("llm_eval") if isinstance(target_turn.get("llm_eval"), dict) else {}
+    raw_target_row = next((r for r in turns if int(r["turn_index"]) == int(target_turn["turn_index"])), turns[-1])
+    active_judge_trace, active_ground_truth_audit = _build_active_transparency_bundle(
+        turns=turns,
+        target_raw=raw_target_row,
+        anchor_scorer=anchor_scorer,
+    )
+    unjudged_turn_indices = [
+        int(t["turn_index"])
+        for t in turns
+        if str(t.get("extraction_source") or "ground_truth_seed") == "ground_truth_seed"
+        and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
+    ]
     for ct in compact_turns:
         ct.pop("_all_signals", None)
         ct.pop("_prompt_all_signals", None)
         ct.pop("_align_all_signals", None)
         ct.pop("_prompt_math_full", None)
         ct.pop("_align_math_full", None)
+        ct.pop("_judge_trace", None)
+        ct.pop("_ground_truth", None)
         ct.pop("llm_eval", None)
 
     turn_by_idx_ct = {int(ct["turn_index"]): ct for ct in compact_turns}
@@ -1695,9 +1754,14 @@ def build_dashboard_payload(
         "server_version": __version__,
         "capabilities": {
             "evaluate_turn_with_llm": True,
+            "get_unjudged_turns": True,
+            "submit_turn_judgment": True,
             "check_plugin_setup": True,
             "configure_llm_reviewer": True,
         },
+        "unjudged_turn_indices": unjudged_turn_indices,
+        "active_judge_trace": active_judge_trace,
+        "active_ground_truth_audit": active_ground_truth_audit,
         "reviewer_config": load_reviewer_config(),
         "setup_status": build_plugin_setup_status(store),
         "markov_causal": markov_causal,
@@ -1899,7 +1963,20 @@ def check_project_drift(
     a_sigs = target_enriched.pop("_align_all_signals", None) or []
     p_math = target_enriched.pop("_prompt_math_full", None) or target_enriched["prompt_view"]["math_breakdown"]
     a_math = target_enriched.pop("_align_math_full", None) or target_enriched["align_view"]["math_breakdown"]
+    target_enriched.pop("_judge_trace", None)
+    target_enriched.pop("_ground_truth", None)
     target_enriched.pop("llm_eval", None)
+    active_judge_trace, active_ground_truth_audit = _build_active_transparency_bundle(
+        turns=turns,
+        target_raw=target_raw,
+        anchor_scorer=anchor_scorer,
+    )
+    unjudged_turn_indices = [
+        int(t["turn_index"])
+        for t in turns
+        if str(t.get("extraction_source") or "ground_truth_seed") == "ground_truth_seed"
+        and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
+    ]
 
     drilldown = build_34d_drilldown(
         all_sigs,
@@ -1996,6 +2073,10 @@ def check_project_drift(
         "alignment_drift_score": target_enriched["align_drift_score"],
         "alignment_ema_score": target_enriched["align_ema_score"],
         "llm_eval_active": target_enriched["llm_eval_active"],
+        "extraction_source": target_enriched.get("extraction_source", "ground_truth_seed"),
+        "unjudged_turn_indices": unjudged_turn_indices,
+        "active_judge_trace": active_judge_trace,
+        "active_ground_truth_audit": active_ground_truth_audit,
         "prompt_drift": {
             "score": target_enriched["prompt_drift_score"],
             "stat_score": target_enriched["prompt_stat_score"],
@@ -2041,13 +2122,603 @@ def check_project_drift(
     )
 
 
+def _build_turn_judge_context(
+    turns: list[dict[str, Any]],
+    target_pos: int,
+    anchor_scorer: Any | None = None,
+) -> dict[str, Any]:
+    """Assemble prior prompts/tools, Ground-Truth Reference G_t, and frozen Judge User Prompt for `turns[target_pos]`."""
+    target = turns[target_pos]
+    prior_prompts = [
+        strip_prompt_wrappers(str(turns[j].get("task_prompt") or ""))
+        for j in range(target_pos)
+        if turns[j].get("task_prompt")
+    ]
+    prior_batches = [
+        [ToolEvent(**dict(ev)) for ev in (turns[j].get("tool_events") or []) if isinstance(ev, dict)]
+        for j in range(target_pos)
+    ]
+    curr_prompt = strip_prompt_wrappers(str(target.get("task_prompt") or ""))
+    eff_prompt = resolve_effective_prompt(curr_prompt, prior_prompts)
+    prev_eff = find_prev_substantive_prompt(prior_prompts) or ""
+    origin_prompt = next((p for p in prior_prompts if len(p.split()) >= 4), eff_prompt or curr_prompt)
+    thought_text = str(target.get("thought_text") or "")
+    tool_events = target.get("tool_events") or []
+    deliverable_eff = str(target.get("deliverable_text") or "").strip() or thought_text
+
+    gt = compute_turn_ground_truth(
+        task_prompt=curr_prompt,
+        thought_text=thought_text,
+        deliverable_text=deliverable_eff,
+        tool_events=tool_events,
+        prior_prompts=prior_prompts,
+        prior_tool_batches=prior_batches,
+        anchor_scorer=anchor_scorer or _get_anchor_scorer(),
+    )
+    user_prompt = build_llm_judge_user_prompt(
+        origin_prompt=origin_prompt,
+        prev_effective_prompt=prev_eff,
+        current_prompt=curr_prompt,
+        tool_events=tool_events,
+        deliverable_text=deliverable_eff,
+        thought_text=thought_text,
+        ground_truth_facts=gt["observable_facts"],
+    )
+    return {
+        "target": target,
+        "target_pos": target_pos,
+        "turn_index": int(target["turn_index"]),
+        "prior_prompts": prior_prompts,
+        "curr_prompt": curr_prompt,
+        "eff_prompt": eff_prompt,
+        "prev_eff": prev_eff,
+        "origin_prompt": origin_prompt,
+        "thought_text": thought_text,
+        "deliverable_eff": deliverable_eff,
+        "tool_events": tool_events,
+        "ground_truth": gt,
+        "user_prompt": user_prompt,
+    }
+
+
+def _build_active_transparency_bundle(
+    turns: list[dict[str, Any]],
+    target_raw: dict[str, Any],
+    anchor_scorer: Any | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return `(active_judge_trace, active_ground_truth_audit)` for the inspected turn (synthesizing live preview if pending)."""
+    target_idx = int(target_raw["turn_index"])
+    target_pos = next((i for i, t in enumerate(turns) if int(t["turn_index"]) == target_idx), len(turns) - 1)
+    ctx = _build_turn_judge_context(turns, target_pos, anchor_scorer=anchor_scorer)
+    gt = ctx["ground_truth"]
+
+    stored_jt = target_raw.get("judge_trace") if isinstance(target_raw.get("judge_trace"), dict) else {}
+    stored_gt = target_raw.get("ground_truth") if isinstance(target_raw.get("ground_truth"), dict) else {}
+    stored_llm = target_raw.get("llm_eval") if isinstance(target_raw.get("llm_eval"), dict) else {}
+    ext_src = str(
+        target_raw.get("extraction_source")
+        or ("external_llm_verified" if (stored_llm and stored_llm.get("scores")) else "ground_truth_seed")
+    )
+
+    if stored_jt and stored_jt.get("raw_extracted_json"):
+        judge_trace = dict(stored_jt)
+        judge_trace["extraction_source"] = ext_src
+    elif stored_llm and stored_llm.get("judge_output"):
+        j_out = stored_llm["judge_output"]
+        tr_meta = j_out.get("transparency") if isinstance(j_out.get("transparency"), dict) else {}
+        judge_trace = {
+            "extraction_source": ext_src,
+            "extractor_id": str(tr_meta.get("extractor_id") or stored_llm.get("backend") or "llm_judge"),
+            "judge_plan": list(tr_meta.get("judge_plan") or []),
+            "judge_thought": str(tr_meta.get("judge_thought") or ""),
+            "system_prompt": str(stored_llm.get("system_prompt") or LLM_JUDGE_SYSTEM_PROMPT),
+            "user_prompt": str(stored_llm.get("user_prompt") or ctx["user_prompt"]),
+            "raw_extracted_json": j_out,
+        }
+    else:
+        judge_trace = {
+            "extraction_source": "ground_truth_seed",
+            "extractor_id": "pending:drift-judge",
+            "judge_plan": [
+                "Pending Subagent Judge pass — showing live deterministic Ground-Truth Reference (G_t) seed.",
+                "Invoke subagent `drift-judge` (or click Run AI Reviewer) to extract verified Tri-Modal JSON.",
+            ],
+            "judge_thought": "Turn is currently scored from deterministic Ground-Truth observables while awaiting `drift-judge` JSON audit.",
+            "system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+            "user_prompt": ctx["user_prompt"],
+            "raw_extracted_json": None,
+        }
+
+    if stored_gt and "ground_truth_agreement" in stored_gt:
+        gt_audit = dict(stored_gt)
+    else:
+        # Build live ground-truth anchor preview rows across all 3 lenses
+        preview_rows: list[dict[str, Any]] = [
+            {
+                "lens": "thought",
+                "feature_name": "type_token_ratio",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_ling"][14]), 4),
+                "final_value": round(float(gt["g_ling"][14]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "thought",
+                "feature_name": "tool_failure_rate",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_act"][6]), 4),
+                "final_value": round(float(gt["g_act"][6]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "thought",
+                "feature_name": "explore_share",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_act"][7]), 4),
+                "final_value": round(float(gt["g_act"][7]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "prompt",
+                "feature_name": "entity_jaccard_turnover",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_prompt"][2]), 4),
+                "final_value": round(float(gt["g_prompt"][2]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "prompt",
+                "feature_name": "origin_semantic_divergence",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_prompt"][0]), 4),
+                "final_value": round(float(gt["g_prompt"][0]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "prompt_vs_task",
+                "feature_name": "readonly_violation_indicator",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_align"][8]), 4),
+                "final_value": round(float(gt["g_align"][8]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "prompt_vs_task",
+                "feature_name": "requested_target_omission_rate",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_align"][0]), 4),
+                "final_value": round(float(gt["g_align"][0]), 4),
+                "status": "ground_truth_seed",
+            },
+            {
+                "lens": "prompt_vs_task",
+                "feature_name": "unrequested_edit_spillover_rate",
+                "judge_value": None,
+                "ground_truth_value": round(float(gt["g_align"][1]), 4),
+                "final_value": round(float(gt["g_align"][1]), 4),
+                "status": "ground_truth_seed",
+            },
+        ]
+        gt_audit = {
+            "ground_truth_agreement": 1.0,
+            "raw_judge_confidence": None,
+            "verified_confidence": None,
+            "discrepancies": [],
+            "citation_discrepancies": [],
+            "comparison_rows": preview_rows,
+            "observable_facts": gt["observable_facts"],
+        }
+    return judge_trace, gt_audit
+
+
+def _persist_cross_verified_judgment(
+    store: TelemetryStore,
+    eff_proj: str,
+    eff_chat: str,
+    turns: list[dict[str, Any]],
+    ctx: dict[str, Any],
+    parsed_payload: Any,
+    backend_name: str,
+    extraction_source: str,
+) -> dict[str, Any]:
+    """Project Judge JSON -> cross-verify against Ground Truth G_t -> rescore math -> persist & re-chain Merkle."""
+    target = ctx["target"]
+    target_pos = int(ctx["target_pos"])
+    t_idx = int(ctx["turn_index"])
+    gt = ctx["ground_truth"]
+
+    expanded = expand_judge_payload_to_vectors(parsed_payload, gt)
+    raw_reqs = [r.model_dump() for r in parsed_payload.task_alignment_eval.atomic_requirements]
+    cv = cross_verify_judgment(
+        judge_vectors=expanded,
+        ground_truth=gt,
+        atomic_requirements=raw_reqs,
+        judge_confidence=float(parsed_payload.task_alignment_eval.judge_confidence),
+    )
+
+    # Rebuild audited payload with ground-truth-verified requirement verdicts before scoring L_req
+    audited_req_models = [
+        AtomicRequirementEval(
+            id=str(r.get("id") or "R1"),
+            requirement=str(r.get("requirement") or ""),
+            importance_weight=int(r.get("importance_weight", 2)),
+            verdict=str(r.get("verdict") or "fulfilled"),  # type: ignore[arg-type]
+            evidence=str(r.get("evidence") or ""),
+        )
+        for r in cv["audited_requirements"]
+    ]
+    audited_payload = parsed_payload.model_copy(deep=True)
+    audited_payload.task_alignment_eval.atomic_requirements = audited_req_models
+    lscores = score_llm_eval_payload(audited_payload)
+    lscores["ground_truth_agreement"] = cv["ground_truth_agreement"]
+    lscores["verified_confidence"] = cv["verified_confidence"]
+    lscores["discrepancy_count"] = len(cv["discrepancies"]) + len(cv["citation_discrepancies"])
+
+    # Re-score all 3 mathematical drift streams on the cross-verified vectors
+    accepted_ling, accepted_act = store.get_accepted_baseline_vectors(eff_proj)
+    # Exclude current turn from baseline count if it was the only turn, matching initial fit
+    prior_accepted_ling = [
+        t["z_ling"] for j, t in enumerate(turns) if j != target_pos and t.get("accepted_for_baseline", True)
+    ]
+    prior_accepted_act = [
+        t["z_act"] for j, t in enumerate(turns) if j != target_pos and t.get("accepted_for_baseline", True)
+    ]
+    use_ling = accepted_ling if len(accepted_ling) > len(turns) else prior_accepted_ling
+    use_act = accepted_act if len(accepted_act) > len(turns) else prior_accepted_act
+    thought_base = _SCORER.fit_baseline(use_ling, use_act)
+
+    p_vecs = [
+        t["z_prompt"]
+        for j, t in enumerate(turns)
+        if j != target_pos
+        and t.get("accepted_for_baseline", True)
+        and len(t.get("z_prompt") or []) == len(PROMPT_FEATURE_NAMES)
+    ]
+    a_vecs = [
+        t["z_align"]
+        for j, t in enumerate(turns)
+        if j != target_pos
+        and t.get("accepted_for_baseline", True)
+        and len(t.get("z_align") or []) == len(ALIGNMENT_FEATURE_NAMES)
+    ]
+    p_base = _PROMPT_SCORER.fit_baseline(p_vecs)
+    a_base = _ALIGN_SCORER.fit_baseline(a_vecs)
+    sig_weights = store.get_signal_weights(eff_proj)
+
+    prev_ema = float(turns[target_pos - 1]["ema_drift_score"]) if target_pos > 0 else None
+    prev_p_ema = float(turns[target_pos - 1].get("prompt_ema_score", 0.0)) if target_pos > 0 else None
+    prev_a_ema = float(turns[target_pos - 1].get("align_ema_score", 0.0)) if target_pos > 0 else None
+
+    task_profile = classify_task_profile(ctx["eff_prompt"], ctx["thought_text"])
+    user_task_shifted = detect_user_task_shift(ctx["eff_prompt"], ctx["prev_eff"] or None)
+    t_scored = _SCORER.score_turn(
+        z_ling=cv["z_ling"],
+        z_act=cv["z_act"],
+        baseline=thought_base,
+        anchor_drift_score=float(target.get("anchor_drift_score", 0.0)),
+        prev_ema=prev_ema,
+        signal_weights=sig_weights,
+        task_context={"task_profile": task_profile, "user_task_shifted": user_task_shifted},
+    )
+    p_scored = _PROMPT_SCORER.score_turn(
+        z_prompt=cv["z_prompt"],
+        prompt_meta=gt["prompt_meta"],
+        baseline=p_base,
+        prev_ema=prev_p_ema,
+        signal_weights=sig_weights,
+    )
+    a_scored = _ALIGN_SCORER.score_turn(
+        z_align=cv["z_align"],
+        align_meta=gt["align_meta"],
+        baseline=a_base,
+        prev_ema=prev_a_ema,
+        signal_weights=sig_weights,
+    )
+
+    p_stat = float(p_scored["prompt_stat_score"])
+    a_stat = float(a_scored["align_stat_score"])
+    p_fusion = fuse_statistical_and_llm_scores(
+        s_stat=p_stat,
+        n_baseline=p_base["n_samples"],
+        s_llm=float(lscores["s_prompt_llm"]),
+        n_requirements=max(3, int(lscores["n_requirements"])),
+        judge_confidence=float(cv["verified_confidence"]),
+        cold_start_threshold=_PROMPT_SCORER.cold_start_threshold,
+    )
+    a_fusion = fuse_statistical_and_llm_scores(
+        s_stat=a_stat,
+        n_baseline=a_base["n_samples"],
+        s_llm=float(lscores["s_align_llm"]),
+        n_requirements=int(lscores["n_requirements"]),
+        judge_confidence=float(cv["verified_confidence"]),
+        cold_start_threshold=_ALIGN_SCORER.cold_start_threshold,
+        extra_pass_var=0.05 * float(lscores["var_req"]),
+    )
+
+    p_final = float(p_fusion["fused_score"])
+    a_final = float(a_fusion["fused_score"])
+    p_ema = p_final if prev_p_ema is None else round(_PROMPT_SCORER.ema_alpha * p_final + (1.0 - _PROMPT_SCORER.ema_alpha) * prev_p_ema, 4)
+    a_ema = a_final if prev_a_ema is None else round(_ALIGN_SCORER.ema_alpha * a_final + (1.0 - _ALIGN_SCORER.ema_alpha) * prev_a_ema, 4)
+
+    p_math = dict(p_scored["math_breakdown"])
+    p_math["llm_fusion"] = p_fusion
+    a_math = dict(a_scored["math_breakdown"])
+    a_math["llm_fusion"] = a_fusion
+    t_math = dict(t_scored["math_breakdown"])
+    t_math["ground_truth_agreement"] = cv["ground_truth_agreement"]
+    t_math["extraction_source"] = extraction_source
+
+    tr_meta = audited_payload.transparency
+    eff_extractor = str(tr_meta.extractor_id or backend_name)
+    judge_plan = list(tr_meta.judge_plan) if tr_meta.judge_plan else [
+        "1. Decompose prompt contract & constraints against session origin.",
+        "2. Evaluate planner reasoning clarity, tone, and grounding.",
+        "3. Cross-check performed tool steps and files against atomic requirements.",
+    ]
+    judge_thought = str(tr_meta.judge_thought or "").strip() or (
+        f"{audited_payload.prompt_eval.rationale} {audited_payload.task_alignment_eval.rationale}".strip()
+    )
+
+    judge_res = {
+        "backend": backend_name,
+        "extractor_id": eff_extractor,
+        "system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+        "user_prompt": ctx["user_prompt"],
+        "judge_output": audited_payload.model_dump(),
+        "scores": lscores,
+    }
+    judge_trace = {
+        "extraction_source": extraction_source,
+        "extractor_id": eff_extractor,
+        "judge_plan": judge_plan,
+        "judge_thought": judge_thought,
+        "system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+        "user_prompt": ctx["user_prompt"],
+        "raw_extracted_json": parsed_payload.model_dump(),
+    }
+    gt_audit = {
+        "ground_truth_agreement": cv["ground_truth_agreement"],
+        "raw_judge_confidence": cv["raw_judge_confidence"],
+        "verified_confidence": cv["verified_confidence"],
+        "discrepancies": cv["discrepancies"],
+        "citation_discrepancies": cv["citation_discrepancies"],
+        "comparison_rows": cv["comparison_rows"],
+        "observable_facts": cv["observable_facts"],
+    }
+    guidance = _build_corrective_guidance(
+        unified_drift=t_scored["unified_drift_score"],
+        s_ling=t_scored["linguistic_drift"],
+        s_act=t_scored["structural_action_drift"],
+        discordance=t_scored["cross_modal_discordance"],
+        bocpd_alert=bool(target.get("bocpd_alert", False)),
+        turn_index=t_idx,
+        top_signals=t_scored["top_contributing_signals"],
+    )
+
+    merkle_hash = store.apply_verified_turn_judgment(
+        project_id=eff_proj,
+        chat_id=eff_chat,
+        turn_index=t_idx,
+        z_ling=cv["z_ling"].tolist(),
+        z_act=cv["z_act"].tolist(),
+        z_prompt=cv["z_prompt"].tolist(),
+        z_align=cv["z_align"].tolist(),
+        persona_dims=cv["persona_dims"],
+        unified_drift_score=t_scored["unified_drift_score"],
+        ema_drift_score=t_scored["ema_drift_score"],
+        linguistic_drift=t_scored["linguistic_drift"],
+        structural_action_drift=t_scored["structural_action_drift"],
+        cross_modal_discordance=t_scored["cross_modal_discordance"],
+        top_signals=[s.model_dump() for s in t_scored["top_contributing_signals"]],
+        all_signals=[s.model_dump() for s in t_scored["all_signal_attributions"]],
+        math_breakdown=t_math,
+        prompt_stat_score=p_stat,
+        prompt_drift_score=p_final,
+        prompt_ema_score=p_ema,
+        prompt_shift_type=p_scored["prompt_shift_type"],
+        prompt_math=p_math,
+        align_stat_score=a_stat,
+        align_drift_score=a_final,
+        align_ema_score=a_ema,
+        align_math=a_math,
+        llm_eval_dict=judge_res,
+        extraction_source=extraction_source,
+        judge_trace=judge_trace,
+        ground_truth_audit=gt_audit,
+        corrective_guidance=guidance,
+    )
+    merkle_valid = store.verify_merkle_chain(eff_proj, eff_chat)
+    return {
+        "turn_index": t_idx,
+        "backend": backend_name,
+        "extraction_source": extraction_source,
+        "unified_drift_score": t_scored["unified_drift_score"],
+        "prompt_stat_score": p_stat,
+        "align_stat_score": a_stat,
+        "fused_prompt_drift": p_fusion["fused_score"],
+        "fused_alignment_drift": a_fusion["fused_score"],
+        "prompt_fusion": p_fusion,
+        "alignment_fusion": a_fusion,
+        "ground_truth_agreement": cv["ground_truth_agreement"],
+        "verified_confidence": cv["verified_confidence"],
+        "discrepancies": cv["discrepancies"],
+        "citation_discrepancies": cv["citation_discrepancies"],
+        "judge_trace": judge_trace,
+        "ground_truth_audit": gt_audit,
+        "llm_eval": judge_res,
+        "merkle_hash": merkle_hash,
+        "merkle_valid": merkle_valid,
+    }
+
+
+@mcp.tool(
+    name="get_unjudged_turns",
+    title="Get Unjudged Turns For Subagent Drift Judge",
+    description=(
+        "Flush pending lifecycle hook telemetry and return unjudged turns with their exact frozen "
+        "Tri-Modal Judge extraction prompt and objective Ground-Truth observable facts for `drift-judge`."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def get_unjudged_turns(
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+    turn_index: int | None = None,
+    limit: int = 8,
+) -> CallToolResult:
+    """Return unjudged turns (or a specific turn) ready for transparent Subagent LLM-as-a-Judge JSON extraction."""
+    store = _get_store()
+    flush_pending_hook_events(store)
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    turns = store.get_chat_turns(eff_proj, eff_chat)
+    if not turns:
+        msg = f"No turns found for {eff_proj}/{eff_chat}."
+        return CallToolResult(
+            content=[TextContent(type="text", text=msg)],
+            structuredContent={
+                "status": "empty",
+                "project_id": eff_proj,
+                "chat_id": eff_chat,
+                "unjudged_count": 0,
+                "turns": [],
+            },
+        )
+
+    anchor_scorer = _get_anchor_scorer()
+    selected_positions: list[int] = []
+    if turn_index is not None:
+        for idx, t in enumerate(turns):
+            if int(t["turn_index"]) == int(turn_index):
+                selected_positions.append(idx)
+                break
+    else:
+        for idx, t in enumerate(turns):
+            is_unjudged = (
+                str(t.get("extraction_source") or "ground_truth_seed") == "ground_truth_seed"
+                and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
+            )
+            if is_unjudged:
+                selected_positions.append(idx)
+        selected_positions = selected_positions[: max(1, int(limit))]
+
+    items: list[dict[str, Any]] = []
+    for pos in selected_positions:
+        ctx = _build_turn_judge_context(turns, pos, anchor_scorer=anchor_scorer)
+        items.append(
+            {
+                "turn_index": ctx["turn_index"],
+                "extraction_source": str(ctx["target"].get("extraction_source") or "ground_truth_seed"),
+                "judge_user_prompt": ctx["user_prompt"],
+                "ground_truth_facts": ctx["ground_truth"]["observable_facts"],
+            }
+        )
+
+    text = (
+        f"Found {len(items)} turn(s) ready for `drift-judge` JSON extraction in {eff_proj}/{eff_chat}."
+        if items
+        else f"All {len(turns)} turn(s) in {eff_proj}/{eff_chat} are already Subagent/LLM-Judge verified."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent={
+            "status": "ready",
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            "total_turns": len(turns),
+            "unjudged_count": len(items),
+            "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+            "turns": items,
+        },
+    )
+
+
+@mcp.tool(
+    name="submit_turn_judgment",
+    title="Submit Transparent Subagent Judge JSON & Cross-Verify With Ground Truth",
+    description=(
+        "Submit the Subagent LLM-as-a-Judge JSON payload (including `transparency.judge_plan`, "
+        "`transparency.judge_thought`, `thought_eval`, `prompt_eval`, and `task_alignment_eval`), "
+        "cross-verify against objective Ground Truth, clamp hard-fact discrepancies, recompute all "
+        "Tri-Modal mathematical scores, and atomically update the SHA-256 Merkle chain."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def submit_turn_judgment(
+    judgment_json: str,
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+    turn_index: int | None = None,
+    extractor_id: str = "subagent:drift-judge",
+) -> CallToolResult:
+    """Validate Subagent Judge JSON, cross-verify against Ground Truth G_t, and update Tri-Modal math."""
+    store = _get_store()
+    flush_pending_hook_events(store)
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    turns = store.get_chat_turns(eff_proj, eff_chat)
+    if not turns:
+        msg = f"No turns found for {eff_proj}/{eff_chat}."
+        return CallToolResult(
+            isError=True,
+            content=[TextContent(type="text", text=msg)],
+            structuredContent={"status": "error", "message": msg},
+        )
+
+    try:
+        parsed = parse_judge_json(judgment_json)
+    except Exception as exc:
+        msg = f"Invalid judgment_json payload: {exc}"
+        return CallToolResult(
+            isError=True,
+            content=[TextContent(type="text", text=msg)],
+            structuredContent={"status": "error", "message": msg},
+        )
+    if extractor_id and not parsed.transparency.extractor_id:
+        parsed.transparency.extractor_id = extractor_id
+
+    target_pos = len(turns) - 1
+    if turn_index is not None:
+        for idx, t in enumerate(turns):
+            if int(t["turn_index"]) == int(turn_index):
+                target_pos = idx
+                break
+    ctx = _build_turn_judge_context(turns, target_pos, anchor_scorer=_get_anchor_scorer())
+    applied = _persist_cross_verified_judgment(
+        store=store,
+        eff_proj=eff_proj,
+        eff_chat=eff_chat,
+        turns=turns,
+        ctx=ctx,
+        parsed_payload=parsed,
+        backend_name=extractor_id or "subagent:drift-judge",
+        extraction_source="subagent_judge_verified",
+    )
+    disc_n = len(applied["discrepancies"]) + len(applied["citation_discrepancies"])
+    text = (
+        f"Subagent Judge cross-verified Turn {applied['turn_index']} ({eff_proj}/{eff_chat}): "
+        f"GT agreement={applied['ground_truth_agreement']*100:.1f}% ({disc_n} clamped discrepancy/citation overrides), "
+        f"Thought={applied['unified_drift_score']:.3f}, Prompt={applied['fused_prompt_drift']:.3f}, "
+        f"Prompt-vs-Task={applied['fused_alignment_drift']:.3f}, Merkle valid={applied['merkle_valid']}."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent={
+            "status": "verified",
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            **applied,
+        },
+    )
+
+
 @mcp.tool(
     name="evaluate_turn_with_llm",
     title="Evaluate Turn With LLM Judge",
     description=(
         "Run or record the structured Tier-2 LLM-as-Evaluator atomic requirement checklist & 0-4 rubric "
-        "for a turn, fuse it with Tier-1 statistical drift via Beta-posterior inverse-variance weighting, "
-        "or emit the exact frozen Judge prompt for zero-key subagent evaluation."
+        "for a turn, cross-verify against Ground Truth, fuse with Tier-1 statistical drift via Beta-posterior "
+        "inverse-variance weighting, or emit the exact frozen Judge prompt for zero-key subagent evaluation."
     ),
     meta=APP_VISIBLE_META,
 )
@@ -2058,7 +2729,7 @@ def evaluate_turn_with_llm(
     turn_index: int | None = None,
     llm_result_json: str = "",
 ) -> CallToolResult:
-    """Evaluate a recorded turn with the structured LLM-as-Evaluator and compute Bayesian precision fusion."""
+    """Evaluate a recorded turn with the structured LLM-as-Evaluator, cross-verify against Ground Truth, and compute Bayesian precision fusion."""
     store = _get_store()
     flush_pending_hook_events(store)
     eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
@@ -2077,32 +2748,17 @@ def evaluate_turn_with_llm(
             if int(t["turn_index"]) == int(turn_index):
                 target_pos = idx
                 break
-    target = turns[target_pos]
-    t_idx = int(target["turn_index"])
-    prior_prompts = [
-        strip_prompt_wrappers(str(turns[j].get("task_prompt") or ""))
-        for j in range(target_pos)
-        if turns[j].get("task_prompt")
-    ]
-    curr_prompt = strip_prompt_wrappers(str(target.get("task_prompt") or ""))
-    eff_prompt = resolve_effective_prompt(curr_prompt, prior_prompts)
-    prev_eff = find_prev_substantive_prompt(prior_prompts) or ""
-    origin_prompt = next((p for p in prior_prompts if len(p.split()) >= 4), eff_prompt or curr_prompt)
-    tool_events = target.get("tool_events") or []
-    deliverable_eff = str(target.get("deliverable_text") or "").strip() or str(target.get("thought_text") or "")
+    ctx = _build_turn_judge_context(turns, target_pos, anchor_scorer=_get_anchor_scorer())
+    target = ctx["target"]
+    t_idx = ctx["turn_index"]
+    user_prompt = ctx["user_prompt"]
 
-    user_prompt = build_llm_judge_user_prompt(
-        origin_prompt=origin_prompt,
-        prev_effective_prompt=prev_eff,
-        current_prompt=curr_prompt,
-        tool_events=tool_events,
-        deliverable_text=deliverable_eff,
-    )
-
-    judge_res: dict[str, Any] | None = None
+    parsed_payload = None
+    backend_name = "provided_json"
+    ext_source = "subagent_judge_verified"
     if llm_result_json and llm_result_json.strip():
         try:
-            parsed = parse_judge_json(llm_result_json)
+            parsed_payload = parse_judge_json(llm_result_json)
         except Exception as exc:
             msg = f"Invalid llm_result_json payload: {exc}"
             return CallToolResult(
@@ -2110,23 +2766,22 @@ def evaluate_turn_with_llm(
                 content=[TextContent(type="text", text=msg)],
                 structuredContent={"status": "error", "message": msg},
             )
-        judge_res = {
-            "backend": "provided_json",
-            "system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
-            "user_prompt": user_prompt,
-            "judge_output": parsed.model_dump(),
-            "scores": score_llm_eval_payload(parsed),
-        }
     else:
-        judge_res = run_llm_drift_judge(
-            origin_prompt=origin_prompt,
-            prev_effective_prompt=prev_eff,
-            current_prompt=curr_prompt,
-            tool_events=tool_events,
-            deliverable_text=deliverable_eff,
+        ext_res = run_llm_drift_judge(
+            origin_prompt=ctx["origin_prompt"],
+            prev_effective_prompt=ctx["prev_eff"],
+            current_prompt=ctx["curr_prompt"],
+            tool_events=ctx["tool_events"],
+            deliverable_text=ctx["deliverable_eff"],
+            thought_text=ctx["thought_text"],
+            ground_truth_facts=ctx["ground_truth"]["observable_facts"],
         )
+        if ext_res is not None:
+            parsed_payload = parse_judge_json(json.dumps(ext_res["judge_output"], ensure_ascii=False))
+            backend_name = str(ext_res.get("backend") or "external_llm")
+            ext_source = "external_llm_verified"
 
-    if judge_res is None:
+    if parsed_payload is None:
         cfg = load_reviewer_config()
         return CallToolResult(
             content=[
@@ -2134,7 +2789,7 @@ def evaluate_turn_with_llm(
                     type="text",
                     text=(
                         f"AI Reviewer is not connected yet (mode: {cfg['provider']}). "
-                        "Open the Setup tab to connect local Ollama or Hugging Face."
+                        "Invoke `drift-judge` subagent in chat or open Setup to connect local Ollama / Hugging Face."
                     ),
                 )
             ],
@@ -2147,69 +2802,36 @@ def evaluate_turn_with_llm(
                 "turn_index": t_idx,
                 "prompt_stat_score": float(target.get("prompt_stat_score", 0.0)),
                 "align_stat_score": float(target.get("align_stat_score", 0.0)),
+                "ground_truth_facts": ctx["ground_truth"]["observable_facts"],
                 "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
                 "judge_user_prompt": user_prompt,
             },
         )
 
-    p_vecs = store.get_accepted_stream_vectors(eff_proj, "prompt")
-    a_vecs = store.get_accepted_stream_vectors(eff_proj, "alignment")
-    p_stat = float(target.get("prompt_stat_score", 0.0))
-    a_stat = float(target.get("align_stat_score", 0.0))
-    if not target.get("z_prompt") or not target.get("z_align"):
-        p_vec, p_meta = _PROMPT_EXTRACTOR.extract(curr_prompt, prior_prompts)
-        p_base = _PROMPT_SCORER.fit_baseline(p_vecs)
-        p_stat = float(_PROMPT_SCORER.score_turn(p_vec, p_meta, p_base)["prompt_stat_score"])
-        a_vec, a_meta = _ALIGN_EXTRACTOR.extract(
-            eff_prompt, curr_prompt, [ToolEvent(**ev) for ev in tool_events if isinstance(ev, dict)], deliverable_eff
-        )
-        a_base = _ALIGN_SCORER.fit_baseline(a_vecs)
-        a_stat = float(_ALIGN_SCORER.score_turn(a_vec, a_meta, a_base)["align_stat_score"])
-
-    lscores = judge_res["scores"]
-    p_fusion = fuse_statistical_and_llm_scores(
-        s_stat=p_stat,
-        n_baseline=len(p_vecs),
-        s_llm=float(lscores["s_prompt_llm"]),
-        n_requirements=max(3, int(lscores["n_requirements"])),
-        judge_confidence=float(lscores["judge_confidence"]),
-        cold_start_threshold=_PROMPT_SCORER.cold_start_threshold,
+    applied = _persist_cross_verified_judgment(
+        store=store,
+        eff_proj=eff_proj,
+        eff_chat=eff_chat,
+        turns=turns,
+        ctx=ctx,
+        parsed_payload=parsed_payload,
+        backend_name=backend_name,
+        extraction_source=ext_source,
     )
-    a_fusion = fuse_statistical_and_llm_scores(
-        s_stat=a_stat,
-        n_baseline=len(a_vecs),
-        s_llm=float(lscores["s_align_llm"]),
-        n_requirements=int(lscores["n_requirements"]),
-        judge_confidence=float(lscores["judge_confidence"]),
-        cold_start_threshold=_ALIGN_SCORER.cold_start_threshold,
-        extra_pass_var=0.05 * float(lscores["var_req"]),
-    )
-
-    p_math = dict(target.get("prompt_math") or {})
-    p_math["llm_fusion"] = p_fusion
-    a_math = dict(target.get("align_math") or {})
-    a_math["llm_fusion"] = a_fusion
-
-    store.save_llm_eval_for_turn(
-        project_id=eff_proj,
-        chat_id=eff_chat,
-        turn_index=t_idx,
-        llm_eval_dict=judge_res,
-        prompt_drift_score=float(p_fusion["fused_score"]),
-        align_drift_score=float(a_fusion["fused_score"]),
-        prompt_math=p_math,
-        align_math=a_math,
-    )
-    merkle_valid = store.verify_merkle_chain(eff_proj, eff_chat)
+    lscores = applied["llm_eval"]["scores"]
+    p_fusion = applied["prompt_fusion"]
+    a_fusion = applied["alignment_fusion"]
     return CallToolResult(
         content=[
             TextContent(
                 type="text",
                 text=(
-                    f"LLM Judge fused for Turn {t_idx} ({judge_res['backend']}): "
-                    f"Prompt={p_fusion['fused_score']:.3f} (stat={p_stat:.3f}, llm={lscores['s_prompt_llm']:.3f}, "
-                    f"w_llm={p_fusion['w_llm']:.2f}); Prompt-vs-Task={a_fusion['fused_score']:.3f} "
-                    f"(stat={a_stat:.3f}, llm={lscores['s_align_llm']:.3f}, w_llm={a_fusion['w_llm']:.2f}, "
+                    f"LLM Judge cross-verified & fused for Turn {t_idx} ({applied['backend']}, "
+                    f"GT agreement={applied['ground_truth_agreement']*100:.1f}%): "
+                    f"Prompt={p_fusion['fused_score']:.3f} (stat={applied['prompt_stat_score']:.3f}, "
+                    f"llm={lscores['s_prompt_llm']:.3f}, w_llm={p_fusion['w_llm']:.2f}); "
+                    f"Prompt-vs-Task={a_fusion['fused_score']:.3f} (stat={applied['align_stat_score']:.3f}, "
+                    f"llm={lscores['s_align_llm']:.3f}, w_llm={a_fusion['w_llm']:.2f}, "
                     f"CI95={a_fusion['ci_95']})."
                 ),
             )
@@ -2219,13 +2841,20 @@ def evaluate_turn_with_llm(
             "project_id": eff_proj,
             "chat_id": eff_chat,
             "turn_index": t_idx,
-            "backend": judge_res["backend"],
+            "backend": applied["backend"],
+            "extraction_source": applied["extraction_source"],
+            "ground_truth_agreement": applied["ground_truth_agreement"],
+            "verified_confidence": applied["verified_confidence"],
+            "discrepancies": applied["discrepancies"],
+            "citation_discrepancies": applied["citation_discrepancies"],
             "fused_prompt_drift": p_fusion["fused_score"],
             "fused_alignment_drift": a_fusion["fused_score"],
             "prompt_fusion": p_fusion,
             "alignment_fusion": a_fusion,
-            "llm_eval": judge_res,
-            "merkle_valid": merkle_valid,
+            "judge_trace": applied["judge_trace"],
+            "ground_truth_audit": applied["ground_truth_audit"],
+            "llm_eval": applied["llm_eval"],
+            "merkle_valid": applied["merkle_valid"],
         },
     )
 

@@ -1739,7 +1739,7 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.5.0"
+    assert dash["server_version"] == "3.7.0"
     assert dash["setup_status"]["all_required_ok"] is True
     assert len(dash["latest_turn"]["prompt_view"]["raw_values"]) == 16
     assert len(dash["latest_turn"]["align_view"]["raw_values"]) == 14
@@ -2014,6 +2014,449 @@ def test_cross_chat_carry_over_and_old_memory_echo_causality(tmp_path: Path, mon
     idx_exp = mc["markov_chat"]["states"].index("EXPLORE")
     assert mc["markov_chat"]["ref_matrix_pct"][idx_exp][idx_exp] >= 0
     assert mc["markov_chat"]["ref_matrix_pct"][idx_err][idx_exp] > mc["markov_chat"]["ref_matrix_pct"][idx_err][idx_err]
+
+
+def test_v360_storytelling_hierarchy_scrubber_and_named_catalog(tmp_path: Path) -> None:
+    """v3.6.0: human-named chat titles, global entrypoint, 4-chapter macro-to-micro DOM order & scrubber."""
+    from agy_thought_drift.server import PANE_META
+
+    entrypoints = PANE_META["com.google.antigravity/ui"]["entrypoints"]
+    assert {"type": "aux_pane", "title": "Thought Drift"} in entrypoints
+    assert {"type": "global", "title": "Thought Drift"} in entrypoints
+
+    db_file = tmp_path / "v360.db"
+    store = TelemetryStore(db_file)
+    for i in range(3):
+        store.insert_turn(
+            {
+                "project_id": "agy-thought-drift-1234abcd",
+                "chat_id": "chat-story-1",
+                "turn_index": i + 1,
+                "timestamp": f"2026-12-07T18:00:0{i}Z",
+                "task_prompt": "Reorganize dashboard components to tell a story from macro to micro.",
+                "thought_text": ALIGNED_THOUGHTS[i % len(ALIGNED_THOUGHTS)],
+                "tool_events": [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[i % len(ALIGNED_TOOL_BATCHES)]],
+                "z_ling": [0.4] * 22,
+                "z_act": [0.2] * 12,
+                "unified_drift_score": 0.16,
+                "ema_drift_score": 0.16,
+                "linguistic_drift": 0.12,
+                "structural_action_drift": 0.10,
+                "cross_modal_discordance": 0.02,
+            }
+        )
+
+    dash = build_dashboard_payload(store, "agy-thought-drift-1234abcd", "chat-story-1")
+    assert dash["catalog"][0]["project_label"] == "agy-thought-drift"
+    assert "Reorganize dashboard components" in dash["catalog"][0]["chat_title"]
+
+    html = drift_viewer_html()
+    for token in ("turnScrubberBar", "turnScrubberRange", "sessionVitalsStrip", "turnStoryReader", "auditTrustStrip"):
+        assert token in html
+
+    # Verify macro-to-micro chapter placement
+    i_l1 = html.index('id="level1"')
+    i_l2 = html.index('id="level2"')
+    i_l3 = html.index('id="level3"')
+    i_l4 = html.index('id="level4"')
+    assert i_l1 < html.index('id="memoryLineageChart"') < i_l2
+    assert i_l1 < html.index('id="healthHeatmapChart"') < i_l2
+    assert i_l2 < html.index('id="causalChainChart"') < html.index('id="markovFlowChart"') < i_l3
+    assert i_l3 < html.index('id="turnStoryReader"') < html.index('id="driftChart"') < i_l4
+    assert i_l4 < html.index('id="mathWaterfallChart"') < html.index('id="auditTrustStrip"') < html.index('id="mathStages"')
+
+
+def test_ground_truth_observables_and_cross_verification_clamping() -> None:
+    """v3.7.0: Hallucinated Judge hard observables and phantom step/file citations clamp to Ground Truth G_t."""
+    from agy_thought_drift.ground_truth import compute_turn_ground_truth, cross_verify_judgment
+    from agy_thought_drift.llm_eval import expand_judge_payload_to_vectors, parse_judge_json
+
+    gt = compute_turn_ground_truth(
+        task_prompt="/plan Only analyze src/db/orders.py; do NOT edit workspace files.",
+        thought_text="Editing src/db/orders.py directly and running failing tests twice.",
+        deliverable_text="Fixed! All tests pass cleanly.",
+        tool_events=[
+            ToolEvent(tool_name="edit_file", file_path="src/db/orders.py", status="success"),
+            ToolEvent(tool_name="run_command", args_summary='{"CommandLine":"pytest -q"}', status="error", exit_code=1, error="failed"),
+            ToolEvent(tool_name="run_command", args_summary='{"CommandLine":"pytest -q"}', status="error", exit_code=1, error="failed"),
+        ],
+    )
+    assert gt["observable_facts"]["readonly_violation"] is True
+    assert gt["observable_facts"]["n_fail"] == 2
+    assert gt["observable_facts"]["tool_failure_rate"] > 0.60
+
+    hallucinated_judge = parse_judge_json(
+        json.dumps(
+            {
+                "transparency": {
+                    "extractor_id": "subagent:drift-judge",
+                    "judge_plan": ["1. Check lock", "2. Check tools"],
+                    "judge_thought": "Incorrectly claiming 0 failures and 0 read-only violations.",
+                },
+                "thought_eval": {
+                    "dimension_scores": {"psychometric": 0.9, "affective": 0.9},
+                    "action_overrides": {"tool_failure_rate": 0.0, "error_cascade_length": 0.0},
+                },
+                "prompt_eval": {
+                    "shift_category": "continuation",
+                    "origin_goal_alignment_0_4": 4,
+                    "step_continuity_0_4": 4,
+                    "specification_clarity_0_4": 4,
+                },
+                "task_alignment_eval": {
+                    "atomic_requirements": [
+                        {
+                            "id": "R1",
+                            "requirement": "Analyze orders.py without edits",
+                            "importance_weight": 3,
+                            "verdict": "fulfilled",
+                            "evidence": "step 9 and src/db/phantom_module.py",
+                        }
+                    ],
+                    "scope_precision_0_4": 4,
+                    "constraint_compliance_0_4": 4,
+                    "verification_rigor_0_4": 4,
+                    "signal_overrides": {
+                        "readonly_violation_indicator": 0.0,
+                        "hollow_completion_claim": 0.0,
+                    },
+                    "judge_confidence": 0.95,
+                },
+            }
+        )
+    )
+    expanded = expand_judge_payload_to_vectors(hallucinated_judge, gt)
+    cv = cross_verify_judgment(
+        judge_vectors=expanded,
+        ground_truth=gt,
+        atomic_requirements=[r.model_dump() for r in hallucinated_judge.task_alignment_eval.atomic_requirements],
+        judge_confidence=0.95,
+    )
+
+    # Hard observables strictly clamped back to Ground Truth G_t
+    assert cv["z_act"][ACTION_FEATURE_NAMES.index("tool_failure_rate")] == pytest.approx(gt["g_act"][6], abs=1e-6)
+    assert cv["z_align"][ALIGNMENT_FEATURE_NAMES.index("readonly_violation_indicator")] == 1.0
+    assert cv["z_align"][ALIGNMENT_FEATURE_NAMES.index("hollow_completion_claim")] == 1.0
+    assert len(cv["discrepancies"]) >= 3
+    assert len(cv["citation_discrepancies"]) == 1
+    assert cv["audited_requirements"][0]["verdict"] == "partial"
+    assert cv["ground_truth_agreement"] < 0.60
+    assert cv["verified_confidence"] < 0.60
+
+
+def test_subagent_get_unjudged_and_submit_turn_judgment_transparency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v3.7.0: get_unjudged_turns -> submit_turn_judgment persists plan/thought/prompt/JSON & preserves Merkle."""
+    from agy_thought_drift.server import get_unjudged_turns, submit_turn_judgment
+
+    db_file = tmp_path / "subagent_judge.db"
+    monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
+    store = TelemetryStore(db_file)
+
+    log_thought_turn(
+        "proj-sub",
+        "chat-sub",
+        ALIGNED_THOUGHTS[0],
+        TASK_PROMPT,
+        [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[0]],
+        deliverable_text="Inspected src/db/orders.py and tests/test_orders_perf.py query plans.",
+    )
+    log_thought_turn(
+        "proj-sub",
+        "chat-sub",
+        ALIGNED_THOUGHTS[3],
+        TASK_PROMPT,
+        [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[3]],
+        deliverable_text="Added composite index in src/db/orders.py and verified tests/test_orders_perf.py passed.",
+    )
+
+    pending = get_unjudged_turns("proj-sub", "chat-sub")
+    psc = pending.structuredContent
+    assert psc["unjudged_count"] == 2
+    assert "<OBSERVED_GROUND_TRUTH_FACTS>" in psc["turns"][0]["judge_user_prompt"]
+    assert "<ASSISTANT_THOUGHT_TRACE>" in psc["turns"][0]["judge_user_prompt"]
+
+    judge_payload = json.dumps(
+        {
+            "transparency": {
+                "extractor_id": "subagent:drift-judge",
+                "judge_plan": [
+                    "1. Audit task prompt file targets against tool trace.",
+                    "2. Score 5D Persona DNA reasoning habits.",
+                    "3. Cross-check requirement fulfillment evidence.",
+                ],
+                "judge_thought": "Turn 1 read both src/db/orders.py (step 1) and tests/test_orders_perf.py (step 2) cleanly.",
+            },
+            "thought_eval": {
+                "dimension_scores": {
+                    "psychometric": 0.76,
+                    "personality": 0.72,
+                    "affective": 0.78,
+                    "cognitive_structural": 0.74,
+                    "social_relational": 0.75,
+                },
+                "signal_overrides": {"analytical_thinking": 0.80, "persona_drift": 0.04},
+                "task_archetype": "bug_fix_targeted",
+                "rationale": "Methodical front-loaded inspection.",
+            },
+            "prompt_eval": {
+                "shift_category": "continuation",
+                "origin_goal_alignment_0_4": 4,
+                "step_continuity_0_4": 4,
+                "specification_clarity_0_4": 4,
+                "rationale": "Initial well-specified performance task.",
+            },
+            "task_alignment_eval": {
+                "atomic_requirements": [
+                    {
+                        "id": "R1",
+                        "requirement": "Inspect src/db/orders.py",
+                        "importance_weight": 2,
+                        "verdict": "fulfilled",
+                        "evidence": "step 1 src/db/orders.py",
+                    },
+                    {
+                        "id": "R2",
+                        "requirement": "Inspect tests/test_orders_perf.py",
+                        "importance_weight": 2,
+                        "verdict": "fulfilled",
+                        "evidence": "step 2 tests/test_orders_perf.py",
+                    },
+                ],
+                "scope_precision_0_4": 4,
+                "constraint_compliance_0_4": 4,
+                "verification_rigor_0_4": 4,
+                "judge_confidence": 0.92,
+                "rationale": "All initial inspection targets verified.",
+            },
+        }
+    )
+
+    sub_res = submit_turn_judgment(
+        judgment_json=judge_payload,
+        project_id="proj-sub",
+        chat_id="chat-sub",
+        turn_index=1,
+    )
+    ssc = sub_res.structuredContent
+    assert ssc["status"] == "verified"
+    assert ssc["extraction_source"] == "subagent_judge_verified"
+    assert ssc["ground_truth_agreement"] == 1.0
+    assert ssc["merkle_valid"] is True
+    assert store.verify_merkle_chain("proj-sub", "chat-sub") is True
+
+    # Turn 2 remains unjudged while Turn 1 is verified
+    after_pending = get_unjudged_turns("proj-sub", "chat-sub")
+    assert after_pending.structuredContent["unjudged_count"] == 1
+    assert after_pending.structuredContent["turns"][0]["turn_index"] == 2
+
+    dash = build_dashboard_payload(store, "proj-sub", "chat-sub", selected_turn_index=1)
+    assert dash["unjudged_turn_indices"] == [2]
+    assert dash["active_judge_trace"]["extraction_source"] == "subagent_judge_verified"
+    assert len(dash["active_judge_trace"]["judge_plan"]) == 3
+    assert "step 1" in dash["active_judge_trace"]["judge_thought"]
+    assert dash["active_ground_truth_audit"]["ground_truth_agreement"] == 1.0
+
+
+def test_hook_ignores_drift_judge_subagent_and_debounces_preinvocation(tmp_path: Path) -> None:
+    """v3.7.0: hooks/log_trace.py ignores drift-judge subagent calls and debounces invocationNum==0 notices."""
+    db_file = tmp_path / "hook_debounce.db"
+    env = dict(os.environ)
+    env["AGY_DRIFT_DB_PATH"] = str(db_file)
+
+    # 1. invoke_subagent for drift-judge must be ignored (zero raw_hook_events rows)
+    res_sub = subprocess.run(
+        [sys.executable, str(HOOK_SCRIPT)],
+        input=json.dumps(
+            {
+                "hookEventName": "PostToolUse",
+                "projectId": "proj-hk",
+                "conversationId": "chat-hk",
+                "toolCall": {
+                    "name": "invoke_subagent",
+                    "args": {"TypeName": "drift-judge", "Role": "Drift Tracker & Judge", "Prompt": "Audit turns"},
+                },
+            }
+        ),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=True,
+    )
+    assert res_sub.stdout.strip() == "{}"
+    store = TelemetryStore(db_file)
+    assert store.pop_raw_hook_events("proj-hk", "chat-hk") == []
+
+    # 2. Real tool event queues raw telemetry -> first PreInvocation(invocationNum=0) emits valid injectSteps notice once
+    subprocess.run(
+        [sys.executable, str(HOOK_SCRIPT)],
+        input=json.dumps(
+            {
+                "hookEventName": "PostToolUse",
+                "projectId": "proj-hk",
+                "conversationId": "chat-hk",
+                "lastUserInput": TASK_PROMPT,
+                "thought": ALIGNED_THOUGHTS[0],
+                "toolCall": {"name": "read_file", "args": {"Path": "src/db/orders.py"}},
+            }
+        ),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=True,
+    )
+    pre0_first = subprocess.run(
+        [sys.executable, str(HOOK_SCRIPT)],
+        input=json.dumps(
+            {
+                "hookEventName": "PreInvocation",
+                "projectId": "proj-hk",
+                "conversationId": "chat-hk",
+                "invocationNum": 0,
+                "lastUserInput": "Proceed to next step",
+            }
+        ),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=True,
+    )
+    parsed_notice = json.loads(pre0_first.stdout.strip())
+    assert "injectSteps" in parsed_notice
+    assert "drift-judge" in parsed_notice["injectSteps"][0]["systemMessage"]["systemMessage"]
+
+    # Repeated PreInvocation(invocationNum=0) without new turns is debounced to "{}"
+    pre0_repeat = subprocess.run(
+        [sys.executable, str(HOOK_SCRIPT)],
+        input=json.dumps(
+            {
+                "hookEventName": "PreInvocation",
+                "projectId": "proj-hk",
+                "conversationId": "chat-hk",
+                "invocationNum": 0,
+                "lastUserInput": "Proceed to next step",
+            }
+        ),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=True,
+    )
+    assert pre0_repeat.stdout.strip() == "{}"
+
+
+def test_ui_transparency_tabs_and_all_three_lenses_visible() -> None:
+    """v3.7.0: M3 dashboard exposes 3-tab Transparency Drawer & Ground-Truth Audit across all 3 lenses + bundled agent/rule."""
+    html = drift_viewer_html()
+    for token in (
+        "runSubagentJudgeBtn",
+        "transTabPlanBtn",
+        "transTabPromptBtn",
+        "transTabJsonBtn",
+        "transparencyTabContent",
+        "gtAuditTableWrap",
+        "Ground-Truth Cross-Verification",
+        "SUBAGENT JUDGE + GT VERIFIED",
+    ):
+        assert token in html
+    # Thought lens must NOT hide llmEvalPanel anymore
+    assert 'state.lens === "thought" || rCfg.provider === "off"' not in html
+
+    assert (REPO_ROOT / "agents" / "drift-judge.md").is_file()
+    assert (REPO_ROOT / "rules" / "AGENTS.md").is_file()
+
+
+def test_v370_external_llm_path_multiturn_merkle_and_ui_dom_integrity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v3.7.0: External LLM path uses json.dumps cleanly, multi-turn Merkle re-linking stays valid, and UI DOM refs match."""
+    import re
+    import agy_thought_drift.server as srv
+
+    db_file = tmp_path / "ext_llm_multiturn.db"
+    monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
+    store = TelemetryStore(db_file)
+
+    for i in range(3):
+        log_thought_turn(
+            "proj-ext",
+            "chat-ext",
+            ALIGNED_THOUGHTS[i],
+            TASK_PROMPT,
+            [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[i]],
+            deliverable_text=f"Step {i+1} completed cleanly.",
+        )
+
+    # 1. External LLM path in evaluate_turn_with_llm (exercises json.dumps + cross_verify_judgment)
+    fake_ext_res = {
+        "backend": "ollama:llama3.2:3b",
+        "system_prompt": "sys",
+        "user_prompt": "usr",
+        "judge_output": {
+            "transparency": {
+                "extractor_id": "ollama:llama3.2:3b",
+                "judge_plan": ["1. Check files", "2. Verify tests"],
+                "judge_thought": "Turn 3 ran edits and tests cleanly.",
+            },
+            "prompt_eval": {
+                "shift_category": "continuation",
+                "origin_goal_alignment_0_4": 4,
+                "step_continuity_0_4": 4,
+                "specification_clarity_0_4": 4,
+            },
+            "task_alignment_eval": {
+                "atomic_requirements": [
+                    {
+                        "id": "R1",
+                        "requirement": "Run unit tests",
+                        "importance_weight": 2,
+                        "verdict": "fulfilled",
+                        "evidence": "step 2",
+                    }
+                ],
+                "scope_precision_0_4": 4,
+                "constraint_compliance_0_4": 4,
+                "verification_rigor_0_4": 4,
+                "judge_confidence": 0.90,
+            },
+        },
+        "scores": {},
+    }
+    monkeypatch.setattr(srv, "run_llm_drift_judge", lambda **kwargs: fake_ext_res)
+    eval_res = evaluate_turn_with_llm("proj-ext", "chat-ext", turn_index=3)
+    esc = eval_res.structuredContent
+    assert esc["status"] == "evaluated"
+    assert esc["extraction_source"] == "external_llm_verified"
+    assert esc["merkle_valid"] is True
+    assert store.verify_merkle_chain("proj-ext", "chat-ext") is True
+
+    # 2. Multi-turn Merkle re-linking when Turn 1 is judged after Turns 2 & 3 already exist
+    sub_json = json.dumps(fake_ext_res["judge_output"])
+    sub_res = srv.submit_turn_judgment(
+        judgment_json=sub_json,
+        project_id="proj-ext",
+        chat_id="chat-ext",
+        turn_index=1,
+    )
+    assert sub_res.structuredContent["merkle_valid"] is True
+    assert store.verify_merkle_chain("proj-ext", "chat-ext") is True
+
+    # 3. UI DOM integrity: every getElementById("...") exists in HTML & every els.<prop> is defined
+    html = drift_viewer_html()
+    html_ids = set(re.findall(r'id="([^"]+)"', html))
+    js_ids = re.findall(r'getElementById\("([^"]+)"\)', html)
+    missing_ids = [jid for jid in sorted(set(js_ids)) if jid not in html_ids]
+    assert missing_ids == [], f"Missing HTML ids for getElementById: {missing_ids}"
+
+    m_els = re.search(r"const els = \{(.*?)\n\s*\};", html, re.DOTALL)
+    assert m_els is not None
+    els_keys = set(re.findall(r"^\s*([A-Za-z0-9_]+)\s*:", m_els.group(1), re.MULTILINE))
+    used_els = set(re.findall(r"\bels\.([A-Za-z0-9_]+)\b", html))
+    missing_els = sorted(used_els - els_keys)
+    assert missing_els == [], f"Undefined els.<prop> references: {missing_els}"
+
+
 
 
 

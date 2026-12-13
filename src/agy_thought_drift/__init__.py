@@ -16,6 +16,7 @@ from .extractors import (
     StructuralActionExtractor,
 )
 from .fusion import UnifiedProjectDriftScorer
+from .ground_truth import compute_turn_ground_truth, cross_verify_judgment
 from .markov_causal import analyze_markov_and_causality
 from .prompt_drift import (
     PROMPT_FEATURE_NAMES,
@@ -23,7 +24,7 @@ from .prompt_drift import (
     PromptExtractor,
 )
 
-__version__ = "3.5.0"
+__version__ = "3.7.0"
 
 __all__ = [
     "__version__",
@@ -40,6 +41,8 @@ __all__ = [
     "PromptExtractor",
     "PromptTaskAlignmentExtractor",
     "analyze_markov_and_causality",
+    "compute_turn_ground_truth",
+    "cross_verify_judgment",
     "PromptTaskAlignmentScorer",
     "StructuralActionExtractor",
     "TelemetryStore",

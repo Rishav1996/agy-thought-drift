@@ -1,9 +1,9 @@
 {
   "name": "agy-thought-drift",
   "displayName": "Thought Drift Inspector",
-  "version": "3.5.0",
+  "version": "3.7.0",
   "logo": "assets/logo.png",
-  "description": "Research-grounded Antigravity plugin that quantifies tri-modal drift — Planner Thought (34D), User Prompt (16D), and Prompt-vs-Task Execution Fidelity (14D + pluggable LLM-as-Evaluator Beta-precision fusion) — with online BOCPD, offline PELT, and SHA-256 Merkle telemetry.",
+  "description": "Research-grounded Antigravity plugin with transparent Subagent LLM-as-a-Judge JSON extraction (drift-judge) & Ground-Truth Cross-Verification across Planner Thought (34D), User Prompt (16D), and Prompt-vs-Task Execution Fidelity (14D + Beta-precision fusion), online BOCPD, offline PELT, and SHA-256 Merkle telemetry.",
   "author": {
     "name": "Rishav Saigal",
     "url": "https://github.com/Rishav1996"

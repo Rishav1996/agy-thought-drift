@@ -1,0 +1,4 @@
+# Thought Drift Subagent Tracking & Ground-Truth Verification Rule
+
+- **Always-On Subagent Tracking (`drift-judge`):** Whenever a `[Thought Drift Tracker]` system notice indicates unjudged turns are queued, or before reporting `/inspect-drift`, `check_project_drift`, or `view_drift_dashboard`, invoke the `drift-judge` subagent (`invoke_subagent(TypeName="drift-judge", Role="Drift Tracker & Judge", ...)`) for the active workspace so underlying 34D/16D/14D numbers are extracted transparently in JSON (with explicit `judge_plan` and `judge_thought`) and cross-verified against deterministic ground truth.
+- **Silent Background Execution:** Keep background `drift-judge` tracking silent—do not add extra commentary to normal user replies unless a turn is flagged off-track or the user explicitly asks about drift.

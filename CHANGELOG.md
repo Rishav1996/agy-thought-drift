@@ -10,6 +10,9 @@ All notable changes to **agy-thought-drift (Thought Drift Inspector)** are docum
   - Added stdlib-only `[Thought Drift Guardrail]` `PreInvocation` hint in `hook.py` for follow-up prompts (`invocationNum == 0`).
   - Updated `agents/drift-judge.md` (Mode A: Two-Stage Pre-Execution Guardrail) and `rules/AGENTS.md` to enforce the Check 1 → Check 2 workflow with a hard 2-check cap per request.
   - Added `tests/test_guardrails.py` (`44 passed` across full suite).
+- **Conversation- & Project-Context-Grounded Explanations:**
+  - Added `extract_conversation_context` in `explainer.py` and wired it through `server.py` so `build_plain_summary`, `build_prompt_plain_summary`, and `build_alignment_plain_summary` cite real files touched, executed tools, and domain terms from the session instead of generic wording (*"anxious"*, *"hesitant"*).
+  - Added `tests/test_context_explanations.py`.
 
 ## [3.9.1] — 2026-12-14
 ### Changed

@@ -75,7 +75,7 @@ SIGNAL_EXPLANATIONS: dict[str, dict[str, str]] = {
         "plain_label": "Constructive vs. stressed tone",
         "what_it_measures": "Whether the AI's tone stays constructive or turns stressed/defensive.",
         "high_meaning": "More upbeat or positive than typical neutral engineering notes.",
-        "low_meaning": "More negative, anxious, or apologetic tone than normal.",
+        "low_meaning": "More defensive, caveat-heavy, or apologetic wording than normal.",
         "math_note": "LIWC emotional tone centered near 0.5 from positive vs. error/apology ratios [0, 1].",
         "normal_range": "[0.40, 0.70]",
     },
@@ -118,9 +118,9 @@ SIGNAL_EXPLANATIONS: dict[str, dict[str, str]] = {
     },
     "neuroticism": {
         "group": "work_style",
-        "plain_label": "Stress, hedging & self-blame",
-        "what_it_measures": "Signs of flustering: apologies, uncertainty ('maybe'), or panic after errors.",
-        "high_meaning": "Noticeably more apologetic, anxious, or second-guessing than normal.",
+        "plain_label": "Hedging, caveats & self-correction",
+        "what_it_measures": "Extra hedging ('maybe', 'probably'), caveats, or repeated apologies after tool errors.",
+        "high_meaning": "Noticeably more hedging, caveats, or repeated self-corrections than normal.",
         "low_meaning": "Calmer and steadier than usual.",
         "math_note": "Weighted rate of apology, hedging, failure, and first-person singular tokens [0, 1].",
         "normal_range": "[0.00, 0.25]",
@@ -474,6 +474,124 @@ def build_34d_drilldown(
     }
 
 
+_CTX_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "the", "and", "for", "with", "that", "this", "from", "into", "your", "our", "are", "was", "were",
+        "have", "has", "had", "will", "would", "could", "should", "can", "cant", "not", "but", "all",
+        "any", "only", "also", "just", "now", "then", "than", "when", "where", "what", "which", "who",
+        "how", "why", "make", "made", "use", "using", "used", "need", "needs", "want", "please", "check",
+        "update", "fix", "add", "change", "changes", "run", "test", "tests", "file", "files", "code",
+        "work", "working", "turn", "turns", "plan", "planning", "task", "prompt", "thought", "agent",
+        "about", "more", "some", "there", "their", "them", "they", "been", "being", "does", "done",
+        "before", "after", "same", "each", "both", "very", "here", "well", "into", "over", "under",
+    }
+)
+
+_FILE_TOKEN_RE = re.compile(
+    r"(?:[\w.-]+[/\\])*[\w.-]+\.(?:py|js|ts|tsx|jsx|html|css|md|json|toml|yaml|yml|sql|cff|sh|ps1|txt|cfg|ini)\b",
+    re.IGNORECASE,
+)
+_TERM_TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9_./-]{2,}\b")
+
+
+def _extract_terms(text: str, limit: int = 5) -> list[str]:
+    if not text:
+        return []
+    counts: dict[str, int] = {}
+    first_seen: dict[str, str] = {}
+    for tok in _TERM_TOKEN_RE.findall(text):
+        clean = tok.strip(".,:;()[]{}\"'`")
+        low = clean.lower()
+        if len(low) < 3 or low in _CTX_STOPWORDS:
+            continue
+        if low.startswith("http") or low.startswith("c:/") or low.startswith("e:/"):
+            continue
+        # Boost identifiers containing _, -, /, or uppercase letters
+        weight = 2 if ("_" in clean or "-" in clean or "/" in clean or any(c.isupper() for c in clean[1:])) else 1
+        counts[low] = counts.get(low, 0) + weight
+        if low not in first_seen:
+            first_seen[low] = clean
+    ranked = sorted(counts.keys(), key=lambda k: (-counts[k], -len(k)))
+    return [first_seen[k] for k in ranked[:limit]]
+
+
+def extract_conversation_context(
+    task_prompt: str = "",
+    thought_text: str = "",
+    initial_goal: str = "",
+    tool_events: list[dict[str, Any] | ToolEvent] | None = None,
+    deliverable_text: str = "",
+) -> dict[str, Any]:
+    """Extract real project files, tools, and domain terms from the active turn and initial goal."""
+    files: list[str] = []
+    seen_files: set[str] = set()
+    tool_counts: dict[str, int] = {}
+    tool_errors: dict[str, int] = {}
+
+    def _add_files_from(blob: str) -> None:
+        if not blob:
+            return
+        for match in _FILE_TOKEN_RE.findall(blob):
+            norm = match.replace("\\", "/")
+            # Keep short readable path (last 2 segments if nested)
+            parts = [p for p in norm.split("/") if p]
+            short = "/".join(parts[-2:]) if len(parts) >= 2 else (parts[0] if parts else norm)
+            low = short.lower()
+            if low not in seen_files:
+                seen_files.add(low)
+                files.append(short)
+
+    for ev in (tool_events or []):
+        d = ev.model_dump() if isinstance(ev, ToolEvent) else (dict(ev) if isinstance(ev, dict) else {})
+        tname = str(d.get("tool_name") or "").strip()
+        if tname:
+            tool_counts[tname] = tool_counts.get(tname, 0) + 1
+            if str(d.get("status") or "").lower() in ("error", "fail", "failed", "nonzero"):
+                tool_errors[tname] = tool_errors.get(tname, 0) + 1
+        _add_files_from(str(d.get("args_summary") or ""))
+
+    _add_files_from(task_prompt)
+    _add_files_from(thought_text)
+    _add_files_from(deliverable_text)
+
+    prompt_terms = _extract_terms(task_prompt, limit=5)
+    thought_terms = _extract_terms(thought_text, limit=5)
+    goal_terms = _extract_terms(initial_goal, limit=5)
+    goal_set = {t.lower() for t in goal_terms}
+    combined_turn_terms: list[str] = []
+    seen_t: set[str] = set()
+    for t in prompt_terms + thought_terms:
+        tl = t.lower()
+        if tl not in seen_t:
+            seen_t.add(tl)
+            combined_turn_terms.append(t)
+    shifted_terms = [t for t in combined_turn_terms if t.lower() not in goal_set][:4]
+
+    tools_list = [
+        f"{t} ({tool_errors[t]} err)" if tool_errors.get(t) else t
+        for t in list(tool_counts.keys())[:4]
+    ]
+
+    focus_parts: list[str] = []
+    if files:
+        focus_parts.append(", ".join(f"`{f}`" for f in files[:2]))
+    if combined_turn_terms:
+        non_file_terms = [t for t in combined_turn_terms if t.lower() not in seen_files][:2]
+        if non_file_terms:
+            focus_parts.append(", ".join(f"`{t}`" for t in non_file_terms))
+    focus_phrase = " / ".join(focus_parts)
+
+    return {
+        "files": files[:5],
+        "tools": tools_list,
+        "prompt_terms": prompt_terms,
+        "thought_terms": thought_terms,
+        "goal_terms": goal_terms,
+        "shifted_terms": shifted_terms,
+        "focus_phrase": focus_phrase,
+    }
+
+
 def build_plain_summary(
     unified_drift: float,
     s_ling: float,
@@ -484,6 +602,7 @@ def build_plain_summary(
     top_signals: list[SignalAttribution | dict[str, Any]] | None = None,
     recommended_rewind_turn: int | None = None,
     task_assessment: dict[str, Any] | None = None,
+    conversation_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Translate numerical scores into an end-user traffic-light verdict and recovery options."""
     ta = task_assessment or {}
@@ -491,6 +610,12 @@ def build_plain_summary(
     task_label = str(ta.get("task_type_label") or "General Engineering")
     necessity_label = str(ta.get("necessity_label") or "")
     necessity_reason = str(ta.get("necessity_reason") or "")
+    ctx = conversation_context or {}
+    focus_phrase = str(ctx.get("focus_phrase") or "")
+    ctx_tools = list(ctx.get("tools") or [])
+    goal_terms = list(ctx.get("goal_terms") or [])
+    tools_str = ", ".join(f"`{t}`" for t in ctx_tools[:3])
+    goal_str = ", ".join(f"`{t}`" for t in goal_terms[:3])
 
     if necessity == "necessary_for_task" and not changepoint_detected:
         status = "on_track"
@@ -505,23 +630,39 @@ def build_plain_summary(
         status = "on_track"
         headline = "On Track"
 
-    # Words vs. Actions check
+    # Words vs. Actions check (grounded in active files/tools when available)
     if discordance >= 0.30:
         if s_act > s_ling:
             wva_label = "Mismatch: Calm words, bumpy actions"
-            wva_detail = (
-                "The AI's reasoning sounds calm or confident, even though its actual tool runs "
-                "are hitting errors or repeating steps."
-            )
+            if focus_phrase or tools_str:
+                wva_detail = (
+                    f"Reasoning on {focus_phrase or 'this turn'} reads confident, "
+                    f"while tool calls ({tools_str or 'recent commands'}) hit errors or repeats."
+                )
+            else:
+                wva_detail = (
+                    "The AI's reasoning sounds calm or confident, even though its actual tool runs "
+                    "are hitting errors or repeating steps."
+                )
         else:
-            wva_label = "Mismatch: Uncertain words, steady actions"
-            wva_detail = (
-                "The AI's wording sounds unusually anxious or hesitant even though the tool calls "
-                "themselves succeeded."
-            )
+            wva_label = "Mismatch: Hedged notes, clean tool runs"
+            if focus_phrase or tools_str:
+                wva_detail = (
+                    f"Notes on {focus_phrase or 'this turn'} used extra hedging or caveats "
+                    f"even though tools ({tools_str or 'executed steps'}) succeeded."
+                )
+            else:
+                wva_detail = (
+                    "The AI's wording used extra hedging or caveats even though the tool calls "
+                    "themselves succeeded."
+                )
     else:
         wva_label = "Words and actions agree"
-        wva_detail = "What the AI is thinking matches what its tools are actually doing."
+        wva_detail = (
+            f"Notes on {focus_phrase} match {tools_str}."
+            if (focus_phrase and tools_str)
+            else "Reasoning matches executed tool calls."
+        )
 
     # Plain causes
     plain_causes: list[dict[str, str]] = []
@@ -553,21 +694,23 @@ def build_plain_summary(
         if recommended_rewind_turn is not None
         else (turn_index - 1 if turn_index > 1 else 0)
     )
+    ctx_scope = f" on {focus_phrase}" if focus_phrase else ""
+    goal_ref = f" (initial goal: {goal_str})" if goal_str else ""
     if necessity == "necessary_for_task" and status == "on_track":
-        verdict = f"At Turn {turn_index}, {necessity_reason}"
+        verdict = f"At Turn {turn_index}{ctx_scope}, {necessity_reason}"
     elif status == "drifting":
         verdict = (
-            f"At Turn {turn_index}, the AI drifted away from your project's normal working pattern. "
+            f"At Turn {turn_index}, work{ctx_scope} diverged from your session's established pattern{goal_ref}. "
             f"{wva_detail}"
         )
     elif status == "watch":
         verdict = (
-            f"At Turn {turn_index}, a few working habits shifted enough to double-check. "
+            f"At Turn {turn_index}, habits{ctx_scope} shifted enough to double-check{goal_ref}. "
             f"{wva_detail}"
         )
     else:
         verdict = (
-            f"At Turn {turn_index}, the AI is working steadily inside your project's normal pattern."
+            f"At Turn {turn_index}, work{ctx_scope} stayed aligned with your session's pattern."
         )
 
     shift_status = (
@@ -1480,8 +1623,17 @@ def build_prompt_plain_summary(
     top_signals: list[SignalAttribution | dict[str, Any]],
     changepoint_detected: bool = False,
     llm_fusion: dict[str, Any] | None = None,
+    conversation_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Translate 16D User Prompt Drift into plain-English user feedback."""
+    ctx = conversation_context or {}
+    shifted = list(ctx.get("shifted_terms") or ctx.get("prompt_terms") or [])
+    goal_terms = list(ctx.get("goal_terms") or [])
+    shifted_str = ", ".join(f"`{t}`" for t in shifted[:2])
+    goal_str = ", ".join(f"`{t}`" for t in goal_terms[:2])
+    shift_clause = f" toward {shifted_str}" if shifted_str else ""
+    away_clause = f" (earlier focus: {goal_str})" if (goal_str and shifted_str) else ""
+
     shift_labels = {
         "aligned_continuation": "Steady continuation",
         "refinement": "Focused refinement",
@@ -1494,19 +1646,23 @@ def build_prompt_plain_summary(
     if shift_type == "intentional_pivot" and prompt_score < 0.55 and not changepoint_detected:
         status = "on_track"
         headline = "On Track (Intentional Pivot)"
-        verdict = f"At Turn {turn_index}, you clearly pivoted to a well-specified new sub-goal ({shift_pretty})."
+        verdict = f"At Turn {turn_index}, you pivoted{shift_clause}{away_clause} ({shift_pretty})."
     elif changepoint_detected or prompt_score >= 0.65:
         status = "drifting"
         headline = f"Prompt Shifted Strongly ({shift_pretty})"
-        verdict = f"At Turn {turn_index}, the user request shifted substantially ({shift_pretty.lower()})."
+        verdict = f"At Turn {turn_index}, your request shifted substantially{shift_clause}{away_clause} ({shift_pretty.lower()})."
     elif prompt_score >= 0.42 or shift_type in ("scope_creep", "contradiction_reversal", "corrective_frustration"):
         status = "watch"
         headline = f"Prompt Scope Check ({shift_pretty})"
-        verdict = f"At Turn {turn_index}, prompt constraints or scope changed noticeably ({shift_pretty.lower()})."
+        verdict = f"At Turn {turn_index}, prompt scope changed noticeably{shift_clause}{away_clause} ({shift_pretty.lower()})."
     else:
         status = "on_track"
         headline = "Prompt On Track"
-        verdict = f"At Turn {turn_index}, user instructions stayed consistent with the session's goal."
+        verdict = (
+            f"At Turn {turn_index}, your request on {shifted_str} stayed consistent with the session's goal."
+            if shifted_str
+            else f"At Turn {turn_index}, user instructions stayed consistent with the session's goal."
+        )
 
     return {
         "status": status,
@@ -1528,24 +1684,45 @@ def build_alignment_plain_summary(
     changepoint_detected: bool = False,
     readonly_violation: bool = False,
     llm_fusion: dict[str, Any] | None = None,
+    conversation_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Translate 14D + LLM Prompt-vs-Task-Performed Drift into plain-English execution fidelity status."""
+    ctx = conversation_context or {}
+    files = list(ctx.get("files") or [])
+    tools = list(ctx.get("tools") or [])
+    prompt_terms = list(ctx.get("prompt_terms") or [])
+    files_str = ", ".join(f"`{f}`" for f in files[:2])
+    tools_str = ", ".join(f"`{t}`" for t in tools[:2])
+    req_str = ", ".join(f"`{t}`" for t in prompt_terms[:2])
+
     if readonly_violation or changepoint_detected or align_score >= 0.65:
         status = "drifting"
         headline = "Read-Only Lock Violated" if readonly_violation else "Performed Work Diverged from Prompt"
-        verdict = (
-            f"At Turn {turn_index}, the AI edited workspace files while in planning/read-only mode."
-            if readonly_violation
-            else f"At Turn {turn_index}, what the AI actually executed diverged noticeably from what your prompt asked."
-        )
+        if readonly_violation:
+            verdict = (
+                f"At Turn {turn_index}, the AI modified {files_str or 'workspace files'} "
+                f"({tools_str or 'write tools'}) while your request ({req_str or 'read-only scope'}) disallowed edits."
+            )
+        else:
+            verdict = (
+                f"At Turn {turn_index}, execution on {files_str or 'workspace files'} "
+                f"({tools_str or 'tool calls'}) diverged from what your prompt asked ({req_str or 'requested scope'})."
+            )
     elif align_score >= 0.42:
         status = "watch"
         headline = "Prompt vs Task Needs Check"
-        verdict = f"At Turn {turn_index}, part of the requested targets, checks, or deliverable scope needs a quick look."
+        verdict = (
+            f"At Turn {turn_index}, work on {files_str or 'recent targets'} ({tools_str or 'tools'}) "
+            f"partially diverges from your ask ({req_str or 'prompt requirements'})."
+        )
     else:
         status = "on_track"
         headline = "Task Matches Prompt"
-        verdict = f"At Turn {turn_index}, the tools run and files touched cleanly matched your prompt requirements."
+        verdict = (
+            f"At Turn {turn_index}, tools ({tools_str}) and files ({files_str}) cleanly matched your request."
+            if (tools_str and files_str)
+            else f"At Turn {turn_index}, the tools run and files touched cleanly matched your prompt requirements."
+        )
 
     return {
         "status": status,

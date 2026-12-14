@@ -44,6 +44,7 @@ from .explainer import (
     build_prompt_plain_summary,
     build_stream_drilldown,
     build_thought_journey,
+    extract_conversation_context,
     summarize_tool_outcomes,
 )
 from .extractors import (
@@ -503,6 +504,13 @@ def process_turn_pipeline(
             (guidance, project_id, chat_id, committed_idx),
         )
 
+    conv_ctx = extract_conversation_context(
+        task_prompt=clean_input_prompt,
+        thought_text=turn_input.thought_text,
+        initial_goal=prior_prompts[0] if prior_prompts else clean_input_prompt,
+        tool_events=turn_input.tool_events,
+        deliverable_text=turn_input.deliverable_text or "",
+    )
     plain_summary = build_plain_summary(
         unified_drift=scored["unified_drift_score"],
         s_ling=scored["linguistic_drift"],
@@ -512,6 +520,7 @@ def process_turn_pipeline(
         turn_index=committed_idx,
         top_signals=scored["top_contributing_signals"],
         task_assessment=scored["task_assessment"],
+        conversation_context=conv_ctx,
     )
     drilldown_34d = build_34d_drilldown(
         scored["all_signal_attributions"],
@@ -539,6 +548,7 @@ def process_turn_pipeline(
         top_signals=p_scored["top_signals"],
         changepoint_detected=False,
         llm_fusion=p_fusion,
+        conversation_context=conv_ctx,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_final_score,
@@ -547,6 +557,7 @@ def process_turn_pipeline(
         changepoint_detected=False,
         readonly_violation=bool(a_scored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
+        conversation_context=conv_ctx,
     )
 
     return DriftMetrics(
@@ -881,6 +892,22 @@ def _enrich_turn_for_ui(
     t_idx_int = int(turn.get("turn_index", 1))
     is_suppressed = fb_label in ("new_baseline", "fp", "accept")
     t_cp_hit = (not is_suppressed) and bool(cp_taus and t_idx_int in cp_taus)
+    raw_events = [
+        ev for ev in (turn.get("tool_events") or [])
+        if isinstance(ev, dict) and not _ACT_EXTRACTOR.is_ignored_event(ToolEvent(**dict(ev)))
+    ]
+    parsed_ev_objs = [ToolEvent(**dict(ev)) for ev in raw_events]
+    raw_prompt = strip_prompt_wrappers(str(turn.get("task_prompt") or ""))
+    raw_thought = str(turn.get("thought_text") or "")
+    raw_deliv = str(turn.get("deliverable_text") or "").strip() or raw_thought
+    initial_goal_text = strip_prompt_wrappers(str(prior_prompts[0])) if prior_prompts else raw_prompt
+    conv_ctx = extract_conversation_context(
+        task_prompt=raw_prompt,
+        thought_text=raw_thought,
+        initial_goal=initial_goal_text,
+        tool_events=raw_events,
+        deliverable_text=raw_deliv,
+    )
     plain_summary = build_plain_summary(
         unified_drift=eff_drift,
         s_ling=eff_s_ling,
@@ -891,6 +918,7 @@ def _enrich_turn_for_ui(
         top_signals=all_sigs[:3] if all_sigs else (turn.get("top_signals") or []),
         recommended_rewind_turn=recommended_rewind_turn,
         task_assessment=task_assessment,
+        conversation_context=conv_ctx,
     )
     if fb_label == "new_baseline" and plain_summary.get("status") != "on_track":
         plain_summary["status"] = "on_track"
@@ -899,11 +927,6 @@ def _enrich_turn_for_ui(
             f"At Turn {int(turn.get('turn_index', 1))}, this direction was confirmed as your project's new normal baseline."
         )
 
-    raw_events = [
-        ev for ev in (turn.get("tool_events") or [])
-        if isinstance(ev, dict) and not _ACT_EXTRACTOR.is_ignored_event(ToolEvent(**dict(ev)))
-    ]
-    parsed_ev_objs = [ToolEvent(**dict(ev)) for ev in raw_events]
     fail_count = sum(
         1 for ev in raw_events if str(ev.get("status", "")).lower() in ("error", "fail", "failed", "nonzero")
     )
@@ -916,10 +939,6 @@ def _enrich_turn_for_ui(
         }
         for ev in raw_events[:6]
     ]
-
-    raw_prompt = strip_prompt_wrappers(str(turn.get("task_prompt") or ""))
-    raw_thought = str(turn.get("thought_text") or "")
-    raw_deliv = str(turn.get("deliverable_text") or "").strip() or raw_thought
 
     # Tri-Modal Enrichment: User Prompt (16D) + Prompt-vs-Task (14D) + LLM Judge Fusion
     p_base = prompt_baseline or _PROMPT_SCORER.fit_baseline([])
@@ -1007,6 +1026,7 @@ def _enrich_turn_for_ui(
         top_signals=p_sigs[:3],
         changepoint_detected=p_cp_hit,
         llm_fusion=p_fusion,
+        conversation_context=conv_ctx,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_eff_score,
@@ -1015,6 +1035,7 @@ def _enrich_turn_for_ui(
         changepoint_detected=a_cp_hit,
         readonly_violation=bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
+        conversation_context=conv_ctx,
     )
 
     compact_top_signals = [
@@ -1542,7 +1563,9 @@ def build_dashboard_payload(
         if isinstance(ps, dict):
             for pk in ("recommended_actions", "focus_pct", "raw_drift_pct", "task_adjusted_drift_pct", "recommended_rewind_turn"):
                 ps.pop(pk, None)
-            if isinstance(ps.get("plain_causes"), list):
+            if not is_sel_or_last and len(compact_turns) > 80:
+                ps.pop("plain_causes", None)
+            elif isinstance(ps.get("plain_causes"), list):
                 for cause in ps["plain_causes"]:
                     if isinstance(cause, dict) and cause.get("plain_sentence"):
                         cause.pop("sentence", None)

@@ -32,7 +32,7 @@
 
 Open the side panel anytime via `/inspect-drift` or `view_drift_dashboard`:
 
-1. **Story:** Hero verdict, guided recovery (`Bring AI back to original goal`, `Keep history as archive`, `Erase old knowledge completely`), Cross-Chat & Old-Memory Lineage, 3-Act Storyboard (`Start` → `Turning Point` → `Conclusion`), and Conversation Horizon with **`ruptures.Pelt` regime bands**, **cumulative growth trend & spike markers**, and **3-Lens Health Pulse**.
+1. **Story:** Hero verdict grounded in your active conversation's files, tools, and project terms, guided recovery (`Bring AI back to original goal`, `Keep history as archive`, `Erase old knowledge completely`), Cross-Chat & Old-Memory Lineage, 3-Act Storyboard (`Start` → `Turning Point` → `Conclusion`), and Conversation Horizon with **`ruptures.Pelt` regime bands**, **cumulative growth trend & spike markers**, and **3-Lens Health Pulse**.
 2. **Causes:** Causal Root-Cause Chain (`This Conversation` vs. `Cross-Chat & Old Memory`), Workflow Markov Transition Matrix, Words vs. Actions balance, Habit Balance Radar, Top 5 Shifted Habits, and `Yes, it drifted` / `No, this was fine` feedback.
 3. **Inspect:** Structured 3-Part Turn Story Reader (`User Ask`, `AI Reasoning`, `Executed Tools`), Session Timeline with **`ruptures.Pelt` Regime Summary Strip**, 8 Habit Families variance share, and all 34D / 16D / 14D signals.
 4. **Proof:** Score Decomposition Waterfall, Audit Trust Strip, **3-Tab Judge Transparency Drawer** (`Plan & Thought`, `Extraction Prompt`, `Extracted JSON`) + Ground-Truth Cross-Verification table, and 6-stage Plain-English / Math walkthrough.

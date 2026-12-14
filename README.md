@@ -7,6 +7,7 @@
 ![Version](https://img.shields.io/badge/version-3.9.1-2563EB)
 ![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
 ![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
+[![DOI](https://zenodo.org/badge/github/1481329436.svg)](https://doi.org/10.5281/zenodo.25186344)
 
 **Thought Drift Inspector** (`agy-thought-drift`) is a local-first Google Antigravity plugin and MCP App that detects when your AI coding agent is staying on your goal or drifting off track. It runs locally with zero required external API keys and verifies every score against real tool execution.
 
@@ -128,6 +129,7 @@ If you use `agy-thought-drift` in research or agent telemetry workflows, please 
   title   = {agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity},
   version = {3.9.1},
   year    = {2026},
+  doi     = {10.5281/zenodo.25186344},
   url     = {https://github.com/Rishav1996/agy-thought-drift}
 }
 ```

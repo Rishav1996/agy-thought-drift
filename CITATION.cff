@@ -7,6 +7,7 @@ authors:
 title: "agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity"
 abstract: "agy-thought-drift is a local Antigravity plugin and MCP App that quantifies behavioral and reasoning drift across coding-agent turns in three lenses (34D planner thought, 16D user prompt, 14D prompt-vs-task), with subagent LLM-as-a-judge scores cross-verified against the real tool trace, using 22 Persona DNA linguistic signals and 12 Behavioral Consistency Metric (BCM) structural action signals, Ledoit-Wolf shrinkage covariance, cross-modal Noisy-OR discordance fusion, task-intelligent necessity gating, offline ruptures PELT change-point & cumulative growth-spike detection, Markov chain & cross-chat causal root-cause inference, Linear CKA cross-chat trajectory comparison, and SHA-256 Merkle hash-chained SQLite telemetry."
 version: 3.9.1
+doi: "10.5281/zenodo.25186344"
 date-released: 2026-12-14
 url: "https://github.com/Rishav1996/agy-thought-drift"
 repository-code: "https://github.com/Rishav1996/agy-thought-drift"

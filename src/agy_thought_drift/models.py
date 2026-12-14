@@ -58,6 +58,7 @@ class SignalAttribution(BaseModel):
     group_label: str = ""
     variance_share_pct: float = 0.0
     task_expected: bool = False
+    not_applicable: bool = False
 
 
 class DriftMetrics(BaseModel):

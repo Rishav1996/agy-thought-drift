@@ -1505,9 +1505,9 @@
 
     <!-- Accessible lens buttons synced with unified 3-Lens Radial Strip -->
     <div id="lensSwitcher" class="sr-only-lens" role="tablist" aria-label="Drift Lens Switcher">
-      <button id="lensThoughtBtn" class="lens-btn active" type="button">Planner Thought (34D)</button>
-      <button id="lensPromptBtn" class="lens-btn" type="button">User Prompt (16D)</button>
-      <button id="lensAlignBtn" class="lens-btn" type="button">Prompt vs Task (14D + LLM)</button>
+      <button id="lensThoughtBtn" class="lens-btn active" type="button">AI Reasoning</button>
+      <button id="lensPromptBtn" class="lens-btn" type="button">Your Prompts</button>
+      <button id="lensAlignBtn" class="lens-btn" type="button">Work vs. Ask</button>
     </div>
 
     <!-- GLOBAL UNIFIED 3-LENS STORY SELECTOR -->
@@ -1521,7 +1521,7 @@
           <div id="triThoughtVal" class="tri-ring-center">0%</div>
         </div>
         <div class="tri-meta">
-          <div class="tri-kicker">Planner Thought · 34D</div>
+          <div class="tri-kicker">AI Reasoning</div>
           <div id="triThoughtSub" class="tri-sub">On Track</div>
         </div>
       </button>
@@ -1534,8 +1534,8 @@
           <div id="triPromptVal" class="tri-ring-center">0%</div>
         </div>
         <div class="tri-meta">
-          <div class="tri-kicker">User Prompt · 16D</div>
-          <div id="triPromptSub" class="tri-sub">Steady continuation</div>
+          <div class="tri-kicker">Your Prompts</div>
+          <div id="triPromptSub" class="tri-sub">On Track</div>
         </div>
       </button>
       <button id="triAlignCard" class="tri-card on_track" type="button">
@@ -1547,8 +1547,8 @@
           <div id="triAlignVal" class="tri-ring-center">0%</div>
         </div>
         <div class="tri-meta">
-          <div class="tri-kicker">Prompt vs Task · 14D</div>
-          <div id="triAlignSub" class="tri-sub">Task Matches Prompt</div>
+          <div class="tri-kicker">Work vs. Ask</div>
+          <div id="triAlignSub" class="tri-sub">Matches Ask</div>
         </div>
       </button>
     </div>
@@ -1702,13 +1702,13 @@
       <!-- UNIFIED CONVERSATION HORIZON: ACTIVE STORY CURVE + 3-LENS HEATMAP + COLLAPSIBLE OVERLAY -->
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Conversation Horizon: Active Story Curve &amp; 3-Lens Pulse</div>
+          <div class="panel-title">Session Drift Timeline</div>
           <div class="controls">
             <span id="growthVerdictPill" class="growth-pill" style="display:none;"></span>
-            <button id="toggleTriOverlayBtn" type="button" class="scrubber-btn">Compare 3-Lens Lines</button>
+            <button id="toggleTriOverlayBtn" type="button" class="scrubber-btn">Compare All 3 Checks</button>
           </div>
         </div>
-        <div class="chart-sub">Top: active lens trajectory from start to finish (click any dot). Bottom: 3-lens health pulse across every turn.</div>
+        <div class="chart-sub">Click any turn dot or cell below to inspect that turn in this conversation.</div>
         <svg id="overviewJourneyChart" class="svg-viz" style="height:180px;"></svg>
         <div id="overviewJourneyTakeaway" class="chart-takeaway" style="margin-bottom:10px;">-</div>
 
@@ -1717,11 +1717,11 @@
 
         <div id="triOverlayWrap" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--bd-1);">
           <div class="panel-head">
-            <div class="panel-title">Tri-Lens Overlay: Thought vs. Prompt vs. Task Fidelity</div>
+            <div class="panel-title">Compare All 3 Checks Across Turns</div>
             <div class="legend">
-              <span><span class="dot" style="background:#adc6ff"></span>Planner Thought</span>
-              <span><span class="dot" style="background:#f8c456"></span>User Prompt</span>
-              <span><span class="dot" style="background:#72dca6"></span>Prompt vs Task</span>
+              <span><span class="dot" style="background:#adc6ff"></span>AI Reasoning</span>
+              <span><span class="dot" style="background:#f8c456"></span>Your Prompts</span>
+              <span><span class="dot" style="background:#72dca6"></span>Work vs. Ask</span>
             </div>
           </div>
           <svg id="triOverlayChart" class="svg-viz" style="height:175px;"></svg>
@@ -1741,30 +1741,30 @@
       <div class="step-card">
         <div class="panel-head" style="margin-bottom:4px;">
           <div>
-            <div class="step-num">Where Deviation Started — Causal Chain</div>
-            <div class="step-title">Root Trigger → Propagation → Counterfactual Impact</div>
+            <div id="causalCardKicker" class="step-num">Session Health — Root-Cause Check</div>
+            <div id="causalCardTitle" class="step-title">Checking this conversation for any deviation</div>
           </div>
           <div class="scope-row" role="group" aria-label="Causal Scope">
             <button id="causalScopeChatBtn" type="button" class="active">This Conversation</button>
             <button id="causalScopeLineageBtn" type="button">Cross-Chat &amp; Old Memory</button>
           </div>
         </div>
-        <div class="chart-sub">Traces the exact turn where deviation quietly began, what triggered it, and how much current drift disappears if fixed there.</div>
+        <div id="causalCardSub" class="chart-sub">Checks whether any turn in this conversation started a drift loop or carried over prior errors.</div>
         <svg id="causalChainChart" class="svg-viz" style="height:124px;"></svg>
         <div id="causalBehaviorChips" class="behavior-grid"></div>
         <div id="causalChainTakeaway" class="chart-takeaway">-</div>
       </div>
 
-      <!-- WORKFLOW MARKOV TRANSITION MATRIX & LOOP RISK (PROMOTED TO CHAPTER 2) -->
+      <!-- WORKFLOW TRANSITIONS & LOOP RISK -->
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Workflow Markov Rhythm &amp; Stuck-Loop Risk</div>
+          <div class="panel-title">How the AI Worked Step-by-Step</div>
           <div class="scope-row" role="group" aria-label="Markov Scope">
             <button id="markovScopeChatBtn" type="button" class="active">This Conversation</button>
             <button id="markovScopeLineageBtn" type="button">Cross-Chat History</button>
           </div>
         </div>
-        <div class="chart-sub">Shows how often the AI moves between Explore, Edit, Verify, Error, and Reason — red cells highlight risky loops above your usual baseline.</div>
+        <div class="chart-sub">Observed transitions between Explore, Edit, Verify, Error, and Reason in this session — unobserved states are marked —.</div>
         <svg id="markovFlowChart" class="svg-viz" style="height:185px;"></svg>
         <div id="markovFlowTakeaway" class="chart-takeaway">-</div>
       </div>
@@ -1805,7 +1805,7 @@
 
           <div class="step-card">
             <div class="step-num">Step 3 — Teach the Detector &amp; AI Guide</div>
-            <div class="step-title">Was this verdict accurate for you?</div>
+            <div id="feedbackQuestionTitle" class="step-title">Was this verdict accurate for you?</div>
             <div class="controls" style="margin-top:8px;">
               <button id="tpBtn" class="btn-eradicate" type="button">Yes, it drifted</button>
               <button id="fpBtn" class="btn-adopt" type="button">No, this was fine</button>
@@ -1942,7 +1942,7 @@
 
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">How This Score Was Built — Plain Summary, Quick Traces &amp; Turn <span id="mathTurnNum">-</span> Numbers</div>
+          <div class="panel-title">How Turn <span id="mathTurnNum">-</span>'s Score Was Built</div>
         </div>
         <div id="mathStages"></div>
       </div>
@@ -2434,42 +2434,58 @@
         const lingCount = Number(report.linguistic_count || 22);
         const mb = turn.math_breakdown || {};
 
+        const isZeroTools = (turn.tool_events || []).length === 0;
         let lingSum = 0;
         let actSum = 0;
         const items = names.map((fname, i) => {
           const stream = i < lingCount ? "linguistic" : "action";
-          const z = Number(wVec[i] || 0);
+          const isNa = isZeroTools && stream === "action";
+          const z = isNa ? 0 : Number(wVec[i] || 0);
           const z2 = z * z;
           if (stream === "linguistic") lingSum += z2;
           else actSum += z2;
           const meta = catalog[fname] || {};
+          let explanation;
+          if (isNa) {
+            explanation = "No tool calls on this turn (direct chat reply — action metric inactive).";
+          } else if (Math.abs(z) < 1.25) {
+            explanation = "Within your normal range for this project.";
+          } else {
+            explanation = z >= 0 ? (meta.high_meaning || "") : (meta.low_meaning || "");
+          }
           return {
             feature_name: fname,
             stream,
             group_key: meta.group || (stream === "linguistic" ? "logical_clarity" : "workflow_balance"),
             plain_label: meta.plain_label || fname,
-            plain_explanation: z >= 0 ? (meta.high_meaning || "") : (meta.low_meaning || ""),
+            plain_explanation: explanation,
             raw_value: Number(zVec[i] || 0),
             baseline_mean: Number(means[i] || 0),
             z_score: z,
             abs_z: Math.abs(z),
             z2,
             task_expected: Boolean(expFlags[i]),
+            not_applicable: isNa,
           };
         });
 
         const d2Ling = Number(mb.d2_ling || lingSum);
-        const d2Act = Number(mb.d2_act || actSum);
+        const d2Act = isZeroTools ? 0 : Number(mb.d2_act || actSum);
         items.forEach((it) => {
+          if (it.not_applicable) {
+            it.variance_share_pct = 0;
+            return;
+          }
           const denom = Math.max(1e-9, it.stream === "linguistic" ? d2Ling : d2Act);
           it.variance_share_pct = (100 * it.z2) / denom;
         });
 
         const groups = groupsMeta.map((g) => {
           const gItems = items.filter((x) => x.group_key === g.key).sort((a, b) => b.abs_z - a.abs_z);
-          const gD2 = gItems.reduce((acc, x) => acc + x.z2, 0);
+          const gInactive = isZeroTools && g.stream === "action";
+          const gD2 = gInactive ? 0 : gItems.reduce((acc, x) => acc + x.z2, 0);
           const denom = Math.max(1e-9, g.stream === "linguistic" ? d2Ling : d2Act);
-          return { ...g, group_d2: gD2, group_share_pct: (100 * gD2) / denom, signals: gItems };
+          return { ...g, group_d2: gD2, group_share_pct: gInactive ? 0 : (100 * gD2) / denom, inactive: gInactive, signals: gItems };
         });
 
         return {
@@ -2478,7 +2494,8 @@
           lingIntegrity: d2Ling > 1e-9 ? (100 * lingSum) / d2Ling : 100,
           actSum,
           d2Act,
-          actIntegrity: d2Act > 1e-9 ? (100 * actSum) / d2Act : 100,
+          actIntegrity: isZeroTools ? 0 : (d2Act > 1e-9 ? (100 * actSum) / d2Act : 100),
+          isZeroTools,
           groups,
         };
       }
@@ -2489,63 +2506,62 @@
         const tIdx = Number(turn.turn_index);
         const sLing = Number(mb.s_ling ?? turn.linguistic_drift ?? 0);
         const sAct = Number(mb.s_act ?? turn.structural_action_drift ?? 0);
-        const dDisc = Number(mb.delta_disc ?? turn.cross_modal_discordance ?? Math.abs(sLing - sAct));
         const dProj = Number(turn.unified_drift_score ?? 0);
         const emaD = Number(turn.ema_drift_score ?? dProj);
         const anc = Number(turn.anchor_drift_score ?? 0);
         const nBase = Number(mb.n_baseline ?? report.baseline_sample_count ?? 0);
         const gammaCs = Number(mb.cold_start_gamma ?? Math.min(1, nBase / 35));
-        const d2Ling = Number(mb.d2_ling ?? 0);
-        const d2Act = Number(mb.d2_act ?? 0);
-        const chi2Act = Number(mb.chi2_act ?? sAct);
-        const cosSim = Number(mb.cos_sim_act ?? 1);
-        const cosDist = Number(mb.cos_dist_act ?? (1 - cosSim));
-        const w1 = Number(mb.w_ling ?? 0.65);
-        const w2 = Number(mb.w_act ?? 0.65);
-        const noisyOr = Number(mb.noisy_or ?? (1 - Math.pow(1 - sLing, w1) * Math.pow(1 - sAct, w2)));
-        const discBoost = Number(mb.discordance_boost ?? 0.28 * dDisc * Math.max(sLing, sAct));
-        const ancBoost = Number(mb.anchor_boost ?? 0.14 * Math.max(0, anc - 0.35));
-        const topText = (turn.top_signals || [])
-          .map((s) => `${s.feature_name}=${Number(s.raw_value).toFixed(3)} (μ=${Number(s.baseline_mean).toFixed(3)}, ${Number(s.z_score) >= 0 ? "+" : ""}${Number(s.z_score).toFixed(2)}σ)`)
-          .join(", ") || "N/A";
+        const catalog = report.signal_catalog || {};
+        const nTools = (turn.tool_events || []).length;
+        const askShort = cleanPlainText(turn.task_prompt || "", 68);
+        const askRef = askShort ? ` ('${askShort}')` : "";
+        const activeTop = (turn.top_signals || []).filter((s) => !(nTools === 0 && s.stream === "action") && !s.not_applicable);
+        const notableTop = activeTop.filter((s) => Math.abs(Number(s.z_score || 0)) >= 1.25);
+        const topText = (notableTop.length ? notableTop : activeTop).slice(0, 3)
+          .map((s) => {
+            const lbl = (catalog[s.feature_name] && catalog[s.feature_name].plain_label) || s.plain_label || s.feature_name;
+            return `${lbl}: ${Number(s.raw_value).toFixed(2)} (usual ${Number(s.baseline_mean).toFixed(2)})`;
+          })
+          .join(", ") || "No notable shifts — all measured habits stayed within normal range";
         const ckaVal = report.cross_chat_cka;
         const peltN = (report.change_points || []).length;
+        const taskLbl = ((mb.task_assessment || turn.task_assessment || {}).task_type_label) || "Direct Q&A / Chat";
 
         return [
           {
-            title: "Step 1 — Measuring 34 Everyday Habits as Numbers",
-            simple_analogy: "Think of this like a fitness tracker for AI reasoning: we measure 22 writing/thinking habits and 12 tool-action habits on every turn with zero external AI calls.",
-            quick_trace: "Quick Trace (a turn with 4 tool calls: 2 reads, 1 edit, 1 failing test):\n• Reading share: 2 of 4 calls = 50%\n• Editing share: 1 of 4 calls = 25%\n• Error rate: 1 of 4 calls = 25%",
-            live_substitution: `Turn ${tIdx}: 22 word habits + 12 tool habits measured. Starting-goal shift: ${Math.round(anc * 100)}%.`,
-            interpretation: "Every number is measured directly from your session in milliseconds.",
+            title: `Step 1 — Measuring Turn ${tIdx} Locally`,
+            simple_analogy: `Measured Turn ${tIdx}${askRef} locally: 22 writing/reasoning signals${nTools > 0 ? ` and 12 tool-action signals across ${nTools} tool call(s)` : "; tool-action metrics were inactive because this turn was a direct chat reply"}.`,
+            quick_trace: "",
+            live_substitution: `Turn ${tIdx}${askRef}: ${nTools > 0 ? `${nTools} tool call(s)` : "0 tool calls (direct chat reply)"}. Starting-goal shift: ${Math.round(anc * 100)}%.`,
+            interpretation: "Measured directly from this conversation with zero external API calls.",
           },
           {
-            title: "Step 2 — Comparing This Turn Against Your Project's Normal",
-            simple_analogy: "Like checking how far a car has drifted from its usual lane. For projects under 35 turns, we blend gently with safe defaults so it never overreacts.",
-            quick_trace: "Quick Trace (usual error rate is 10%, usual edit share is 30%; this turn has 40% errors and 35% edits):\n• Edit share is close to normal (35% vs 30%)\n• Error rate is 4× higher than normal (40% vs 10%) → rarer than 99% of normal turns.",
-            live_substitution: `Normal history: ${nBase} accepted turns (${Math.round(gammaCs * 100)}% your project history). Words shift: ${Math.round(sLing * 100)}%. Tool actions shift: ${Math.round(sAct * 100)}%.`,
-            interpretation: "A 70% score means this turn is more unusual than 70% of your project's normal turns.",
+            title: `Step 2 — Comparing Turn ${tIdx} Against Your Project History`,
+            simple_analogy: `Compared Turn ${tIdx}${askRef} against ${nBase} accepted turns in this project (${Math.round(gammaCs * 100)}% project history weight).`,
+            quick_trace: "",
+            live_substitution: `Turn ${tIdx}: Words shift = ${Math.round(sLing * 100)}%${nTools > 0 ? `; Tool actions shift = ${Math.round(sAct * 100)}%.` : " (direct chat reply — no tools executed)."}`,
+            interpretation: `Lower percentages mean Turn ${tIdx} closely matches your normal sessions in this project.`,
           },
           {
-            title: "Step 3 — Combining Words & Actions + Checking Task Fit",
-            simple_analogy: "If either words OR actions drift, total drift rises—unless the shift is genuinely needed for your task (like heavy reading during /plan). Calm words hiding crashing tools still trigger a warning.",
-            quick_trace: "Quick Trace (calm words at 10% shift, bumpy tools at 80% shift):\n• Combined base score: 67%\n• Big gap between calm words and bumpy tools adds +16% warning → Final score: 83% (Off Track).",
-            live_substitution: `Task: ${((mb.task_assessment || turn.task_assessment || {}).task_type_label) || "General Engineering"} (${Math.round(Number(mb.necessity_ratio ?? 0) * 100)}% expected for task). Raw drift: ${Math.round(Number(mb.raw_drift_score ?? dProj) * 100)}% → Task-adjusted drift on Turn ${tIdx}: ${Math.round(dProj * 100)}% (smoothed trend: ${Math.round(emaD * 100)}%).`,
-            interpretation: "Score guide: 0–41% On Track, 42–64% Needs a Check, 65–100% Off Track.",
+            title: `Step 3 — Task Fit & Final Turn ${tIdx} Score`,
+            simple_analogy: `Checked whether Turn ${tIdx}'s behavior fits a '${taskLbl}' request.`,
+            quick_trace: "",
+            live_substitution: `Task: ${taskLbl} (${Math.round(Number(mb.necessity_ratio ?? 0) * 100)}% expected for task). Raw drift: ${Math.round(Number(mb.raw_drift_score ?? dProj) * 100)}% → Final Turn ${tIdx} score: ${Math.round(dProj * 100)}% (session trend: ${Math.round(emaD * 100)}%).`,
+            interpretation: "0–41% On Track · 42–64% Needs a Check · 65–100% Off Track.",
           },
           {
-            title: "Step 4 — Pinpointing the Exact Habits That Shifted",
-            simple_analogy: "We separate overlapping habits so every single habit's percentage share adds up cleanly to 100% of the shift.",
-            quick_trace: "Quick Trace (3 habits shifted with impact shares of 90%, 10%, and 0%):\n• Habit 1 explains 90%, Habit 2 explains 10%, Habit 3 explains 0% → Total = 100%.",
-            live_substitution: `Top shifted habits on Turn ${tIdx}: ${topText}.`,
-            interpretation: "Open Level 3 ('Timeline & 34 Signals') to inspect every habit's exact share.",
+            title: `Step 4 — Top Signals on Turn ${tIdx}`,
+            simple_analogy: `Separated correlated habits on Turn ${tIdx}${askRef} so only real, active shifts are attributed.`,
+            quick_trace: "",
+            live_substitution: `Turn ${tIdx} top signals: ${topText}.`,
+            interpretation: notableTop.length ? "Open Chapter 3 (Inspect) to review each shifted signal." : "All measured signals stayed within normal range on this turn.",
           },
           {
-            title: "Step 5 — Exact Regime Segmentation (ruptures PELT) & Log Integrity",
-            simple_analogy: "A full-session ruptures.Pelt pass partitions the trajectory into clean behavioral regimes, detects cumulative growth spikes, and a SHA-256 Merkle chain verifies no log was altered.",
-            quick_trace: "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n• Turns 1–3 form Regime 1 (mean 16%)\n• Turns 4–5 form Regime 2 (mean 80%)\n• ruptures.Pelt splits cleanly at Turn 4 into [Turns 1–3] and [Turns 4–5].",
-            live_substitution: `Session breaks (ruptures PELT): ${peltN}. Past-chat match: ${ckaVal === null || ckaVal === undefined ? "N/A" : Math.round(Number(ckaVal) * 100) + "%"}. Log verified: ${report.merkle_valid ? "Yes" : "No"}.`,
-            interpretation: "Every turn is tamper-evident so historical audits stay trustworthy.",
+            title: "Step 5 — Session Segments & Log Integrity",
+            simple_analogy: `Checked this conversation for phase breaks and verified the tamper-evident hash chain.`,
+            quick_trace: "",
+            live_substitution: `Session breaks: ${peltN}. Match with prior chats: ${ckaVal === null || ckaVal === undefined ? "N/A" : Math.round(Number(ckaVal) * 100) + "%"}. Log integrity verified: ${report.merkle_valid ? "Yes" : "No"}.`,
+            interpretation: peltN ? "Click any turning point on the timeline to inspect or rewind." : "No sudden turning points in this conversation.",
           },
         ];
       }
@@ -3027,7 +3043,20 @@
         const n = nodes.length;
         const cardW = Math.max(92, (W - padX * 2 - gap * (n - 1)) / n);
         const cardH = 88, yTop = 18;
-        const colForKind = (k) => k === "prior" || k === "echo" ? "var(--warn)" : (k === "origin" ? "var(--danger)" : (k === "outcome" ? "var(--accent)" : "var(--fg-2)"));
+        const kickerEl = document.getElementById("causalCardKicker");
+        const titleEl = document.getElementById("causalCardTitle");
+        const subEl = document.getElementById("causalCardSub");
+        if (mc.status === "steady") {
+          if (kickerEl) kickerEl.textContent = "Session Health — On Track";
+          if (titleEl) titleEl.textContent = "No deviation started in this conversation";
+          if (subEl) subEl.textContent = "All turns in this conversation stayed aligned with your ask — no drift chain to rewind.";
+        } else {
+          if (kickerEl) kickerEl.textContent = "Where Deviation Started — Causal Chain";
+          if (titleEl) titleEl.textContent = "Root Trigger → Propagation → Impact";
+          if (subEl) subEl.textContent = "Traces the exact turn where deviation began, what triggered it, and how much drift disappears if fixed there.";
+        }
+
+        const colForKind = (k) => k === "steady" ? "var(--ok)" : (k === "prior" || k === "echo" ? "var(--warn)" : (k === "origin" ? "var(--danger)" : (k === "outcome" ? "var(--accent)" : "var(--fg-2)")));
 
         nodes.forEach((nd, i) => {
           const x = padX + i * (cardW + gap);
@@ -3141,8 +3170,11 @@
         const W = getChartWidth(svg, 560), H = 185;
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         const states = mv.states || ["EXPLORE", "EDIT", "VERIFY", "ERROR", "REASON"];
+        const obsMat = mv.observed_matrix_pct || null;
         const mat = mv.matrix_pct || [];
         const refMat = mv.ref_matrix_pct || [];
+        const rowTotals = mv.row_totals || null;
+        const totalTr = Number(mv.total_transitions ?? 0);
 
         const cellSize = Math.min(28, Math.floor((W * 0.44) / 5));
         const gridX = 56, gridY = 26;
@@ -3154,16 +3186,19 @@
         });
 
         for (let r = 0; r < 5; r++) {
+          const rowObserved = !rowTotals || Number(rowTotals[r] || 0) > 0;
           for (let c = 0; c < 5; c++) {
-            const pct = Number((mat[r] && mat[r][c]) || 0);
+            const obsVal = obsMat && obsMat[r] ? obsMat[r][c] : undefined;
+            const isUnobserved = !rowObserved || obsVal === null;
+            const pct = isUnobserved ? 0 : Number(obsVal !== undefined ? obsVal : ((mat[r] && mat[r][c]) || 0));
             const refPct = Number((refMat[r] && refMat[r][c]) || 0);
-            const isRisky = (states[r] === "ERROR" || states[c] === "ERROR") && pct > refPct + 5;
-            const alpha = Math.max(0.08, Math.min(0.85, pct / 75));
-            const fillCol = isRisky ? `rgba(255, 107, 107, ${alpha.toFixed(2)})` : `rgba(90, 169, 255, ${alpha.toFixed(2)})`;
+            const isRisky = !isUnobserved && (states[r] === "ERROR" || states[c] === "ERROR") && pct > refPct + 5;
+            const alpha = isUnobserved ? 0.04 : Math.max(0.08, Math.min(0.85, pct / 75));
+            const fillCol = isUnobserved ? "var(--bg-2)" : (isRisky ? `rgba(255, 107, 107, ${alpha.toFixed(2)})` : `rgba(90, 169, 255, ${alpha.toFixed(2)})`);
             const cx = gridX + c * cellSize, cy = gridY + r * cellSize;
             const rect = addSvg(svg, "rect", { x: cx + 1, y: cy + 1, width: cellSize - 2, height: cellSize - 2, rx: 4, fill: fillCol, stroke: "var(--bd-1)", "stroke-width": 0.6 });
-            addSvg(rect, "title", {}, `${states[r]} → ${states[c]}: ${pct}% (usual ${refPct}%)`);
-            addSvg(svg, "text", { x: cx + cellSize / 2, y: cy + cellSize / 2 + 3.5, fill: "var(--fg-1)", "font-size": 8.5, "font-weight": 700, "text-anchor": "middle" }, `${pct}%`);
+            addSvg(rect, "title", {}, isUnobserved ? `${states[r]} → ${states[c]}: not observed in this scope` : `${states[r]} → ${states[c]}: ${pct}% observed (usual ${refPct}%)`);
+            addSvg(svg, "text", { x: cx + cellSize / 2, y: cy + cellSize / 2 + 3.5, fill: isUnobserved ? "var(--fg-3)" : "var(--fg-1)", "font-size": 8.5, "font-weight": 700, "text-anchor": "middle" }, isUnobserved ? "—" : `${pct}%`);
           }
         }
 
@@ -3174,18 +3209,23 @@
         addSvg(svg, "text", { x: rightX, y: 58, fill: loopCol, "font-size": 22, "font-weight": 800 }, `${loopRisk}%`);
         addSvg(svg, "text", { x: rightX, y: 78, fill: "var(--fg-2)", "font-size": 10 }, `Current state: ${mv.current_state}`);
 
-        const topTr = mv.top_transitions || [];
-        addSvg(svg, "text", { x: rightX, y: 102, fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700 }, "Top Transitions:");
-        topTr.forEach((tr, idx) => {
-          const ty = 120 + idx * 18;
-          const col = tr.unusual ? "var(--danger)" : "var(--fg-2)";
-          addSvg(svg, "text", { x: rightX, y: ty, fill: col, "font-size": 10 }, `${tr.from_state} → ${tr.to_state}: ${tr.observed_pct}% (usual ${tr.usual_pct}%)`);
-        });
+        const topTr = (mv.top_transitions || []).filter((tr) => Number(tr.count || 0) > 0);
+        addSvg(svg, "text", { x: rightX, y: 102, fill: "var(--fg-1)", "font-size": 10.5, "font-weight": 700 }, "Observed Transitions:");
+        if (!topTr.length) {
+          addSvg(svg, "text", { x: rightX, y: 120, fill: "var(--fg-3)", "font-size": 10 }, "No multi-step transitions yet.");
+        } else {
+          topTr.forEach((tr, idx) => {
+            const ty = 120 + idx * 18;
+            const col = tr.unusual ? "var(--danger)" : "var(--fg-2)";
+            addSvg(svg, "text", { x: rightX, y: ty, fill: col, "font-size": 10 }, `${tr.from_state} → ${tr.to_state}: ${tr.count}× (usual ${tr.usual_pct}%)`);
+          });
+        }
 
         if (els.markovFlowTakeaway) {
+          const scopeLbl = state.causalScope === "lineage" ? "across prior chats" : "in this conversation";
           els.markovFlowTakeaway.textContent = loopRisk >= 35
-            ? `Takeaway: Stuck-loop risk is elevated at ${loopRisk}% — the AI is cycling through risky transitions instead of verifying cleanly.`
-            : `Takeaway: Workflow transitions look healthy (stuck-loop risk is ${loopRisk}%).`;
+            ? `Takeaway: Stuck-loop risk is elevated at ${loopRisk}% (${totalTr} observed transitions ${scopeLbl}) — watch for repeated retries.`
+            : `Takeaway: ${totalTr} observed transition(s) ${scopeLbl} — workflow is steady (stuck-loop risk ${loopRisk}%, unobserved states marked —).`;
         }
       }
 
@@ -3295,6 +3335,18 @@
         }
 
         const sLing = Math.max(0, Math.min(1, Number(turn.linguistic_drift ?? 0)));
+        const nTools = (turn.tool_events || []).length;
+        const askShort = cleanPlainText(turn.task_prompt || "", 48);
+        const askRef = askShort ? ` ('${askShort}')` : "";
+        if (nTools === 0) {
+          drawBar(18, "Words & Tone", sLing, colFor(sLing));
+          addSvg(svg, "text", { x: 10, y: 60, fill: "var(--fg-2)", "font-size": 11 }, "Tool Actions: Inactive (0 tool calls on this turn)");
+          addSvg(svg, "text", { x: 10, y: 92, fill: "var(--ok)", "font-size": 11, "font-weight": 600 }, "Direct chat reply — only reasoning & wording were scored");
+          if (els.wvaTakeaway) {
+            els.wvaTakeaway.textContent = `Takeaway: Turn ${turn.turn_index}${askRef} was a direct chat reply (0 tools run) with Words shift at ${Math.round(sLing * 100)}%.`;
+          }
+          return;
+        }
         const sAct = Math.max(0, Math.min(1, Number(turn.structural_action_drift ?? 0)));
         const dDisc = Math.max(0, Math.min(1, Number(turn.cross_modal_discordance ?? Math.abs(sLing - sAct))));
 
@@ -3315,8 +3367,8 @@
         addSvg(svg, "text", { x: 10, y: 96, fill: dDisc >= 0.30 ? "var(--danger)" : "var(--fg-2)", "font-size": 11, "font-weight": 600 }, gapMsg);
         if (els.wvaTakeaway) {
           els.wvaTakeaway.textContent = dDisc >= 0.30
-            ? `Takeaway: Words (${Math.round(sLing * 100)}%) and Tool Actions (${Math.round(sAct * 100)}%) disagree by ${Math.round(dDisc * 100)}% — watch for calm wording hiding tool errors.`
-            : `Takeaway: Words (${Math.round(sLing * 100)}%) and Tool Actions (${Math.round(sAct * 100)}%) stay in sync (only ${Math.round(dDisc * 100)}% apart).`;
+            ? `Takeaway: On Turn ${turn.turn_index}${askRef}, Words (${Math.round(sLing * 100)}%) and Tool Actions (${Math.round(sAct * 100)}%) disagree by ${Math.round(dDisc * 100)}%.`
+            : `Takeaway: On Turn ${turn.turn_index}${askRef}, Words (${Math.round(sLing * 100)}%) and ${nTools} tool action(s) (${Math.round(sAct * 100)}%) stay in sync.`;
         }
       }
 
@@ -3350,9 +3402,9 @@
         let topGroup = groups[0], topMag = -1;
         groups.forEach((g, i) => {
           const angle = -Math.PI / 2 + (i * 2 * Math.PI) / k;
-          const maxZ = g.signals.reduce((m, s) => Math.max(m, s.abs_z), 0);
-          const norm = Math.max(0.18, Math.min(1.0, 0.25 + (maxZ / 4.0) * 0.75));
-          if (maxZ > topMag) { topMag = maxZ; topGroup = g; }
+          const maxZ = g.inactive ? 0 : g.signals.reduce((m, s) => Math.max(m, s.not_applicable ? 0 : s.abs_z), 0);
+          const norm = g.inactive ? 0.25 : Math.max(0.18, Math.min(1.0, 0.25 + (maxZ / 4.0) * 0.75));
+          if (!g.inactive && maxZ > topMag) { topMag = maxZ; topGroup = g; }
 
           const ax = cx + Math.cos(angle) * R;
           const ay = cy + Math.sin(angle) * R;
@@ -3379,9 +3431,11 @@
 
         if (els.habitRadarTakeaway) {
           const cleanTop = (topGroup.label || "").replace(/^\d+\.\s*/, "");
-          els.habitRadarTakeaway.textContent = topMag < 1.2
-            ? `Takeaway: Every habit family stays close to the green dashed normal ring — well-balanced turn.`
-            : `Takeaway: "${cleanTop}" pulls outward most strongly (${topGroup.group_share_pct.toFixed(0)}% of this turn's shift).`;
+          const askR = cleanPlainText(turn.task_prompt || "", 42);
+          const askRefR = askR ? ` ('${askR}')` : "";
+          els.habitRadarTakeaway.textContent = topMag < 1.25
+            ? `Takeaway: Turn ${turn.turn_index}${askRefR} stays within your normal baseline${dd.isZeroTools ? " (0 tool calls — action axes inactive)" : ""}.`
+            : `Takeaway: On Turn ${turn.turn_index}${askRefR}, "${cleanTop}" shifted most (${topGroup.group_share_pct.toFixed(0)}% of active shift).`;
         }
       }
 
@@ -3441,8 +3495,17 @@
         if (!svg) return;
         svg.innerHTML = "";
         const dd = buildClientDrilldown(turn);
-        const allItems = dd.groups.flatMap((g) => g.signals).sort((a, b) => b.abs_z - a.abs_z).slice(0, 5);
-        if (!allItems.length) return;
+        const activeItems = dd.groups.flatMap((g) => g.signals).filter((s) => !s.not_applicable);
+        const allItems = activeItems.sort((a, b) => b.abs_z - a.abs_z).slice(0, 5);
+        const askShort = cleanPlainText(turn.task_prompt || "", 48);
+        const askRef = askShort ? ` ('${askShort}')` : "";
+        const notableItems = allItems.filter((s) => s.abs_z >= 1.25);
+        if (!allItems.length) {
+          svg.setAttribute("viewBox", "0 0 560 70");
+          addSvg(svg, "text", { x: 280, y: 38, fill: "var(--fg-2)", "font-size": 11.5, "text-anchor": "middle" }, `No active habit shifts on Turn ${turn.turn_index}${askRef}.`);
+          if (els.topHabitsTakeaway) els.topHabitsTakeaway.textContent = `Takeaway: No active habit shifts recorded on Turn ${turn.turn_index}${askRef}.`;
+          return;
+        }
 
         const W = getChartWidth(svg, 560), H = 154;
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -3467,7 +3530,9 @@
 
         if (els.topHabitsTakeaway) {
           const top = allItems[0];
-          els.topHabitsTakeaway.textContent = `Takeaway: Top shifted habit is "${top.plain_label}" (${top.variance_share_pct.toFixed(0)}% of this turn's shift${top.task_expected ? ", expected for this task" : ""}).`;
+          els.topHabitsTakeaway.textContent = !notableItems.length
+            ? `Takeaway: No notable habit shifts on Turn ${turn.turn_index}${askRef} — all active habits stayed within your normal range.`
+            : `Takeaway: Top shifted habit on Turn ${turn.turn_index}${askRef} is "${top.plain_label}" (${top.variance_share_pct.toFixed(0)}% of this turn's shift${top.task_expected ? ", expected for this task" : ""}).`;
         }
       }
 
@@ -3507,21 +3572,26 @@
         const barW = Math.max(70, W - barX - rightPad);
         const maxChars = Math.max(14, Math.floor((barX - 16) / 6.3));
 
-        let topG = dd.groups[0];
+        let topG = null;
         dd.groups.forEach((g, idx) => {
-          if (topG && g.group_share_pct > topG.group_share_pct) topG = g;
+          if (!g.inactive && (!topG || g.group_share_pct > topG.group_share_pct)) topG = g;
           const y = 12 + idx * rowH;
-          const col = g.stream === "linguistic" || g.stream === "prompt" ? "var(--accent)" : (g.stream === "alignment" ? "var(--warn)" : "var(--ok)");
+          const col = g.inactive ? "var(--fg-3)" : (g.stream === "linguistic" || g.stream === "prompt" ? "var(--accent)" : (g.stream === "alignment" ? "var(--warn)" : "var(--ok)"));
           const lbl = g.label.length > maxChars ? g.label.slice(0, maxChars - 1) + "…" : g.label;
-          addSvg(svg, "text", { x: 8, y: y + 12, fill: "var(--fg-1)", "font-size": 10.5 }, lbl);
+          addSvg(svg, "text", { x: 8, y: y + 12, fill: g.inactive ? "var(--fg-3)" : "var(--fg-1)", "font-size": 10.5 }, lbl);
           addSvg(svg, "rect", { x: barX, y: y + 2, width: barW, height: 12, rx: 5, fill: "var(--bg-3)" });
-          const pct = Math.max(0, Math.min(100, Number(g.group_share_pct || 0)));
-          addSvg(svg, "rect", { x: barX, y: y + 2, width: Math.max(3, (pct / 100) * barW).toFixed(1), height: 12, rx: 5, fill: col });
+          const pct = g.inactive ? 0 : Math.max(0, Math.min(100, Number(g.group_share_pct || 0)));
+          if (!g.inactive) {
+            addSvg(svg, "rect", { x: barX, y: y + 2, width: Math.max(3, (pct / 100) * barW).toFixed(1), height: 12, rx: 5, fill: col });
+          }
           const tag = g.stream === "linguistic" ? "Words" : (g.stream === "action" ? "Actions" : (g.stream === "prompt" ? "Prompt" : "Task"));
-          addSvg(svg, "text", { x: barX + barW + 6, y: y + 12, fill: "var(--fg-2)", "font-size": 10.5 }, `${pct.toFixed(0)}% (${tag})`);
+          const valTxt = g.inactive ? "Inactive (0 tools)" : `${pct.toFixed(0)}% (${tag})`;
+          addSvg(svg, "text", { x: barX + barW + 6, y: y + 12, fill: g.inactive ? "var(--fg-3)" : "var(--fg-2)", "font-size": 10.5 }, valTxt);
         });
         if (els.groupShareTakeaway && topG) {
-          els.groupShareTakeaway.textContent = `Takeaway: "${topG.label.replace(/^\d+\.\s*/, "")}" accounts for the largest share (${topG.group_share_pct.toFixed(1)}%) of this turn's shift.`;
+          els.groupShareTakeaway.textContent = dd.isZeroTools
+            ? `Takeaway: Direct chat reply (0 tools) — "${topG.label.replace(/^\d+\.\s*/, "")}" leads active Words signals (${topG.group_share_pct.toFixed(1)}%).`
+            : `Takeaway: "${topG.label.replace(/^\d+\.\s*/, "")}" accounts for the largest share (${topG.group_share_pct.toFixed(1)}%) of this turn's shift.`;
         }
       }
 
@@ -3709,7 +3779,7 @@
         } else {
           els.integrityBar.innerHTML =
             `<span><strong>Words (22 habits):</strong> ${dd.lingIntegrity.toFixed(0)}% accounted for</span>` +
-            `<span><strong>Tool Actions (12 habits):</strong> ${dd.actIntegrity.toFixed(0)}% accounted for</span>`;
+            `<span><strong>Tool Actions (12 habits):</strong> ${dd.isZeroTools ? "Inactive (0 tool calls on this turn)" : `${dd.actIntegrity.toFixed(0)}% accounted for`}</span>`;
         }
 
         const filterMode = els.drillFilter.value;
@@ -3733,7 +3803,7 @@
           card.innerHTML = `
             <div class="group-head">
               <div><strong>${escapeHtml(grp.label)}</strong> <span class="subtitle">(${escapeHtml(grp.family)}, ${filtered.length} signals)</span></div>
-              <div class="subtitle">Share of ${grp.stream === "linguistic" ? "Words" : (grp.stream === "action" ? "Actions" : (grp.stream === "prompt" ? "Prompt" : "Task"))} shift: <strong>${grp.group_share_pct.toFixed(1)}%</strong> ${collapsed ? "▸" : "▾"}</div>
+              <div class="subtitle">${grp.inactive ? "<strong>Inactive (0 tool calls)</strong>" : `Share of ${grp.stream === "linguistic" ? "Words" : (grp.stream === "action" ? "Actions" : (grp.stream === "prompt" ? "Prompt" : "Task"))} shift: <strong>${grp.group_share_pct.toFixed(1)}%</strong>`} ${collapsed ? "▸" : "▾"}</div>
             </div>
           `;
           card.querySelector(".group-head").addEventListener("click", () => {
@@ -3748,10 +3818,11 @@
             filtered.forEach((s) => {
               const row = document.createElement("div");
               row.className = "sig-row";
-              const pct = Math.min(100, (s.abs_z / 4.0) * 100);
-              const color = s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.2 ? "var(--warn)" : "var(--accent)");
-              const levelTag = s.abs_z >= 2.2 ? "Strong shift" : (s.abs_z >= 1.2 ? "Notable shift" : "Normal");
-              const dirArrow = s.z_score >= 0.2 ? "↑" : (s.z_score <= -0.2 ? "↓" : "•");
+              const isNa = Boolean(s.not_applicable);
+              const pct = isNa ? 0 : Math.min(100, (s.abs_z / 4.0) * 100);
+              const color = isNa ? "var(--fg-3)" : (s.abs_z >= 2.2 ? "var(--danger)" : (s.abs_z >= 1.25 ? "var(--warn)" : "var(--accent)"));
+              const levelTag = isNa ? "Inactive" : (s.abs_z >= 2.2 ? "Strong shift" : (s.abs_z >= 1.25 ? "Notable shift" : "Normal"));
+              const dirArrow = isNa ? "—" : (s.z_score >= 0.2 ? "↑" : (s.z_score <= -0.2 ? "↓" : "•"));
               row.innerHTML = `
                 <div>
                   <div class="sig-name">${escapeHtml(s.plain_label)} ${s.task_expected ? '<span class="cp-pill" style="border-color:var(--ok);color:var(--ok);margin-left:4px;">Expected for task</span>' : ''}</div>
@@ -3759,11 +3830,11 @@
                 </div>
                 <div>
                   <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
-                  <div class="subtitle" style="margin-top:2px;">Share: ${s.variance_share_pct.toFixed(1)}%</div>
+                  <div class="subtitle" style="margin-top:2px;">${isNa ? "Not triggered" : `Share: ${s.variance_share_pct.toFixed(1)}%`}</div>
                 </div>
                 <div class="sig-vals">
                   <div><strong style="color:${color}">${dirArrow} ${levelTag}</strong></div>
-                  <div class="sig-sub">Now ${s.raw_value.toFixed(2)} · Usual ${s.baseline_mean.toFixed(2)}</div>
+                  <div class="sig-sub">${isNa ? "0 tool calls" : `Now ${s.raw_value.toFixed(2)} · Usual ${s.baseline_mean.toFixed(2)}`}</div>
                 </div>
               `;
               body.appendChild(row);
@@ -3868,19 +3939,32 @@
           const lensRows = allRows.filter((r) => !r.lens || r.lens === state.lens);
           const showRows = lensRows.length ? lensRows : allRows;
           if (showRows.length) {
-            let gtHtml = `<div class="reader-kicker" style="margin-bottom:4px;">Ground-Truth Cross-Verification (${escapeHtml(state.lens)} lens — tolerance δ ≤ 0.12)</div>`;
-            gtHtml += `<table class="req-table"><thead><tr><th>Signal</th><th>Judge JSON</th><th>Ground Truth</th><th>Audit Status</th><th>Final Math Input</th></tr></thead><tbody>`;
+            const cat = (state.report && state.report.signal_catalog) || {};
+            const pCat = (state.report && state.report.prompt_signal_catalog) || {};
+            const aCat = (state.report && state.report.align_signal_catalog) || {};
+            const statusLabelMap = {
+              precision_blended: "Blended",
+              verified_anchor: "Verified",
+              ground_truth_seed: "Ground Truth",
+              clamped: "Clamped",
+              safety_floor: "Safety Floor",
+            };
+            const lensLbl = state.lens === "prompt" ? "Your Prompts" : (state.lens === "prompt_vs_task" ? "Work vs. Ask" : "AI Reasoning");
+            let gtHtml = `<div class="reader-kicker" style="margin-bottom:4px;">Ground-Truth Cross-Verification (${escapeHtml(lensLbl)})</div>`;
+            gtHtml += `<table class="req-table"><thead><tr><th>Signal</th><th>Judge Score</th><th>Tool/Text Fact</th><th>Audit</th><th>Final Value</th></tr></thead><tbody>`;
             showRows.slice(0, 12).forEach((r) => {
               const st = String(r.status || "verified_anchor");
               const badgeCls = st === "clamped" || st === "safety_floor"
                 ? "clamped"
                 : (st === "precision_blended" ? "blended" : (st === "ground_truth_seed" ? "seed" : "verified"));
               const jValTxt = (r.judge_value === null || r.judge_value === undefined) ? "—" : Number(r.judge_value).toFixed(3);
+              const meta = cat[r.feature_name] || pCat[r.feature_name] || aCat[r.feature_name] || {};
+              const sigLabel = meta.plain_label || String(r.feature_name || "").replace(/_/g, " ");
               gtHtml += `<tr>` +
-                `<td><code>${escapeHtml(r.feature_name)}</code></td>` +
+                `<td title="${escapeHtml(r.feature_name)}">${escapeHtml(sigLabel)}</td>` +
                 `<td>${escapeHtml(jValTxt)}</td>` +
                 `<td>${Number(r.ground_truth_value ?? 0).toFixed(3)}</td>` +
-                `<td><span class="gt-badge ${badgeCls}">${escapeHtml(st)}</span></td>` +
+                `<td><span class="gt-badge ${badgeCls}">${escapeHtml(statusLabelMap[st] || st)}</span></td>` +
                 `<td><strong>${Number(r.final_value ?? 0).toFixed(3)}</strong></td>` +
                 `</tr>`;
             });
@@ -3924,34 +4008,36 @@
           const scPct = Math.round(Number(view.score ?? turn.prompt_drift_score ?? 0) * 100);
           const stPct = Math.round(Number(view.stat_score ?? turn.prompt_stat_score ?? 0) * 100);
           const emPct = Math.round(Number(view.ema_score ?? turn.prompt_ema_score ?? 0) * 100);
+          const askShort = cleanPlainText(turn.task_prompt || "", 68);
+          const askRef = askShort ? ` ('${askShort}')` : "";
           stages = [
             {
-              title: "Step 1 — Measuring 16 Prompt Habits Across 4 Areas",
-              simple_analogy: "Turns your message into 16 clear numbers tracking topic continuity, added rules, technical specificity, and retry frustration.",
-              quick_trace: "Quick Trace (Turn 1 asked about auth.py; Turn 4 says 'never touch auth.py, fix billing.py instead'):\n• New files introduced: 1 of 2 files = 50%\n• Reversal signal: 100% (explicitly reversed prior file)",
-              live_substitution: `Turn ${turn.turn_index}: shift type = ${view.shift_type || "steady"}, goal shift = ${Math.round(Number(mb.origin_divergence ?? 0) * 100)}%, step jump = ${Math.round(Number(mb.step_jump ?? 0) * 100)}%.`,
-              interpretation: "Intentional pivots with concrete file names are distinguished from vague or contradictory scope shifts.",
+              title: `Step 1 — Reading Turn ${turn.turn_index}'s Prompt Signals`,
+              simple_analogy: `Measured topic continuity, constraints, specificity, and contradiction cues on Turn ${turn.turn_index}${askRef}.`,
+              quick_trace: "",
+              live_substitution: `Turn ${turn.turn_index}${askRef}: classification = ${String(view.shift_type || "steady").replace(/_/g, " ")}, goal shift = ${Math.round(Number(mb.origin_divergence ?? 0) * 100)}%, step jump = ${Math.round(Number(mb.step_jump ?? 0) * 100)}%.`,
+              interpretation: "Distinguishes explicit intentional pivots from accidental scope creep.",
             },
             {
-              title: "Step 2 — Learning Your Normal Prompt Range",
-              simple_analogy: "Measures how much your prompts naturally vary across accepted turns, blending safe defaults when history is short.",
-              quick_trace: "Quick Trace (3 prior turns had topic jumps of 10%, 20%, and 30%):\n• Normal average = 20% (typical swing ±8%)\n• Early turns blend 9% your history + 91% safe defaults.",
+              title: `Step 2 — Comparing Against Project Prompt History`,
+              simple_analogy: `Benchmarked Turn ${turn.turn_index} against ${Number(mb.n_baseline ?? state.report.baseline_sample_count ?? 0)} accepted turns in this project.`,
+              quick_trace: "",
               live_substitution: `Baseline: ${Number(mb.n_baseline ?? state.report.baseline_sample_count ?? 0)} accepted turns.`,
-              interpretation: "Safe defaults prevent tiny histories from causing false alarms.",
+              interpretation: "Prevents short sessions from overreacting to normal follow-ups.",
             },
             {
-              title: "Step 3 — Fair 16-Habit Scoring Without Double-Counting",
-              simple_analogy: "Separates overlapping prompt changes so each habit's percentage share adds up cleanly to 100%.",
-              quick_trace: "Quick Trace (rarity 50%, goal shift 80%, reversal 60%):\n• Rarity contributes 30%, goal shift 20%, reversal 9% → Total = 59% (Scope Check).",
-              live_substitution: `Automated prompt shift: ${stPct}% (smoothed trend: ${emPct}%).`,
-              interpretation: "All 16 prompt habits in Level 3 add up to 100% of the shift.",
+              title: `Step 3 — Prompt Shift Score on Turn ${turn.turn_index}`,
+              simple_analogy: `Combined Turn ${turn.turn_index}'s prompt signals without double-counting overlapping features.`,
+              quick_trace: "",
+              live_substitution: `Automated prompt shift: ${stPct}% (session trend: ${emPct}%).`,
+              interpretation: "All 16 prompt signals in Chapter 3 add up to 100% of this shift.",
             },
             {
-              title: "Step 4 — Blending Automated Check & AI Reviewer by Confidence",
-              simple_analogy: "Weights the automated check and the AI Reviewer by how certain each one is, so whichever has tighter evidence leads.",
-              quick_trace: "Quick Trace (Automated check 40% [20% wt] + AI Reviewer 80% [80% wt]):\n• Combined score = (20% of 40%) + (80% of 80%) = 8% + 64% = 72%.",
-              live_substitution: `Final User Prompt Drift on Turn ${turn.turn_index}: ${scPct}%.`,
-              interpretation: "Score guide: 0–41% On Track, 42–64% Scope Check, 65–100% Shifted Strongly.",
+              title: `Step 4 — Final Prompt Check on Turn ${turn.turn_index}`,
+              simple_analogy: `Combined automated prompt scoring with any active reviewer assessment on Turn ${turn.turn_index}${askRef}.`,
+              quick_trace: "",
+              live_substitution: `Final Your Prompts score on Turn ${turn.turn_index}: ${scPct}%.`,
+              interpretation: "0–41% On Track · 42–64% Scope Check · 65–100% Shifted Strongly.",
             },
           ];
         } else if (state.lens === "prompt_vs_task") {
@@ -3960,34 +4046,37 @@
           const scPct = Math.round(Number(view.score ?? turn.align_drift_score ?? 0) * 100);
           const stPct = Math.round(Number(view.stat_score ?? turn.align_stat_score ?? 0) * 100);
           const emPct = Math.round(Number(view.ema_score ?? turn.align_ema_score ?? 0) * 100);
+          const askShort = cleanPlainText(turn.task_prompt || "", 68);
+          const askRef = askShort ? ` ('${askShort}')` : "";
+          const nTools = (turn.tool_events || []).length;
           stages = [
             {
-              title: "Step 1 — Comparing What You Asked vs. What Was Done",
-              simple_analogy: "Checks which files, actions, tests, and 'do not touch' locks you asked for, then compares them against the tools actually run.",
-              quick_trace: "Quick Trace (prompt named 2 files [app.py, auth.py]; AI edited app.py + extra config.json):\n• Missed targets: 1 of 2 = 50%\n• Extra unrequested edits: 1 of 2 = 50%",
-              live_substitution: `Turn ${turn.turn_index}: missed targets = ${Math.round(Number(mb.omission_rate ?? 0) * 100)}%, unrequested edits = ${Math.round(Number(mb.spillover_rate ?? 0) * 100)}%, read-only violation = ${view.readonly_violation ? "Yes" : "No"}.`,
+              title: `Step 1 — Comparing Turn ${turn.turn_index}'s Ask vs. Actual Work`,
+              simple_analogy: `Checked Turn ${turn.turn_index}${askRef} against ${nTools > 0 ? `${nTools} tool call(s) run` : "a direct chat reply (0 tools run)"}.`,
+              quick_trace: "",
+              live_substitution: `Turn ${turn.turn_index}${askRef}: missed targets = ${Math.round(Number(mb.omission_rate ?? 0) * 100)}%, unrequested edits = ${Math.round(Number(mb.spillover_rate ?? 0) * 100)}%, read-only violation = ${view.readonly_violation ? "Yes" : "No"}.`,
               interpretation: "0% means full execution fidelity; higher scores flag missed targets or broken rules.",
             },
             {
-              title: "Step 2 — Only Flagging Defects Worse Than Normal",
-              simple_analogy: "Only penalizes defects worse than your normal project baseline so doing better than usual never triggers false alarms.",
-              quick_trace: "Quick Trace (normal missed-file rate 10%; Turn A misses 0%, Turn B misses 50%):\n• Turn A: zero penalty for being cleaner than normal\n• Turn B: +40% worse than normal → flagged.",
+              title: `Step 2 — Benchmarking Against Project History`,
+              simple_analogy: `Only flags defects on Turn ${turn.turn_index} that exceed your project's normal baseline.`,
+              quick_trace: "",
               live_substitution: `Baseline: ${Number(mb.n_baseline ?? state.report.baseline_sample_count ?? 0)} accepted turns.`,
-              interpretation: "All 14 alignment checks in Level 3 add up cleanly to 100% of the shift.",
+              interpretation: "Cleaner-than-usual turns never trigger false alarms.",
             },
             {
-              title: "Step 3 — Combining Pattern Checks + Hard Safety Rules",
-              simple_analogy: "Combines pattern checks with hard safety guards so read-only /plan edits or skipped requested tests always raise the alarm.",
-              quick_trace: "Quick Trace (pattern looks mild at 20%, but AI edited files during /plan so safety risk is 90%):\n• Hard safety guard overrides mild pattern → jumps to 82% (Off Track).",
-              live_substitution: `Automated fidelity gap: ${stPct}% (smoothed trend: ${emPct}%).`,
-              interpretation: "Hard prohibitions (read-only lock, forbidden files) are never diluted by history.",
+              title: `Step 3 — Pattern Check + Safety Guards on Turn ${turn.turn_index}`,
+              simple_analogy: `Checked Turn ${turn.turn_index} for both subtle execution drift and hard rule violations.`,
+              quick_trace: "",
+              live_substitution: `Automated fidelity gap: ${stPct}% (session trend: ${emPct}%).`,
+              interpretation: "Hard rules are never diluted by normal history.",
             },
             {
-              title: "Step 4 — AI Reviewer Checklist & Confidence-Weighted Blend",
-              simple_analogy: "Combines the automated check with the AI Reviewer's requirement-by-requirement checklist weighted by confidence.",
-              quick_trace: "Quick Trace (2 prompt requirements: Req 1 [wt 3] fulfilled, Req 2 [wt 2] missed):\n• Missed weight = 2 of 5 = 40% checklist miss → blended with automated check by confidence.",
-              live_substitution: `Final Prompt-vs-Task Drift on Turn ${turn.turn_index}: ${scPct}%.`,
-              interpretation: "Score guide: 0–41% Task Matches Prompt, 42–64% Needs Check, 65–100% Diverged.",
+              title: `Step 4 — Final Work-vs.-Ask Score on Turn ${turn.turn_index}`,
+              simple_analogy: `Blended Turn ${turn.turn_index}'s automated check with the requirement-by-requirement judge checklist.`,
+              quick_trace: "",
+              live_substitution: `Final Work vs. Ask score on Turn ${turn.turn_index}: ${scPct}%.`,
+              interpretation: "0–41% Matches Ask · 42–64% Needs Check · 65–100% Diverged.",
             },
           ];
         } else {
@@ -4002,9 +4091,9 @@
             : "";
           card.innerHTML = `
             <div class="stage-title">${escapeHtml(st.title)}</div>
-            <div class="stage-analogy"><strong>In simple terms:</strong> ${escapeHtml(st.simple_analogy)}</div>
+            <div class="stage-analogy">${escapeHtml(st.simple_analogy)}</div>
             ${traceHtml}
-            <div class="stage-live"><strong>Turn ${escapeHtml(turn.turn_index)} Numbers:</strong> ${escapeHtml(st.live_substitution)}</div>
+            <div class="stage-live"><strong>Turn ${escapeHtml(turn.turn_index)} Evidence:</strong> ${escapeHtml(st.live_substitution)}</div>
             <div class="stage-interp">${escapeHtml(st.interpretation)}</div>
           `;
           els.mathStages.appendChild(card);
@@ -4085,7 +4174,7 @@
           `<span class="vital-chip"><strong>${turns.length}</strong> Turns</span>` +
           `<span class="vital-chip"><strong>${priorChats}</strong> Prior Chat${priorChats === 1 ? "" : "s"}</span>` +
           `<span class="vital-chip"><strong>${nBase}</strong> Baseline Turns</span>` +
-          `<span class="vital-chip">Merkle: <strong style="color:${merkleOk ? "var(--ok)" : "var(--danger)"}">${merkleOk ? "Verified ✓" : "Check"}</strong></span>`;
+          `<span class="vital-chip">Log Integrity: <strong style="color:${merkleOk ? "var(--ok)" : "var(--danger)"}">${merkleOk ? "Verified ✓" : "Check"}</strong></span>`;
       }
 
       function renderTurnStoryReader(turn) {
@@ -4125,9 +4214,9 @@
         const coldPct = Math.round(Math.min(1, nBase / 35) * 100);
         const cka = rep.cross_chat_cka === null || rep.cross_chat_cka === undefined ? "N/A" : `${Math.round(Number(rep.cross_chat_cka) * 100)}%`;
         els.auditTrustStrip.innerHTML =
-          `<span><strong>Merkle Chain:</strong> ${merkleOk ? "Verified ✓" : "Mismatch ✕"}</span>` +
+          `<span><strong>Tamper-Evident Log:</strong> ${merkleOk ? "Verified ✓" : "Mismatch ✕"}</span>` +
           `<span><strong>Accepted Baseline:</strong> ${nBase} turns (${coldPct}% project weight)</span>` +
-          `<span><strong>Cross-Chat CKA:</strong> ${cka}</span>`;
+          `<span><strong>Match to Prior Chats:</strong> ${cka}</span>`;
       }
 
       function renderSelectedTurnViews() {
@@ -4186,13 +4275,14 @@
           els.calmTitle.textContent = plain.headline || "Task Matches Prompt";
         } else {
           const taskTag = plain.task_type_label ? ` · ${plain.task_type_label}` : "";
+          const askHero = cleanPlainText(turn.task_prompt || "", 44);
           els.calmPill.textContent = `${pillMap[status] || "STATUS"}${plain.drift_necessity === "necessary_for_task" ? " (NEEDED FOR TASK)" : ""}${taskTag}`;
           els.calmTitle.textContent =
             plain.drift_necessity === "necessary_for_task"
-              ? "Shift needed for this task — on track"
+              ? `Expected shift for '${askHero || "this task"}' — on track`
               : (status === "on_track"
-                ? "Everything looks steady"
-                : (status === "watch" ? "A few habits shifted — worth a quick look" : "The AI may be drifting off course"));
+                ? (askHero ? `On track on '${askHero}'` : `Turn ${turn.turn_index} is on track`)
+                : (status === "watch" ? `Worth a quick look on Turn ${turn.turn_index}` : `Drifting off course on Turn ${turn.turn_index}`));
         }
         els.calmDesc.textContent = plain.verdict_sentence || turn.corrective_guidance || "";
         const allTurns = report.turns || [];
@@ -4264,14 +4354,26 @@
         renderTopHabitsChart(turn);
 
         els.l2Causes.innerHTML = "";
-        (plain.plain_causes || []).forEach((c) => {
+        const isZeroToolTurn = (turn.tool_events || []).length === 0;
+        const visibleCauses = (plain.plain_causes || []).filter((c) => {
+          if (isZeroToolTurn && String(c.stream || "") === "action") return false;
+          if (c.not_applicable) return false;
+          if (c.abs_z !== undefined && Math.abs(Number(c.abs_z)) < 1.25) return false;
+          return true;
+        });
+        visibleCauses.forEach((c) => {
           const item = document.createElement("div");
           item.className = "cause-bullet";
           item.textContent = c.plain_sentence || c.sentence || c.label;
           els.l2Causes.appendChild(item);
         });
 
-        const fb = turn.feedback_label ? `Saved feedback: ${turn.feedback_label.toUpperCase()}` : "No feedback saved for this turn yet.";
+        const fbAsk = cleanPlainText(turn.task_prompt || "", 42);
+        const fbQ = document.getElementById("feedbackQuestionTitle");
+        if (fbQ) {
+          fbQ.textContent = fbAsk ? `Was Turn ${turn.turn_index}'s verdict for '${fbAsk}' accurate?` : `Was Turn ${turn.turn_index}'s verdict accurate?`;
+        }
+        const fb = turn.feedback_label ? `Saved feedback: ${turn.feedback_label.toUpperCase()}` : `No feedback saved for Turn ${turn.turn_index} yet.`;
         els.feedbackStatus.textContent = fb;
 
         // Level 3: Lens-Aware Timeline, Change Points, Group Share Bar Chart & Signals
@@ -4321,7 +4423,8 @@
             if (regimes.length > 0) {
               const metaTag = document.createElement("span");
               metaTag.className = "subtitle";
-              metaTag.textContent = `ruptures.Pelt (${pMeta.model || "rbf"}, pen=${pMeta.penalty ?? "auto"}):`;
+              metaTag.title = `ruptures.Pelt (${pMeta.model || "rbf"}, pen=${pMeta.penalty ?? "auto"})`;
+              metaTag.textContent = "Session Segments:";
               els.regimeStrip.appendChild(metaTag);
               regimes.forEach((rg) => {
                 const md = Number(rg.mean_drift || 0);
@@ -4675,7 +4778,7 @@
         els.toggleTriOverlayBtn.addEventListener("click", () => {
           const open = els.triOverlayWrap.style.display === "none";
           els.triOverlayWrap.style.display = open ? "block" : "none";
-          els.toggleTriOverlayBtn.textContent = open ? "Hide 3-Lens Lines" : "Compare 3-Lens Lines";
+          els.toggleTriOverlayBtn.textContent = open ? "Hide All 3 Checks" : "Compare All 3 Checks";
           if (open && state.report) {
             requestAnimationFrame(() => renderTriOverlayChart(state.report.turns || []));
           }

@@ -544,7 +544,7 @@ def test_34d_drilldown_accounting_and_plain_explainer() -> None:
         merkle_valid=True,
     )
     assert len(walkthrough) == 5
-    assert all(stage["live_substitution"] and stage["quick_trace"] and stage["simple_analogy"] for stage in walkthrough)
+    assert all(stage["live_substitution"] and stage["simple_analogy"] and stage["quick_trace"] == "" for stage in walkthrough)
 
 
 def test_backward_compatible_sqlite_migration_preserves_merkle(

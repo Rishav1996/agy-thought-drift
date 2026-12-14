@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from .extractors import StructuralActionExtractor
+from .extractors import StructuralActionExtractor, strip_prompt_wrappers
 from .models import ToolEvent
 
 WORKFLOW_STATES: tuple[str, ...] = ("EXPLORE", "EDIT", "VERIFY", "ERROR", "REASON")
@@ -192,9 +192,21 @@ def _summarize_markov_view(
                 "unusual": bool(is_risky or (obs_pct >= usual_pct + 18)),
             }
         )
+    row_totals = [int(obs_counts[r].sum()) for r in range(5)]
+    observed_matrix_pct = [
+        [
+            int(round(100.0 * float(obs_counts[r, c]) / row_totals[r])) if row_totals[r] > 0 else None
+            for c in range(5)
+        ]
+        for r in range(5)
+    ]
     return {
         "states": list(WORKFLOW_STATES),
         "matrix_pct": [[int(round(100.0 * float(p_obs[r, c]))) for c in range(5)] for r in range(5)],
+        "observed_matrix_pct": observed_matrix_pct,
+        "counts": [[int(obs_counts[r, c]) for c in range(5)] for r in range(5)],
+        "row_totals": row_totals,
+        "total_transitions": int(sum(row_totals)),
         "ref_matrix_pct": [[int(round(100.0 * float(p_ref[r, c]))) for c in range(5)] for r in range(5)],
         "loop_risk_pct": _loop_risk_from_matrix(p_obs, obs_counts),
         "top_transitions": top_transitions,
@@ -215,6 +227,10 @@ def analyze_markov_and_causality(
         empty_mv = {
             "states": list(WORKFLOW_STATES),
             "matrix_pct": empty_mat,
+            "observed_matrix_pct": [[None] * 5 for _ in range(5)],
+            "counts": [[0] * 5 for _ in range(5)],
+            "row_totals": [0] * 5,
+            "total_transitions": 0,
             "ref_matrix_pct": empty_mat,
             "loop_risk_pct": 0,
             "top_transitions": [],
@@ -570,35 +586,48 @@ def analyze_markov_and_causality(
     # 8. Causal Chain Nodes (This Chat & Cross-Chat Lineage)
     mid_pos = min(len(upto) - 1, onset_pos + max(1, (len(upto) - 1 - onset_pos) // 2))
     mid_tidx = int(upto[mid_pos].get("turn_index", mid_pos + 1))
-    causal_chain_nodes = [
-        {
-            "step_label": "1. Root Trigger",
-            "chat_id": active_chat_id_hint,
-            "turn_index": onset_turn,
-            "title": f"Turn {onset_turn} ({active_states[onset_pos]})",
-            "detail": primary_lbl,
-            "score_pct": int(round(max(th_0, pr_0, al_0) * 100)),
-            "kind": "origin",
-        },
-        {
-            "step_label": "2. Propagation",
-            "chat_id": active_chat_id_hint,
-            "turn_index": mid_tidx,
-            "title": f"Turn {mid_tidx} ({regimes[mid_pos].title()})",
-            "detail": f"Loop risk {_loop_risk_from_matrix(p_chat, chat_counts)}%",
-            "score_pct": int(round(max(tri_scores[mid_pos]) * 100)),
-            "kind": "mid",
-        },
-        {
-            "step_label": "3. Outcome",
-            "chat_id": active_chat_id_hint,
-            "turn_index": sel_tidx,
-            "title": f"Turn {sel_tidx} ({active_states[-1]})",
-            "detail": f"Counterfactual: -{cf_saved_pct}%",
-            "score_pct": int(round(max(th_sel, al_sel) * 100)),
-            "kind": "outcome",
-        },
-    ]
+    if status == "steady":
+        causal_chain_nodes = [
+            {
+                "step_label": "Session Health",
+                "chat_id": active_chat_id_hint,
+                "turn_index": sel_tidx,
+                "title": f"Turns 1–{sel_tidx} ({active_states[-1]})",
+                "detail": "Steady & aligned — no deviation detected",
+                "score_pct": int(round(th_sel * 100)),
+                "kind": "steady",
+            }
+        ]
+    else:
+        causal_chain_nodes = [
+            {
+                "step_label": "1. Root Trigger",
+                "chat_id": active_chat_id_hint,
+                "turn_index": onset_turn,
+                "title": f"Turn {onset_turn} ({active_states[onset_pos]})",
+                "detail": primary_lbl,
+                "score_pct": int(round(max(th_0, pr_0, al_0) * 100)),
+                "kind": "origin",
+            },
+            {
+                "step_label": "2. Propagation",
+                "chat_id": active_chat_id_hint,
+                "turn_index": mid_tidx,
+                "title": f"Turn {mid_tidx} ({regimes[mid_pos].title()})",
+                "detail": f"Loop risk {_loop_risk_from_matrix(p_chat, chat_counts)}%",
+                "score_pct": int(round(max(tri_scores[mid_pos]) * 100)),
+                "kind": "mid",
+            },
+            {
+                "step_label": "3. Outcome",
+                "chat_id": active_chat_id_hint,
+                "turn_index": sel_tidx,
+                "title": f"Turn {sel_tidx} ({active_states[-1]})",
+                "detail": f"Counterfactual: -{cf_saved_pct}%",
+                "score_pct": int(round(max(th_sel, al_sel) * 100)),
+                "kind": "outcome",
+            },
+        ]
 
     causal_chain_lineage_nodes = list(causal_chain_nodes)
     if cross_chat_origin:
@@ -636,12 +665,17 @@ def analyze_markov_and_causality(
             continue
         mean_d = int(round(100.0 * float(np.mean([float(x.get("unified_drift_score") or 0.0) for x in pt]))))
         end_st = _classify_turn_workflow(pt[-1].get("tool_events"))
+        first_prompt = strip_prompt_wrappers(str(pt[0].get("task_prompt") or "")).strip()
+        first_prompt = " ".join(first_prompt.split())
+        topic_snippet = (first_prompt[:28].rstrip() + "…") if len(first_prompt) > 29 else first_prompt
         lineage_nodes.append(
             {
                 "node_type": "prior_chat",
                 "chat_id": str(pc["chat_id"]),
                 "turn_index": int(pt[-1].get("turn_index", 1)),
-                "label": f"Chat {str(pc['chat_id'])[:8]}",
+                "label": topic_snippet or f"Chat {str(pc['chat_id'])[:8]}",
+                "short_id": str(pc["chat_id"])[:8],
+                "topic": topic_snippet,
                 "turn_count": len(pt),
                 "mean_drift_pct": mean_d,
                 "end_state": end_st,
@@ -680,27 +714,33 @@ def analyze_markov_and_causality(
 
     quick_trace_step = {
         "stage": 6,
-        "title": "Step 6 — Where Deviation Started & Causal Impact",
+        "title": (
+            "Step 6 — Session Flow & Stability Check"
+            if status == "steady"
+            else "Step 6 — Where Deviation Started & Impact"
+        ),
         "simple_analogy": (
-            "Follows your workflow chain (Explore → Edit → Verify → Error) and hidden session states "
-            "to find the exact early turn where drift quietly began, plus how much fixing that turn saves."
+            f"Checked all {len(upto)} turn(s) in this chat to verify whether any workflow loop or early deviation started."
+            if status == "steady"
+            else f"Traced the workflow transitions across {len(upto)} turn(s) in this chat to pinpoint where drift first began."
         ),
         "formula": "",
-        "quick_trace": (
-            "Quick Trace (Turns 1–4 steady; Turn 5 edits without verifying at 45%; Turn 6 spikes to 85%):\n"
-            "• Workflow chain flags Turn 5's unverified Edit → Error transition as unusual\n"
-            "• Silent onset = Turn 5 (1 turn before the visible spike at Turn 6)\n"
-            "• Fixing Turn 5 removes ~75% of Turn 6's drift."
-        ),
+        "quick_trace": "",
         "live_substitution": (
-            f"Turn {sel_tidx}: Silent onset at Turn {onset_turn} ({primary_lbl}). "
-            + (f"Caught {lead_turns} turn(s) before visible break at Turn {visible_break_turn}. " if visible_break_turn else "")
-            + f"Stuck-loop risk: {markov_chat['loop_risk_pct']}%. "
-            + (f"Old-Memory Echo: {memory_echo['pattern_label']} ({memory_echo['similarity_pct']}% match). " if memory_echo["detected"] else "")
-            + cf_sentence
+            f"Turns 1–{sel_tidx}: Steady & aligned across {len(upto)} turn(s) ({markov_chat['total_transitions']} observed transition(s), stuck-loop risk {markov_chat['loop_risk_pct']}%). {cf_sentence}"
+            if status == "steady"
+            else (
+                f"Turn {sel_tidx}: Deviation began at Turn {onset_turn} ({primary_lbl}). "
+                + (f"Caught {lead_turns} turn(s) before visible break at Turn {visible_break_turn}. " if visible_break_turn else "")
+                + f"Stuck-loop risk: {markov_chat['loop_risk_pct']}%. "
+                + (f"Old-Memory Echo: {memory_echo['pattern_label']} ({memory_echo['similarity_pct']}% match). " if memory_echo["detected"] else "")
+                + cf_sentence
+            )
         ),
         "interpretation": (
-            "Rewinding to just before the silent onset turn stops the root cause instead of patching symptoms."
+            "No intervention needed on this conversation."
+            if status == "steady"
+            else "Rewinding to just before the onset turn stops the root cause instead of patching symptoms."
         ),
     }
 

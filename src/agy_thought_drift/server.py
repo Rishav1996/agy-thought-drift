@@ -553,10 +553,14 @@ def process_turn_pipeline(
         conversation_context=conv_ctx,
         ui_narratives=ui_narr,
     )
+    eff_tool_count = sum(
+        1 for ev in (turn_input.tool_events or []) if not _ACT_EXTRACTOR.is_ignored_event(ev)
+    )
     drilldown_34d = build_34d_drilldown(
         scored["all_signal_attributions"],
         d2_ling=scored["d2_ling"],
         d2_act=scored["d2_act"],
+        effective_tool_count=eff_tool_count,
     )
     merkle_valid = store.verify_merkle_chain(project_id, chat_id)
 
@@ -1523,10 +1527,16 @@ def build_dashboard_payload(
         if cp_report.cross_chat_cka is not None
         else target_turn.get("cross_chat_cka")
     )
+    target_eff_tools = sum(
+        1
+        for ev in (target_turn.get("tool_events") or [])
+        if not _ACT_EXTRACTOR.is_ignored_event(ToolEvent(**ev) if isinstance(ev, dict) else ev)
+    )
     active_drilldown = build_34d_drilldown(
         target_all_sigs,
         d2_ling=float(target_turn["math_breakdown"].get("d2_ling", 0.0)),
         d2_act=float(target_turn["math_breakdown"].get("d2_act", 0.0)),
+        effective_tool_count=target_eff_tools,
     )
     active_walkthrough = build_math_walkthrough(
         target_turn,
@@ -1964,10 +1974,16 @@ def check_project_drift(
         and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
     ]
 
+    target_eff_tools = sum(
+        1
+        for ev in (target_enriched.get("tool_events") or [])
+        if not _ACT_EXTRACTOR.is_ignored_event(ToolEvent(**ev) if isinstance(ev, dict) else ev)
+    )
     drilldown = build_34d_drilldown(
         all_sigs,
         d2_ling=float(target_enriched["math_breakdown"].get("d2_ling", 0.0)),
         d2_act=float(target_enriched["math_breakdown"].get("d2_act", 0.0)),
+        effective_tool_count=target_eff_tools,
     )
     walkthrough = build_math_walkthrough(
         target_enriched,

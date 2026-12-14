@@ -120,8 +120,25 @@ TASK_PROFILES: dict[str, dict[str, Any]] = {
             "exploration_front_loading_ratio": 1,
         },
     },
+    "drift_inspection": {
+        "label": "Drift & Plugin Inspection",
+        "keywords": (
+            "/inspect-drift", "inspect-drift", "thought drift", "drift",
+            "dashboard", "changepoint", "guardrail", "telemetry", "plugin",
+        ),
+        "expected_ling": {
+            "analytical_thinking": 1,
+            "conscientiousness": 1,
+            "authenticity": 1,
+        },
+        "expected_act": {
+            "explore_share": 1,
+            "edit_share": -1,
+            "edit_to_verify_ratio": -1,
+        },
+    },
     "general_coding": {
-        "label": "General Engineering",
+        "label": "Direct Q&A / Chat",
         "keywords": (),
         "expected_ling": {},
         "expected_act": {},

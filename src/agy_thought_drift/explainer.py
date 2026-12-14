@@ -363,6 +363,7 @@ def enrich_attributions(
     attributions: list[SignalAttribution],
     d2_ling: float,
     d2_act: float,
+    effective_tool_count: int | None = None,
 ) -> list[SignalAttribution]:
     """Attach plain-English explanations, group keys, and exact d² variance shares."""
     enriched: list[SignalAttribution] = []
@@ -371,9 +372,15 @@ def enrich_attributions(
         group_key = meta.get("group", "logical_clarity" if attr.stream == "linguistic" else "workflow_balance")
         group_label = _GROUP_LABEL_BY_KEY.get(group_key, group_key)
         plain_label = meta.get("plain_label", attr.feature_name.replace("_", " ").title())
-        direction_text = meta.get("high_meaning", "") if attr.z_score >= 0 else meta.get("low_meaning", "")
+        is_na = bool(effective_tool_count == 0 and attr.stream == "action")
+        if is_na:
+            direction_text = "No tool calls on this turn (direct chat reply — action metric inactive)."
+        elif abs(float(attr.z_score)) < 1.25:
+            direction_text = "Within your normal range for this project."
+        else:
+            direction_text = meta.get("high_meaning", "") if attr.z_score >= 0 else meta.get("low_meaning", "")
         denom = max(1e-9, float(d2_ling if attr.stream == "linguistic" else d2_act))
-        share_pct = round(min(100.0, 100.0 * (float(attr.z_score) ** 2) / denom), 2)
+        share_pct = 0.0 if is_na else round(min(100.0, 100.0 * (float(attr.z_score) ** 2) / denom), 2)
 
         enriched.append(
             SignalAttribution(
@@ -391,6 +398,7 @@ def enrich_attributions(
                 group_label=group_label,
                 variance_share_pct=share_pct,
                 task_expected=bool(attr.task_expected),
+                not_applicable=is_na,
             )
         )
     return enriched
@@ -400,6 +408,7 @@ def build_34d_drilldown(
     all_attributions: list[SignalAttribution | dict[str, Any]],
     d2_ling: float,
     d2_act: float,
+    effective_tool_count: int | None = None,
 ) -> dict[str, Any]:
     """Organize all 34 signals into 8 groups while verifying exact sum(Z²) == d²."""
     items: list[dict[str, Any]] = []
@@ -407,19 +416,25 @@ def build_34d_drilldown(
         item = raw.model_dump() if isinstance(raw, SignalAttribution) else dict(raw)
         fname = item.get("feature_name", "")
         meta = SIGNAL_EXPLANATIONS.get(fname, {})
+        stream = item.get("stream", "")
+        z_val = float(item.get("z_score", 0.0))
+        is_na = bool(item.get("not_applicable")) or bool(effective_tool_count == 0 and stream == "action")
+        item["not_applicable"] = is_na
         if not item.get("group_key"):
             item["group_key"] = meta.get(
                 "group",
-                "logical_clarity" if item.get("stream") == "linguistic" else "workflow_balance",
+                "logical_clarity" if stream == "linguistic" else "workflow_balance",
             )
         if not item.get("group_label"):
             item["group_label"] = _GROUP_LABEL_BY_KEY.get(item["group_key"], item["group_key"])
         if not item.get("plain_label"):
             item["plain_label"] = meta.get("plain_label", fname.replace("_", " ").title())
-        if not item.get("plain_explanation"):
-            item["plain_explanation"] = (
-                meta.get("high_meaning", "") if float(item.get("z_score", 0.0)) >= 0 else meta.get("low_meaning", "")
-            )
+        if is_na:
+            item["plain_explanation"] = "No tool calls on this turn (direct chat reply — action metric inactive)."
+        elif abs(z_val) < 1.25:
+            item["plain_explanation"] = "Within your normal range for this project."
+        else:
+            item["plain_explanation"] = meta.get("high_meaning", "") if z_val >= 0 else meta.get("low_meaning", "")
         if not item.get("math_note"):
             item["math_note"] = meta.get("math_note", "")
         item["normal_range"] = meta.get("normal_range", "")
@@ -432,6 +447,10 @@ def build_34d_drilldown(
     eff_d2_act = float(d2_act) if d2_act > 1e-9 else act_sum_z2
 
     for item in items:
+        if item.get("not_applicable"):
+            item["z2"] = 0.0
+            item["variance_share_pct"] = 0.0
+            continue
         denom = eff_d2_ling if item.get("stream") == "linguistic" else eff_d2_act
         z2 = float(item.get("z_score", 0.0)) ** 2
         item["z2"] = round(z2, 4)
@@ -441,7 +460,8 @@ def build_34d_drilldown(
     for g in SIGNAL_GROUPS:
         g_items = [x for x in items if x.get("group_key") == g["key"]]
         g_items.sort(key=lambda x: abs(float(x.get("z_score", 0.0))), reverse=True)
-        g_d2 = sum(float(x.get("z_score", 0.0)) ** 2 for x in g_items)
+        g_inactive = bool(effective_tool_count == 0 and g["stream"] == "action")
+        g_d2 = 0.0 if g_inactive else sum(float(x.get("z_score", 0.0)) ** 2 for x in g_items)
         stream_denom = eff_d2_ling if g["stream"] == "linguistic" else eff_d2_act
         groups.append(
             {
@@ -451,8 +471,9 @@ def build_34d_drilldown(
                 "family": g["family"],
                 "signal_count": len(g_items),
                 "group_d2": round(g_d2, 4),
-                "group_share_pct": round(100.0 * g_d2 / max(1e-9, stream_denom), 2),
-                "max_abs_z": round(max((abs(float(x.get("z_score", 0.0))) for x in g_items), default=0.0), 3),
+                "group_share_pct": 0.0 if g_inactive else round(100.0 * g_d2 / max(1e-9, stream_denom), 2),
+                "max_abs_z": 0.0 if g_inactive else round(max((abs(float(x.get("z_score", 0.0))) for x in g_items), default=0.0), 3),
+                "inactive": g_inactive,
                 "signals": g_items,
             }
         )
@@ -464,6 +485,7 @@ def build_34d_drilldown(
         "total_dimensions": len(items),
         "linguistic_dimensions": len(LINGUISTIC_FEATURE_NAMES),
         "action_dimensions": len(ACTION_FEATURE_NAMES),
+        "effective_tool_count": effective_tool_count,
         "ling_sum_z2": round(ling_sum_z2, 4),
         "d2_ling": round(eff_d2_ling, 4),
         "ling_integrity_pct": ling_integrity,
@@ -815,11 +837,21 @@ def build_math_walkthrough(
     anc_boost = float(mb.get("anchor_boost", 0.14 * max(0.0, anc - 0.35)))
     ema_alpha = float(mb.get("ema_alpha", 0.45))
 
-    top_sigs = turn_dict.get("top_signals") or []
+    prompt_short = _clean_excerpt(str(turn_dict.get("task_prompt") or ""), max_chars=72)
+    ask_ref = f" ('{prompt_short}')" if prompt_short else ""
+    tool_events = turn_dict.get("tool_events") or []
+    n_tools = len(tool_events)
+    tool_summary = f"{n_tools} tool call(s) recorded" if n_tools > 0 else "0 tool calls (direct chat reply)"
+
+    top_sigs = [
+        s for s in (turn_dict.get("top_signals") or [])
+        if not (n_tools == 0 and str(s.get("stream") or "") == "action") and not s.get("not_applicable")
+    ]
+    notable_sigs = [s for s in top_sigs if abs(float(s.get("z_score", 0.0))) >= 1.25]
     top_sig_text = ", ".join(
         f"{SIGNAL_EXPLANATIONS.get(str(s.get('feature_name') or ''), {}).get('plain_label', s.get('feature_name'))}: {float(s.get('raw_value', 0.0)):.2f} (usual {float(s.get('baseline_mean', 0.0)):.2f})"
-        for s in top_sigs[:3]
-    ) or "None notable"
+        for s in (notable_sigs or top_sigs)[:3]
+    ) or "No notable shifts — all measured habits stayed within normal range"
 
     pelt_breaks = (pelt_info or {}).get("change_points", [])
     pelt_regimes = (pelt_info or {}).get("regimes", [])
@@ -829,121 +861,86 @@ def build_math_walkthrough(
         else "0 breaks"
     )
     cka_str = f"{round(cross_chat_cka * 100)}%" if cross_chat_cka is not None else "N/A (need 1+ prior accepted chat)"
+    task_label = ((mb.get("task_assessment") or {}).get("task_type_label")) or "Direct Q&A / Chat"
 
     return [
         {
             "stage": 1,
-            "title": "Step 1 — Measuring 34 Everyday Habits as Numbers",
+            "title": f"Step 1 — Measuring Turn {t_idx} Locally",
             "simple_analogy": (
-                "Think of this like a fitness tracker for AI reasoning: instead of guessing by vibe, "
-                "we measure 22 writing/thinking habits (clarity, hedging, tone, prompt focus) and 12 tool-use "
-                "habits (reading before editing, repeated commands, back-to-back errors) on every turn."
+                f"Measured Turn {t_idx}{ask_ref} locally: 22 writing/reasoning signals"
+                + (" and 12 tool-action signals." if n_tools > 0 else "; tool-action metrics were inactive because this turn was a direct chat reply.")
             ),
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (a turn with 4 tool calls: 2 reads, 1 edit, 1 failing test):\n"
-                "• Reading share: 2 of 4 calls = 50%\n"
-                "• Editing share: 1 of 4 calls = 25%\n"
-                "• Error rate: 1 of 4 calls = 25%\n"
-                "All 34 habits are scored the same way into clean numbers."
-            ),
+            "quick_trace": "",
             "live_substitution": (
-                f"Turn {t_idx}: 22 word habits + 12 tool habits measured in under 5 ms. "
+                f"Turn {t_idx}{ask_ref}: {tool_summary}. "
                 f"Starting-goal shift: {round(anc * 100)}%."
             ),
-            "interpretation": (
-                "Every number is measured directly from your session with zero external AI calls."
-            ),
+            "interpretation": "Every number is measured directly from this conversation with zero external API calls.",
         },
         {
             "stage": 2,
-            "title": "Step 2 — Comparing This Turn Against Your Project's Normal",
+            "title": f"Step 2 — Comparing Turn {t_idx} Against Your Project History",
             "simple_analogy": (
-                "Like checking how far a car has drifted from its usual lane. When a project is brand new "
-                "(under 35 turns), we gently blend your early history with safe defaults so it never overreacts."
+                f"Compared Turn {t_idx}{ask_ref} against {n_base} accepted turns from this project "
+                f"({round(gamma_cs * 100)}% project history weight)."
             ),
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (usual error rate is 10%, usual edit share is 30%; this turn has 40% errors and 35% edits):\n"
-                "• Edit share is close to normal (35% vs 30%)\n"
-                "• Error rate is 4× higher than normal (40% vs 10%)\n"
-                "• Result: rarer than 99% of normal turns → high shift score."
-            ),
+            "quick_trace": "",
             "live_substitution": (
-                f"Normal history: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history). "
-                f"Words shift: {round(s_ling * 100)}%. Tool actions shift: {round(s_act * 100)}%."
+                f"Turn {t_idx}: Words shift = {round(s_ling * 100)}%"
+                + (f"; Tool actions shift = {round(s_act * 100)}%." if n_tools > 0 else " (direct chat reply — no tools executed).")
             ),
-            "interpretation": (
-                "A 70% score means this turn is more unusual than 70% of your project's normal turns."
-            ),
+            "interpretation": "Lower percentages mean Turn {t_idx} looks closely consistent with your usual sessions in this project.".format(t_idx=t_idx),
         },
         {
             "stage": 3,
-            "title": "Step 3 — Combining Words & Actions + Checking Task Fit",
+            "title": f"Step 3 — Task Fit & Final Turn {t_idx} Score",
             "simple_analogy": (
-                "If either the AI's words OR its tool actions go off course, total drift rises—unless the shift "
-                "is genuinely needed for your task (like heavy reading during /plan). If words sound calm while "
-                "tools keep failing, we add an extra warning so smooth excuses cannot hide broken work."
+                f"Checked whether Turn {t_idx}'s behavior fits a '{task_label}' request and whether words and tool actions agreed."
             ),
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (calm words at 10% shift, bumpy tools at 80% shift):\n"
-                "• Combined words + actions base score: 67%\n"
-                "• Big gap between calm words (10%) and bumpy tools (80%) adds +16% warning\n"
-                "• Final score: 83% → Off Track."
-            ),
+            "quick_trace": "",
             "live_substitution": (
-                f"Task type: {((mb.get('task_assessment') or {}).get('task_type_label')) or 'General Engineering'} "
-                f"({round(float(mb.get('necessity_ratio', 0.0)) * 100)}% expected for this task). "
+                f"Task: {task_label} ({round(float(mb.get('necessity_ratio', 0.0)) * 100)}% expected for task). "
                 f"Raw drift: {round(float(mb.get('raw_drift_score', d_proj)) * 100)}% → "
-                f"Task-adjusted drift on Turn {t_idx}: {round(d_proj * 100)}% "
-                f"(smoothed trend: {round(ema_d * 100)}%)."
+                f"Final Turn {t_idx} score: {round(d_proj * 100)}% (session trend: {round(ema_d * 100)}%)."
             ),
-            "interpretation": (
-                "Score guide: 0–41% On Track, 42–64% Needs a Quick Check, 65–100% Off Track."
-            ),
+            "interpretation": "0–41% On Track · 42–64% Needs a Check · 65–100% Off Track.",
         },
         {
             "stage": 4,
-            "title": "Step 4 — Pinpointing the Exact Habits That Shifted",
+            "title": f"Step 4 — Top Signals on Turn {t_idx}",
             "simple_analogy": (
-                "Instead of blaming ten overlapping symptoms for one mistake, we separate correlated habits "
-                "so every single habit's percentage share adds up cleanly to 100% of the shift."
+                f"Separated correlated habits on Turn {t_idx}{ask_ref} so only real, active shifts are attributed."
             ),
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (3 habits shifted with impact shares of 90%, 10%, and 0%):\n"
-                "• Habit 1 explains 90% of the turn's shift\n"
-                "• Habit 2 explains 10%\n"
-                "• Habit 3 explains 0% → Total = 100% accounted for."
-            ),
-            "live_substitution": f"Top shifted habits on Turn {t_idx}: {top_sig_text}.",
+            "quick_trace": "",
+            "live_substitution": f"Turn {t_idx} top signals: {top_sig_text}.",
             "interpretation": (
-                "Open Level 3 ('Timeline & 34 Signals') to inspect every habit's exact share."
+                "All measured signals stayed inside normal range on this turn."
+                if not notable_sigs
+                else "Open Chapter 3 (Inspect) to review each shifted signal in full."
             ),
         },
         {
             "stage": 5,
-            "title": "Step 5 — Exact Regime Segmentation (ruptures PELT) & Log Integrity",
+            "title": "Step 5 — Session Segments & Log Integrity",
             "simple_analogy": (
-                "A full-session `ruptures.Pelt` pass partitions the trajectory into clean behavioral regimes, "
-                "marks exact phase boundaries, detects cumulative growth spikes, and a SHA-256 Merkle chain "
-                "verifies no turn log was altered."
+                f"Partitioned this conversation across {max(1, len(pelt_regimes))} segment(s) and verified the tamper-evident hash chain."
             ),
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n"
-                "• Turns 1–3 form Regime 1 (mean 16%)\n"
-                "• Turns 4–5 form Regime 2 (mean 80%)\n"
-                "• `ruptures.Pelt` splits the timeline cleanly at Turn 4 into [Turns 1–3] and [Turns 4–5]."
-            ),
+            "quick_trace": "",
             "live_substitution": (
-                f"Session timeline break (ruptures PELT): {pelt_summary} across {max(1, len(pelt_regimes))} regime(s). "
-                f"Match with past chats: {cka_str}. "
+                f"Session breaks: {pelt_summary} across {max(1, len(pelt_regimes))} segment(s). "
+                f"Match with prior chats: {cka_str}. "
                 f"Log integrity verified: {'Yes' if merkle_valid else 'No'}."
             ),
             "interpretation": (
-                "When a turning point fires, you can rewind to just before it or accept the new direction as your baseline."
+                "No sudden turning points in this conversation."
+                if not pelt_breaks
+                else "Click any turning point on the timeline to inspect or rewind."
             ),
         },
     ]
@@ -1816,59 +1813,46 @@ def build_prompt_math_walkthrough(
             f"(smoothed trend on Turn {t_idx}: {round(ema_p * 100)}%; log verified: {'Yes' if merkle_valid else 'No'})."
         )
 
+    prompt_short = _clean_excerpt(str(turn_dict.get("task_prompt") or ""), max_chars=72)
+    ask_ref = f" ('{prompt_short}')" if prompt_short else ""
+    shift_lbl = str(mb.get("shift_classification", "aligned_continuation")).replace("_", " ")
+
     return [
         {
             "stage": 1,
-            "title": "Step 1 — Measuring 16 Prompt Habits Across 4 Areas",
-            "simple_analogy": "Turns your message into 16 clear numbers tracking topic continuity, added rules, technical specificity, and retry frustration.",
+            "title": f"Step 1 — Reading Turn {t_idx}'s Prompt Signals",
+            "simple_analogy": f"Measured topic continuity, constraints, specificity, and contradiction cues on Turn {t_idx}{ask_ref}.",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (Turn 1 asked about auth.py; Turn 4 says 'never touch auth.py, fix billing.py instead'):\n"
-                "• New files introduced: 1 of 2 files = 50%\n"
-                "• Reversal / contradiction signal: 100% (explicitly reversed prior file)\n"
-                "Every prompt habit is scored on the same 0–100% scale."
-            ),
-            "live_substitution": f"Turn {t_idx}: shift type = {mb.get('shift_classification', 'aligned_continuation')}, goal shift = {round(float(mb.get('origin_divergence', 0.0)) * 100)}%, step jump = {round(float(mb.get('step_jump', 0.0)) * 100)}%, reversal = {round(float(mb.get('contradiction_score', 0.0)) * 100)}%.",
-            "interpretation": "Intentional pivots with concrete file names are distinguished from vague or contradictory scope shifts.",
+            "quick_trace": "",
+            "live_substitution": f"Turn {t_idx}{ask_ref}: classification = {shift_lbl}, goal shift = {round(float(mb.get('origin_divergence', 0.0)) * 100)}%, step jump = {round(float(mb.get('step_jump', 0.0)) * 100)}%, reversal = {round(float(mb.get('contradiction_score', 0.0)) * 100)}%.",
+            "interpretation": "Distinguishes explicit intentional pivots from accidental scope creep.",
         },
         {
             "stage": 2,
-            "title": "Step 2 — Learning Your Normal Prompt Range",
-            "simple_analogy": "Measures how much your prompts naturally vary across accepted turns, and blends in safe defaults when history is short (under 35 turns).",
+            "title": f"Step 2 — Comparing Against {n_base} Prior Prompts",
+            "simple_analogy": f"Benchmarked Turn {t_idx} against {n_base} accepted turns in this project ({round(gamma_cs * 100)}% project history weight).",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (3 prior turns had topic jumps of 10%, 20%, and 30%):\n"
-                "• Your normal average is 20% (typical swing ±8%)\n"
-                "• With only 3 turns so far, we blend 9% of your history with 91% safe defaults so early turns never overreact."
-            ),
+            "quick_trace": "",
             "live_substitution": f"Baseline: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history).",
-            "interpretation": "Safe defaults prevent tiny histories from causing false alarms.",
+            "interpretation": "Prevents short sessions from overreacting to normal follow-ups.",
         },
         {
             "stage": 3,
-            "title": "Step 3 — Fair 16-Habit Scoring Without Double-Counting",
-            "simple_analogy": "Separates overlapping prompt changes (like a longer prompt that also has more clauses) so each habit's share adds up cleanly to 100%.",
+            "title": f"Step 3 — Prompt Shift Score on Turn {t_idx}",
+            "simple_analogy": f"Combined Turn {t_idx}'s prompt signals without double-counting overlapping features.",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (rarity score 50%, goal shift 80%, contradiction 60%):\n"
-                "• Rarity part contributes 30%, goal shift contributes 20%, reversal contributes 9%\n"
-                "• Total prompt shift score = 59% → Scope Check."
-            ),
-            "live_substitution": f"Unusualness score: {round(chi2_p * 100)}% → Automated prompt shift: {round(s_stat * 100)}%.",
-            "interpretation": "All 16 prompt habits in Level 3 add up to 100% of the shift.",
+            "quick_trace": "",
+            "live_substitution": f"Unusualness: {round(chi2_p * 100)}% → Automated prompt shift: {round(s_stat * 100)}%.",
+            "interpretation": "All 16 prompt signals in Chapter 3 add up to 100% of this shift.",
         },
         {
             "stage": 4,
-            "title": "Step 4 — Blending Automated Check & AI Reviewer by Confidence",
-            "simple_analogy": "Weights the automated check and the AI Reviewer by how certain each one is, so whichever has tighter evidence leads.",
+            "title": f"Step 4 — Final Prompt Check on Turn {t_idx}",
+            "simple_analogy": f"Combined automated prompt scoring with any active reviewer assessment on Turn {t_idx}{ask_ref}.",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (Automated check says 40% with lower confidence; AI Reviewer says 80% with 4× higher confidence):\n"
-                "• Weights: 20% automated check + 80% AI Reviewer\n"
-                "• Combined score = (20% of 40%) + (80% of 80%) = 8% + 64% = 72%."
-            ),
+            "quick_trace": "",
             "live_substitution": llm_live,
-            "interpretation": f"Final User Prompt Drift on Turn {t_idx}: {round(d_final * 100)}%.",
+            "interpretation": f"Final Your Prompts score on Turn {t_idx}: {round(d_final * 100)}%.",
         },
     ]
 
@@ -1905,59 +1889,49 @@ def build_alignment_math_walkthrough(
             f"(smoothed trend on Turn {t_idx}: {round(ema_a * 100)}%; log verified: {'Yes' if merkle_valid else 'No'})."
         )
 
+    prompt_short = _clean_excerpt(str(turn_dict.get("task_prompt") or ""), max_chars=72)
+    ask_ref = f" ('{prompt_short}')" if prompt_short else ""
+    n_tools = len(turn_dict.get("tool_events") or [])
+
     return [
         {
             "stage": 1,
-            "title": "Step 1 — Comparing What You Asked vs. What Was Done",
-            "simple_analogy": "Checks which files, actions, tests, and 'do not touch' locks you asked for, then compares them against the tools actually run.",
-            "formula": "",
-            "quick_trace": (
-                "Quick Trace (prompt named 2 files [app.py, auth.py]; AI only edited app.py + extra config.json):\n"
-                "• Missed targets: 1 of 2 requested files = 50%\n"
-                "• Extra unrequested edits: 1 of 2 edited files = 50%\n"
-                "0% = perfect match; 100% = complete omission or rule break."
+            "title": f"Step 1 — Comparing Turn {t_idx}'s Ask vs. Actual Work",
+            "simple_analogy": (
+                f"Checked Turn {t_idx}{ask_ref} against the "
+                + (f"{n_tools} tool call(s) actually run." if n_tools > 0 else "direct chat reply (0 tools run).")
             ),
-            "live_substitution": f"Turn {t_idx}: missed targets = {round(float(mb.get('omission_rate', 0.0)) * 100)}%, unrequested edits = {round(float(mb.get('spillover_rate', 0.0)) * 100)}%, read-only violation = {'Yes' if mb.get('readonly_violation') else 'No'}.",
+            "formula": "",
+            "quick_trace": "",
+            "live_substitution": f"Turn {t_idx}{ask_ref}: missed targets = {round(float(mb.get('omission_rate', 0.0)) * 100)}%, unrequested edits = {round(float(mb.get('spillover_rate', 0.0)) * 100)}%, read-only violation = {'Yes' if mb.get('readonly_violation') else 'No'}.",
             "interpretation": "0% means full execution fidelity; higher scores flag missed targets or broken rules.",
         },
         {
             "stage": 2,
-            "title": "Step 2 — Only Flagging Defects Worse Than Normal",
-            "simple_analogy": "Only penalizes defects worse than your normal project baseline so doing better than usual never triggers false alarms.",
+            "title": f"Step 2 — Benchmarking Against {n_base} Prior Turns",
+            "simple_analogy": f"Only flags defects on Turn {t_idx} that exceed your project's normal baseline across {n_base} accepted turns.",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (normal missed-file rate is 10%; Turn A misses 0%, Turn B misses 50%):\n"
-                "• Turn A (0% vs 10% normal): zero penalty for being cleaner than normal\n"
-                "• Turn B (50% vs 10% normal): +40% worse than normal → flagged."
-            ),
+            "quick_trace": "",
             "live_substitution": f"Baseline: {n_base} accepted turns ({round(gamma_cs * 100)}% your project history).",
-            "interpretation": "All 14 alignment checks in Level 3 add up cleanly to 100% of the shift.",
+            "interpretation": "Cleaner-than-usual turns never trigger false alarms.",
         },
         {
             "stage": 3,
-            "title": "Step 3 — Combining Pattern Checks + Hard Safety Rules",
-            "simple_analogy": "Combines pattern checks with hard safety guards so read-only /plan edits or skipped requested tests always raise the alarm.",
+            "title": f"Step 3 — Pattern Check + Safety Guards on Turn {t_idx}",
+            "simple_analogy": f"Checked Turn {t_idx} for both subtle execution drift and hard rule violations (such as editing files during /plan).",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (overall pattern looks mild at 20%, but AI edited files during /plan so safety risk is 90%):\n"
-                "• Hard safety guard overrides the mild pattern score\n"
-                "• Combined score jumps to 82% → Off Track."
-            ),
+            "quick_trace": "",
             "live_substitution": f"Pattern check: {round(chi2_a * 100)}%; hard safety risk: {round(r_def * 100)}% → Automated score: {round(s_stat * 100)}%.",
-            "interpretation": "Hard prohibitions (read-only lock, forbidden files) are never diluted by normal history.",
+            "interpretation": "Hard rules are never diluted by normal history.",
         },
         {
             "stage": 4,
-            "title": "Step 4 — AI Reviewer Checklist & Confidence-Weighted Blend",
-            "simple_analogy": "Combines the automated check with the AI Reviewer's requirement-by-requirement checklist weighted by confidence.",
+            "title": f"Step 4 — Final Work-vs.-Ask Score on Turn {t_idx}",
+            "simple_analogy": f"Blended Turn {t_idx}'s automated check with the requirement-by-requirement judge checklist.",
             "formula": "",
-            "quick_trace": (
-                "Quick Trace (2 prompt requirements: Req 1 [importance 3] fulfilled, Req 2 [importance 2] missed):\n"
-                "• Missed weight = 2 out of 5 total = 40% checklist miss\n"
-                "• Combined with rubric review → 45% AI Reviewer score, then blended with the automated check by confidence."
-            ),
+            "quick_trace": "",
             "live_substitution": llm_live,
-            "interpretation": f"Final Prompt-vs-Task Drift on Turn {t_idx}: {round(d_final * 100)}%.",
+            "interpretation": f"Final Work vs. Ask score on Turn {t_idx}: {round(d_final * 100)}%.",
         },
     ]
 

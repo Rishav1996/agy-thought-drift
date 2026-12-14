@@ -10,9 +10,12 @@ All notable changes to **agy-thought-drift (Thought Drift Inspector)** are docum
   - Added stdlib-only `[Thought Drift Guardrail]` `PreInvocation` hint in `hook.py` for follow-up prompts (`invocationNum == 0`).
   - Updated `agents/drift-judge.md` (Mode A: Two-Stage Pre-Execution Guardrail) and `rules/AGENTS.md` to enforce the Check 1 → Check 2 workflow with a hard 2-check cap per request.
   - Added `tests/test_guardrails.py` (`44 passed` across full suite).
-- **Conversation- & Project-Context-Grounded Explanations:**
+- **Conversation- & Project-Context-Grounded Explanations & Zero-Jargon Dashboard UI:**
   - Added `extract_conversation_context` in `explainer.py` and wired it through `server.py` so `build_plain_summary`, `build_prompt_plain_summary`, and `build_alignment_plain_summary` cite real files touched, executed tools, and domain terms from the session instead of generic wording (*"anxious"*, *"hesitant"*).
-  - Added `tests/test_context_explanations.py`.
+  - Added `not_applicable` gating in `models.py`, `explainer.py`, `server.py`, and `ui/index.html` so 0-tool direct chat replies mark tool-action metrics inactive instead of attributing synthetic fallback edit/verify shifts, and `Normal` signals (`|z| < 1.25`) display calm in-range text instead of alarmist directional copy.
+  - Updated `markov_causal.py` and `ui/index.html` so steady sessions show a clean `Session Health — On Track` status instead of a 3-node deviation chain, unobserved Markov workflow states render `—` instead of Dirichlet-prior percentages, and prior chat lineage nodes display readable prompt snippets.
+  - Removed all hardcoded textbook `Quick Trace` toy examples (`auth.py`, `billing.py`, `app.py`, `config.json`) across all 3 lenses in `explainer.py`, `markov_causal.py`, and `ui/index.html`, replaced raw psychometric/internal labels (`clout_influence`, `extraversion`, `precision_blended`, `Merkle`, `Cross-Chat CKA`) with plain conversation-grounded labels, and added `drift_inspection` task classification in `task_context.py`.
+  - Added `tests/test_context_explanations.py` and `tests/test_ui_grounding_and_zero_jargon.py` (`52 passed` across full suite).
 
 ## [3.9.1] — 2026-12-14
 ### Changed

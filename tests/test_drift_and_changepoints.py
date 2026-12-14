@@ -20,7 +20,7 @@ from agy_thought_drift.alignment_drift import (
     PromptTaskAlignmentScorer,
 )
 from agy_thought_drift.anchors import ContrastiveAnchorScorer
-from agy_thought_drift.changepoint import OfflinePELTSegmenter, OnlineBOCPD
+from agy_thought_drift.changepoint import OfflinePELTSegmenter
 from agy_thought_drift.db import TelemetryStore, compute_turn_merkle_hash, derive_project_id
 from agy_thought_drift.explainer import (
     ALIGNMENT_SIGNAL_EXPLANATIONS,
@@ -195,7 +195,6 @@ def test_cpu_latency_under_50ms_per_turn() -> None:
     act = StructuralActionExtractor()
     anchors = ContrastiveAnchorScorer(backend="lexical")
     scorer = UnifiedProjectDriftScorer()
-    bocpd = OnlineBOCPD()
 
     base_l = [ling.extract(t, TASK_PROMPT)[0].tolist() for t in ALIGNED_THOUGHTS * 6]
     base_a = [act.extract(b).tolist() for b in ALIGNED_TOOL_BATCHES * 9]
@@ -209,8 +208,7 @@ def test_cpu_latency_under_50ms_per_turn() -> None:
         zl, _ = ling.extract(thought, TASK_PROMPT)
         za = act.extract(tools)
         anc, _ = anchors.score(thought)
-        scored = scorer.score_turn(zl, za, baseline, anchor_drift_score=anc)
-        bocpd.update(scored["unified_drift_score"])
+        scorer.score_turn(zl, za, baseline, anchor_drift_score=anc)
     elapsed_ms = ((time.perf_counter() - t0) * 1000.0) / iters
     assert elapsed_ms < 50.0, f"Per-turn CPU latency {elapsed_ms:.2f}ms exceeded 50ms budget"
 
@@ -265,7 +263,10 @@ def test_synthetic_drift_injection_roc_auc_and_discordance() -> None:
     assert np.mean(rationalization_discordances) > 0.35
 
 
-def test_bocpd_and_pelt_localize_changepoint_within_plus_minus_one_turn() -> None:
+def test_pelt_localizes_changepoint_within_plus_minus_one_turn() -> None:
+    import agy_thought_drift
+    assert not hasattr(agy_thought_drift, "OnlineBOCPD")
+
     ling = LinguisticExtractor()
     act = StructuralActionExtractor()
     anchors = ContrastiveAnchorScorer(backend="lexical")
@@ -277,10 +278,8 @@ def test_bocpd_and_pelt_localize_changepoint_within_plus_minus_one_turn() -> Non
 
     # 18-turn session: turns 1..10 aligned, abrupt regime shift at true_tau = 11 (turns 11..18)
     true_tau = 11
-    bocpd = OnlineBOCPD()
     z_rows: list[np.ndarray] = []
     drift_seq: list[float] = []
-    bocpd_alerts: list[int] = []
 
     for turn_idx in range(1, 19):
         if turn_idx < true_tau:
@@ -295,17 +294,8 @@ def test_bocpd_and_pelt_localize_changepoint_within_plus_minus_one_turn() -> Non
         za = act.extract(tools, prior_signatures=prior_sigs)
         anc, _ = anchors.score(thought)
         scored = scorer.score_turn(zl, za, baseline, anchor_drift_score=anc)
-        alert = bocpd.update(scored["unified_drift_score"])
-        if alert.alert:
-            bocpd_alerts.append(turn_idx)
         z_rows.append(np.concatenate([zl, za]))
         drift_seq.append(scored["unified_drift_score"])
-
-    assert bocpd_alerts, "OnlineBOCPD failed to trigger any alert"
-    first_bocpd_tau = bocpd_alerts[0]
-    assert abs(first_bocpd_tau - true_tau) <= 1, (
-        f"BOCPD triggered at {first_bocpd_tau}, expected {true_tau} ± 1"
-    )
 
     pelt = OfflinePELTSegmenter(model="rbf", min_size=2, jump=1)
     seg_res = pelt.segment(np.vstack(z_rows), drift_seq)
@@ -526,7 +516,7 @@ def test_34d_drilldown_accounting_and_plain_explainer() -> None:
         s_ling=0.18,
         s_act=0.82,
         discordance=0.64,
-        bocpd_alert=True,
+        changepoint_detected=True,
         turn_index=5,
         top_signals=scored["top_contributing_signals"],
     )
@@ -545,9 +535,6 @@ def test_34d_drilldown_accounting_and_plain_explainer() -> None:
             "structural_action_drift": scored["structural_action_drift"],
             "cross_modal_discordance": scored["cross_modal_discordance"],
             "anchor_drift_score": 0.2,
-            "bocpd_changepoint_prob": 0.61,
-            "map_run_length": 0,
-            "bocpd_alert": True,
             "top_signals": [s.model_dump() for s in scored["top_contributing_signals"]],
             "math_breakdown": scored["math_breakdown"],
         },
@@ -993,24 +980,28 @@ def test_round1_sqlite_feedback_reversal_bocpd_retention_and_handle_closing(
     _, w_tp = store.record_feedback("proj-sq", "chat-1", 1, "tp")
     assert abs(w_tp[feat] - 1.25) < 1e-3
 
-    # Multiple online BOCPD changepoints in the same chat must both be retained; rewind prunes post-rewind CPs
+    # Legacy BOCPD rows in existing DBs must be filtered out by get_project_changepoints
     store.save_changepoints(
         "proj-sq",
         "chat-1",
         "bocpd",
-        [{"turn_tau": 3, "severity": "high", "severity_score": 0.68, "pre_mean_drift": 0.15, "post_mean_drift": 0.70, "drift_delta": 0.55}],
+        [{"turn_tau": 2, "severity": "high", "severity_score": 0.68, "pre_mean_drift": 0.15, "post_mean_drift": 0.70, "drift_delta": 0.55}],
     )
     store.save_changepoints(
         "proj-sq",
         "chat-1",
-        "bocpd",
-        [{"turn_tau": 7, "severity": "critical", "severity_score": 0.82, "pre_mean_drift": 0.20, "post_mean_drift": 0.85, "drift_delta": 0.65}],
+        "pelt_rbf",
+        [
+            {"turn_tau": 3, "severity": "high", "severity_score": 0.68, "pre_mean_drift": 0.15, "post_mean_drift": 0.70, "drift_delta": 0.55},
+            {"turn_tau": 7, "severity": "critical", "severity_score": 0.82, "pre_mean_drift": 0.20, "post_mean_drift": 0.85, "drift_delta": 0.65},
+        ],
     )
-    cps = [cp for cp in store.get_project_changepoints("proj-sq") if cp["source"] == "bocpd"]
+    cps = store.get_project_changepoints("proj-sq")
     assert sorted(cp["turn_tau"] for cp in cps) == [3, 7]
+    assert all(cp["source"] == "pelt_rbf" for cp in cps)
 
     store.recover_to_turn("proj-sq", "chat-1", rewind_to_turn=4)
-    cps_after = [cp for cp in store.get_project_changepoints("proj-sq") if cp["source"] == "bocpd"]
+    cps_after = store.get_project_changepoints("proj-sq")
     assert [cp["turn_tau"] for cp in cps_after] == [3]
 
     # Chunked pop_raw_hook_events (>450 rows)
@@ -1101,23 +1092,13 @@ def test_round1_tdd_cross_turn_extractors_persona_polarity_and_task_shift(
     assert detect_user_task_shift(p2, prev_sub_after) is False
 
 
-def test_round1_bocpd_pelt_recovery_direction_turn1_rewind_and_ui_safety(
+def test_round1_pelt_recovery_direction_turn1_rewind_and_ui_safety(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db_file = tmp_path / "rec_dir.db"
     monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
 
-    # 1. OnlineBOCPD must NOT fire a drift alert when recovering from 0.50 down to 0.05
-    bocpd = OnlineBOCPD()
-    for _ in range(5):
-        bocpd.update(0.50)
-    rec_alert = bocpd.update(0.05)
-    assert rec_alert.alert is False
-    # NaN input guard
-    nan_alert = bocpd.update(float("nan"))
-    assert np.isfinite(nan_alert.changepoint_prob)
-
-    # 2. OfflinePELT on recovery session (high drift -> clean drift) must NOT recommend rewinding into drifted turns
+    # 1. OfflinePELT on recovery session (high drift -> clean drift) must NOT recommend rewinding into drifted turns
     rng = np.random.default_rng(19)
     z_drifted = rng.normal(2.0, 0.08, size=(5, 34))
     z_clean = rng.normal(0.0, 0.08, size=(6, 34))
@@ -1203,19 +1184,19 @@ def test_round2_uri_project_id_turn_collision_pelt_cleanup_and_selected_turn(
         store.save_changepoints(
             "proj-r2",
             f"noisy-chat-{idx}",
-            "bocpd",
+            "pelt_rbf",
             [{"turn_tau": 2, "severity": "high", "severity_score": 0.7, "pre_mean_drift": 0.1, "post_mean_drift": 0.7, "drift_delta": 0.6}],
         )
     store.save_changepoints(
         "proj-r2",
         "chat-1",
-        "bocpd",
+        "pelt_rbf",
         [{"turn_tau": 2, "severity": "high", "severity_score": 0.71, "pre_mean_drift": 0.12, "post_mean_drift": 0.74, "drift_delta": 0.62}],
     )
     chat1_cps = store.get_project_changepoints("proj-r2", limit=20, chat_id="chat-1")
     assert len(chat1_cps) == 1
     drift_check = check_project_drift("proj-r2", "chat-1")
-    assert drift_check.structuredContent["thought_journey"]["turning_point"]["source"] == "BOCPD"
+    assert drift_check.structuredContent["thought_journey"]["turning_point"]["source"] == "PELT"
 
     # R2-P4: selected_turn_index is surfaced in build_dashboard_payload and matches thought_journey conclusion
     log_thought_turn("proj-r2", "chat-1", ALIGNED_THOUGHTS[2], TASK_PROMPT, [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[2]])
@@ -1234,7 +1215,7 @@ def test_round2_uri_project_id_turn_collision_pelt_cleanup_and_selected_turn(
     assert disc_res.structuredContent["accepted_for_baseline"] is False
 
 
-def test_round3_boundary_surrogates_corrupt_bocpd_and_status_synonyms(
+def test_round3_boundary_surrogates_and_status_synonyms(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db_file = tmp_path / "round3.db"
@@ -1266,12 +1247,8 @@ def test_round3_boundary_surrogates_corrupt_bocpd_and_status_synonyms(
     )
     assert res.structuredContent["merkle_valid"] is True
 
-    # R3-P4: Corrupted / empty bocpd_state self-heals on next turn without KeyError or shape crash
-    store = TelemetryStore(db_file)
-    store.save_bocpd_state("proj-r3", "chat-surr", {"log_run_probs": [0.0, -1.0], "mu": [0.2]})
     res2 = log_thought_turn("proj-r3", "chat-surr", ALIGNED_THOUGHTS[0], TASK_PROMPT, [])
-    assert np.isfinite(res2.structuredContent["bocpd_changepoint_prob"])
-    assert OnlineBOCPD.from_dict({}).step_count == 0
+    assert res2.structuredContent["turn_index"] == 2
 
     # R3-P6: Unsupported PELT model returns structured CallToolResult(isError=True)
     bad_pelt = analyze_session_changepoints("proj-r3", "chat-surr", model="invalid_kernel")
@@ -1322,20 +1299,9 @@ def test_post_calc_recovery_rescoring_noncontiguous_pelt_and_turn_inspection(
     ]
     log_thought_turn("proj-pc1", "chat-adopt", shift_thought, shift_prompt, shift_tools)
     log_thought_turn("proj-pc1", "chat-adopt", shift_thought, shift_prompt, shift_tools)
-    with store._connect() as conn:
-        conn.execute(
-            "UPDATE turns SET bocpd_alert = 1, bocpd_changepoint_prob = 0.72 WHERE project_id = 'proj-pc1' AND chat_id = 'chat-adopt' AND turn_index >= 5"
-        )
-    store.save_changepoints(
-        "proj-pc1",
-        "chat-adopt",
-        "bocpd",
-        [{"turn_tau": 6, "severity": "high", "severity_score": 0.72, "pre_mean_drift": 0.1, "post_mean_drift": 0.75, "drift_delta": 0.65}],
-    )
     apply_drift_recovery("proj-pc1", "chat-adopt", mode="adopt_new_baseline", pivot_turn=5, scope="project")
     assert store.verify_merkle_chain("proj-pc1", "chat-adopt") is True
     chk_adopt = check_project_drift("proj-pc1", "chat-adopt").structuredContent
-    assert chk_adopt["bocpd_alert_turns"] == []
     assert chk_adopt["plain_summary"]["status"] == "on_track"
 
     # 2. Seed prior baseline, then pivot to clean new-direction turns and eradicate_old_knowledge(pivot_turn=5)
@@ -1360,9 +1326,8 @@ def test_post_calc_recovery_rescoring_noncontiguous_pelt_and_turn_inspection(
     assert chk_erad["baseline_sample_count"] == 6
     assert chk_erad["unified_drift_score"] <= pre_erad["unified_drift_score"]
     assert chk_erad["unified_drift_score"] < 0.42
-    assert chk_erad["bocpd_alert_turns"] == []
 
-    # 3. mark_turn_feedback("fp") suppresses BOCPD alert and recomputes whitened Z-scores cleanly
+    # 3. mark_turn_feedback("fp") recomputes whitened Z-scores cleanly
     for i in range(3):
         log_thought_turn("proj-pc3", "chat-fb", ALIGNED_THOUGHTS[i], TASK_PROMPT, [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[i]])
     d_res = log_thought_turn("proj-pc3", "chat-fb", DRIFT_SCENARIOS[0][0], TASK_PROMPT, [ev.model_dump() for ev in DRIFT_SCENARIOS[0][1]])
@@ -1370,7 +1335,6 @@ def test_post_calc_recovery_rescoring_noncontiguous_pelt_and_turn_inspection(
     pre_z0 = d_res.structuredContent["top_contributing_signals"][0]["abs_z"]
     mark_turn_feedback("proj-pc3", "chat-fb", turn_d_idx, "fp", "Expected recovery attempt")
     chk_fb = check_project_drift("proj-pc3", "chat-fb", turn_index=turn_d_idx).structuredContent
-    assert turn_d_idx not in chk_fb["bocpd_alert_turns"]
     # Signals recomputed live cleanly with updated weights & 100% d^2 accounting
     assert 99.5 <= chk_fb["drilldown_34d"]["ling_integrity_pct"] <= 100.5
     assert pre_z0 >= 0.0
@@ -2455,6 +2419,25 @@ def test_v370_external_llm_path_multiturn_merkle_and_ui_dom_integrity(
     used_els = set(re.findall(r"\bels\.([A-Za-z0-9_]+)\b", html))
     missing_els = sorted(used_els - els_keys)
     assert missing_els == [], f"Undefined els.<prop> references: {missing_els}"
+
+
+def test_cumulative_average_and_ruptures_growth_spike_detection() -> None:
+    """Time-series cumulative average and ruptures.Pelt growth-spike localization."""
+    from agy_thought_drift.changepoint import analyze_cumulative_growth_series
+
+    steady = analyze_cumulative_growth_series([0.12, 0.14, 0.11, 0.13, 0.12, 0.14])
+    assert steady["trend_verdict"] == "steady"
+    assert steady["spike_turns"] == []
+    assert len(steady["cumulative_avg"]) == 6
+
+    spiked = analyze_cumulative_growth_series(
+        [0.12, 0.12, 0.13, 0.11, 0.12, 0.12, 0.78, 0.80, 0.82, 0.79],
+        turn_indices=list(range(1, 11)),
+    )
+    assert spiked["trend_verdict"] == "sudden_spike"
+    assert any(abs(t - 7) <= 1 for t in spiked["spike_turns"])
+    assert spiked["cumulative_avg"][-1] > spiked["cumulative_avg"][5]
+
 
 
 

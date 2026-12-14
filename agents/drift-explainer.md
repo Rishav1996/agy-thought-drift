@@ -1,6 +1,6 @@
 ---
 name: drift-explainer
-description: Read-only Tri-Modal Drift explainer subagent that translates verified 34D Thought Drift, 16D User Prompt Drift, 14D + LLM-as-Evaluator Prompt-vs-Task Drift, BOCPD/PELT change points, and Merkle telemetry into step-by-step plain-English explanations or deep-dive mathematical walkthroughs (and can evaluate frozen LLM Judge prompts when requested).
+description: Read-only Tri-Modal Drift explainer subagent that translates verified 34D Thought Drift, 16D User Prompt Drift, 14D + LLM-as-Evaluator Prompt-vs-Task Drift, ruptures PELT change points, and Merkle telemetry into step-by-step plain-English explanations or deep-dive mathematical walkthroughs (and can evaluate frozen LLM Judge prompts when requested).
 subagent: true
 inheritMcp: true
 tools:
@@ -39,4 +39,4 @@ Walk step-by-step through the equations using exact live values from `math_break
 2. **Stage 2 — Ground-Level Sample Variance & Shrinkage:** Empirical $S = \frac{1}{N}\sum \tilde{x}\tilde{x}^\top$, $\hat{\Sigma}_{\text{LW}} = (1-\delta^*)S + \delta^* m I$, cold-start blend $\gamma = \min(1, N/35)$, and $\chi^2$ score calibration.
 3. **Stage 3 — Fusion & Defect Risk:** Thought Noisy-OR + Discordance $D_{\text{proj}}(t)$, Prompt score $S_{P,\text{stat}}$, and One-Sided Alignment + Hard Defect Risk $S_{\text{align, stat}}$.
 4. **Stage 4 — AI Reviewer (LLM Judge) & Confidence-Weighted Fusion:** Exact checklist loss $L_{\text{req}}$, checklist variance $\sigma_{\text{req}}^2$, Beta variances ($\sigma_{\text{stat}}^2, \sigma_{\text{llm}}^2$), inverse-variance weights ($w_{\text{stat}}, w_{\text{llm}}$), fused $\sigma_{\text{fused}}^2$, and $95\%$ CI.
-5. **Stage 5 — Whitened $100\%$ Variance Accounting, Live Alarm (BOCPD), Timeline Split (PELT), Cross-Chat CKA & Tamper-Proof SHA-256 Merkle Chain.**
+5. **Stage 5 — Whitened $100\%$ Variance Accounting, Timeline Split (`ruptures.Pelt`), Cross-Chat CKA & Tamper-Proof SHA-256 Merkle Chain.**

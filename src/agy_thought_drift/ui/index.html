@@ -100,8 +100,9 @@
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      padding: 14px 16px 84px 16px;
+      margin: 0 auto;
+      max-width: 1240px;
+      padding: 14px 16px 88px 16px;
       background: var(--md-sys-color-surface);
       color: var(--md-sys-color-on-surface);
       font-family: var(--font);
@@ -1063,6 +1064,90 @@
       white-space: nowrap;
       border: 0;
     }
+    /* Floating Interactive Chart Tooltip */
+    .chart-tooltip {
+      position: fixed;
+      z-index: 100;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+      background: var(--md-sys-color-surface-container-highest);
+      color: var(--md-sys-color-on-surface);
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: var(--md-shape-sm);
+      padding: 8px 11px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      max-width: 260px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+    }
+    .chart-tooltip.visible { opacity: 1; transform: translateY(0); }
+    .chart-tooltip .tt-title { font-weight: 700; margin-bottom: 2px; color: var(--accent); }
+    .chart-tooltip .tt-meta { color: var(--fg-2); font-size: 11px; }
+    /* Scrubber Visual Ticks */
+    .scrubber-slider-wrap {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3px;
+    }
+    .scrubber-ticks {
+      display: flex;
+      align-items: center;
+      gap: 1.5px;
+      height: 5px;
+      width: 100%;
+      padding: 0 2px;
+    }
+    .scrubber-tick {
+      flex: 1 1 0;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--ok);
+      opacity: 0.72;
+      cursor: pointer;
+    }
+    .scrubber-tick.watch { background: var(--warn); opacity: 0.85; }
+    .scrubber-tick.drifting { background: var(--danger); opacity: 0.95; }
+    .scrubber-tick.cp { height: 7px; opacity: 1; box-shadow: 0 0 0 1px var(--fg-1); }
+    /* ruptures.Pelt Regime Summary Strip & Growth Pill */
+    .regime-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .regime-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 3px 9px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--fg-1);
+      cursor: pointer;
+    }
+    .regime-pill:hover { border-color: var(--accent); }
+    .regime-pill.drifting { border-color: var(--danger); color: var(--danger); }
+    .regime-pill.watch { border-color: var(--warn); color: var(--warn); }
+    .growth-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 650;
+      padding: 3px 10px;
+      border-radius: var(--md-shape-full);
+      background: var(--md-sys-color-surface-container-high);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--fg-2);
+    }
+    .growth-pill.sudden_spike { border-color: var(--danger); color: var(--danger); background: var(--md-sys-color-error-container); }
+    .growth-pill.gradual_rise { border-color: var(--warn); color: var(--warn); background: var(--md-sys-color-warn-container); }
+    .growth-pill.steady { border-color: var(--ok); color: var(--ok); background: var(--md-sys-color-ok-container); }
   </style>
 </head>
 <body>
@@ -1212,6 +1297,7 @@
       </div>
       <div class="scrubber-slider-wrap">
         <input id="turnScrubberRange" type="range" min="1" max="1" value="1" aria-label="Scrub conversation turns" />
+        <div id="scrubberTicks" class="scrubber-ticks" aria-hidden="true"></div>
       </div>
       <div class="scrubber-nav">
         <button id="scrubNextBtn" class="scrubber-btn" type="button" title="Next Turn">▶</button>
@@ -1354,6 +1440,7 @@
         <div class="panel-head">
           <div class="panel-title">Conversation Horizon: Active Story Curve &amp; 3-Lens Pulse</div>
           <div class="controls">
+            <span id="growthVerdictPill" class="growth-pill" style="display:none;"></span>
             <button id="toggleTriOverlayBtn" type="button" class="scrubber-btn">Compare 3-Lens Lines</button>
           </div>
         </div>
@@ -1516,6 +1603,7 @@
         <div class="chart-sub">Shows how the overall score and its sub-components evolved over time; vertical dashed red lines mark sudden turning points.</div>
         <svg id="driftChart" class="chart" style="height:200px;"></svg>
         <div id="cpBar" style="margin-top:8px;"></div>
+        <div id="regimeStrip" class="regime-strip"></div>
         <div id="timelineTakeaway" class="chart-takeaway">-</div>
       </div>
 
@@ -1617,6 +1705,7 @@
     </nav>
   </div>
 
+  <div id="chartTooltip" class="chart-tooltip" role="tooltip" aria-hidden="true"></div>
   <script>
     (function () {
       const state = {
@@ -1637,6 +1726,10 @@
       };
 
       const els = {
+        chartTooltip: document.getElementById("chartTooltip"),
+        scrubberTicks: document.getElementById("scrubberTicks"),
+        growthVerdictPill: document.getElementById("growthVerdictPill"),
+        regimeStrip: document.getElementById("regimeStrip"),
         breadcrumbs: document.getElementById("breadcrumbs"),
         chatSelect: document.getElementById("chatSelect"),
         setupToggleBtn: document.getElementById("setupToggleBtn"),
@@ -1925,6 +2018,56 @@
         return state.report.change_points || [];
       }
 
+      function activeRegimes() {
+        if (!state.report) return [];
+        if (state.lens === "prompt") return state.report.prompt_regimes || [];
+        if (state.lens === "prompt_vs_task") return state.report.align_regimes || [];
+        return state.report.regimes || [];
+      }
+
+      function activeGrowth() {
+        const ga = (state.report && state.report.growth_analysis) || {};
+        if (state.lens === "prompt") return ga.prompt || null;
+        if (state.lens === "prompt_vs_task") return ga.prompt_vs_task || null;
+        return ga.thought || null;
+      }
+
+      function showTooltip(evt, html) {
+        const tt = els.chartTooltip;
+        if (!tt) return;
+        tt.innerHTML = html;
+        tt.classList.add("visible");
+        tt.setAttribute("aria-hidden", "false");
+        const pad = 12;
+        const rect = tt.getBoundingClientRect();
+        let x = evt.clientX + pad;
+        let y = evt.clientY - rect.height - pad;
+        if (x + rect.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - rect.width - pad);
+        if (y < 8) y = evt.clientY + pad;
+        tt.style.left = `${x}px`;
+        tt.style.top = `${y}px`;
+      }
+
+      function hideTooltip() {
+        const tt = els.chartTooltip;
+        if (!tt) return;
+        tt.classList.remove("visible");
+        tt.setAttribute("aria-hidden", "true");
+      }
+
+      function wireTurnTooltip(el, turn, scoreVal, extraLine) {
+        if (!el || !turn) return;
+        const ti = Number(turn.turn_index);
+        const pct = Math.round(Number(scoreVal || 0) * 100);
+        const topCause = ((turn.plain_summary && turn.plain_summary.plain_causes) || [])[0];
+        const causeTxt = topCause ? `<div class="tt-meta">Top habit: ${escapeHtml(topCause.label || topCause.feature_name || "")}</div>` : "";
+        const extraTxt = extraLine ? `<div class="tt-meta">${escapeHtml(extraLine)}</div>` : "";
+        const html = `<div class="tt-title">Turn ${ti} · ${pct}% drift</div>${causeTxt}${extraTxt}<div class="tt-meta">Click to inspect</div>`;
+        el.addEventListener("mouseenter", (e) => showTooltip(e, html));
+        el.addEventListener("mousemove", (e) => showTooltip(e, html));
+        el.addEventListener("mouseleave", hideTooltip);
+      }
+
       function renderBreadcrumbs() {
         const sigCount = state.lens === "prompt" ? "16" : (state.lens === "prompt_vs_task" ? "14" : "34");
         const labels = ["1. Story", "2. Causes", `3. Inspect (${sigCount})`, "4. Proof"];
@@ -2145,10 +2288,10 @@
             interpretation: "Open Level 3 ('Timeline & 34 Signals') to inspect every habit's exact share.",
           },
           {
-            title: "Step 5 — Catching Sudden Turning Points & Verifying Log Integrity",
-            simple_analogy: "A live alarm watches for sudden breaks, a full-session review marks clean phase boundaries, and a tamper-evident chain verifies no log was altered.",
-            quick_trace: "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n• Turns 1–3 stay near 16% → steady streak grows: 1 → 2 → 3.\n• Turn 4 jumps to 78% → flags a turning point at Turn 4 and splits into [Turns 1–3] and [Turns 4–5].",
-            live_substitution: `Live break likelihood: ${Math.round(Number(turn.bocpd_changepoint_prob || 0) * 100)}%, steady streak: ${turn.map_run_length} turns, alert: ${turn.bocpd_alert ? "Yes" : "No"}. Session breaks: ${peltN}. Past-chat match: ${ckaVal === null || ckaVal === undefined ? "N/A" : Math.round(Number(ckaVal) * 100) + "%"}. Log verified: ${report.merkle_valid ? "Yes" : "No"}.`,
+            title: "Step 5 — Exact Regime Segmentation (ruptures PELT) & Log Integrity",
+            simple_analogy: "A full-session ruptures.Pelt pass partitions the trajectory into clean behavioral regimes, detects cumulative growth spikes, and a SHA-256 Merkle chain verifies no log was altered.",
+            quick_trace: "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n• Turns 1–3 form Regime 1 (mean 16%)\n• Turns 4–5 form Regime 2 (mean 80%)\n• ruptures.Pelt splits cleanly at Turn 4 into [Turns 1–3] and [Turns 4–5].",
+            live_substitution: `Session breaks (ruptures PELT): ${peltN}. Past-chat match: ${ckaVal === null || ckaVal === undefined ? "N/A" : Math.round(Number(ckaVal) * 100) + "%"}. Log verified: ${report.merkle_valid ? "Yes" : "No"}.`,
             interpretation: "Every turn is tamper-evident so historical audits stay trustworthy.",
           },
         ];
@@ -2236,24 +2379,12 @@
           const cpTurn = ordered.find((t) => Number(t.turn_index) === Number(best.turn_tau)) || {};
           turningPoint = {
             turn_index: Number(best.turn_tau),
-            source: String(best.source || "pelt").toLowerCase().startsWith("bocpd") ? "BOCPD" : "PELT",
+            source: "PELT",
             severity: best.severity || "watch",
             plain_reason: String(best.summary || "Working pattern shifted significantly.").slice(0, 180),
             thought_excerpt: String(cpTurn.thought_excerpt || best.summary || "").slice(0, 170),
             tool_summary: String(cpTurn.tool_outcome_summary || "Recorded session shift"),
           };
-        } else {
-          const bAlert = upto.find((t) => Number(t.turn_index) > activeAnchor.turn_index && t.bocpd_alert);
-          if (bAlert) {
-            turningPoint = {
-              turn_index: Number(bAlert.turn_index),
-              source: "BOCPD",
-              severity: "high",
-              plain_reason: `Live detector flagged a sudden behavioral break at Turn ${bAlert.turn_index}.`,
-              thought_excerpt: String(bAlert.thought_excerpt || "").slice(0, 170),
-              tool_summary: String(bAlert.tool_outcome_summary || ""),
-            };
-          }
         }
 
         const plain = turn.plain_summary || {};
@@ -2473,6 +2604,26 @@
           return Number(t.unified_drift_score || 0);
         };
         const activeCps = activeChangePoints();
+        const regimes = activeRegimes();
+        const growth = activeGrowth();
+
+        if (regimes.length > 1) {
+          const turnIdxToPos = new Map(turns.map((t, idx) => [Number(t.turn_index), idx]));
+          regimes.forEach((rg, rIdx) => {
+            const sPos = turnIdxToPos.get(Number(rg.start_turn));
+            const ePos = turnIdxToPos.get(Number(rg.end_turn));
+            if (sPos !== undefined && ePos !== undefined) {
+              const x1 = sPos === 0 ? padL : (xFor(sPos - 1) + xFor(sPos)) / 2;
+              const x2 = ePos === n - 1 ? W - padR : (xFor(ePos) + xFor(ePos + 1)) / 2;
+              if (rIdx % 2 === 1) {
+                addSvg(svg, "rect", { x: x1, y: padT, width: Math.max(2, x2 - x1), height: innerH, fill: "rgba(173, 198, 255, 0.06)" });
+              }
+              if (x2 - x1 > 44) {
+                addSvg(svg, "text", { x: (x1 + x2) / 2, y: padT + 11, fill: "var(--fg-3)", "font-size": 9, "text-anchor": "middle" }, `R${rg.regime_index} · ${Math.round(Number(rg.mean_drift || 0) * 100)}%`);
+              }
+            }
+          });
+        }
 
         if (n >= 2) {
           const areaPts = [`${xFor(0).toFixed(1)},${y0.toFixed(1)}`];
@@ -2483,6 +2634,29 @@
 
         const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`).join(" ");
         addSvg(svg, "polyline", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, points: linePts });
+
+        if (growth && Array.isArray(growth.cumulative_avg) && growth.cumulative_avg.length === n && n >= 2) {
+          const cumPts = growth.cumulative_avg.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(" ");
+          addSvg(svg, "polyline", { fill: "none", stroke: "var(--md-sys-color-tertiary)", "stroke-width": 1.6, "stroke-dasharray": "5 3", opacity: 0.9, points: cumPts });
+          const spikeSet = new Set((growth.spike_turns || []).map(Number));
+          turns.forEach((t, i) => {
+            if (spikeSet.has(Number(t.turn_index))) {
+              const sx = xFor(i), sy = yFor(growth.cumulative_avg[i]);
+              addSvg(svg, "polygon", { points: `${sx},${sy - 5} ${sx + 5},${sy} ${sx},${sy + 5} ${sx - 5},${sy}`, fill: "var(--warn)", stroke: "var(--bg-1)", "stroke-width": 1 });
+            }
+          });
+        }
+        if (els.growthVerdictPill) {
+          if (growth && growth.trend_verdict) {
+            const vLabels = { steady: "Steady Trend", gradual_rise: "Gradual Rise", sudden_spike: "Growth Spike" };
+            els.growthVerdictPill.textContent = vLabels[growth.trend_verdict] || growth.trend_verdict;
+            els.growthVerdictPill.className = `growth-pill ${growth.trend_verdict}`;
+            els.growthVerdictPill.title = growth.trend_summary || "";
+            els.growthVerdictPill.style.display = "inline-flex";
+          } else {
+            els.growthVerdictPill.style.display = "none";
+          }
+        }
 
         const cpSetLens = new Set((activeCps || []).map((c) => Number(c.turn_tau)));
         const placedTags = [];
@@ -2496,7 +2670,7 @@
           const isSelected = ti === Number(state.selectedTurnIdx);
           if (isSelected) selVal = sv;
           const isStart = ti === anchorTurn;
-          const isPivot = (state.lens === "thought" && ti === pivotTurn) || cpSetLens.has(ti) || Boolean(state.lens === "prompt" ? t.prompt_bocpd_alert : (state.lens === "prompt_vs_task" ? t.align_bocpd_alert : t.bocpd_alert));
+          const isPivot = (state.lens === "thought" && ti === pivotTurn) || cpSetLens.has(ti);
           const statusCol = sv >= 0.65 ? "var(--danger)" : (sv >= 0.42 ? "var(--warn)" : "var(--ok)");
 
           const dot = addSvg(svg, "circle", {
@@ -2508,6 +2682,7 @@
             style: "cursor:pointer",
           });
           addSvg(dot, "title", {}, `Turn ${ti}: ${Math.round(sv * 100)}%`);
+          wireTurnTooltip(dot, t, sv, isPivot ? "ruptures PELT turning point" : "");
           dot.addEventListener("click", () => {
             state.selectedTurnIdx = ti;
             renderSelectedTurnViews();
@@ -3246,7 +3421,7 @@
             ? Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0)
             : (state.lens === "prompt_vs_task" ? Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0) : Number(t.unified_drift_score || 0));
           const cy = yFor(sv);
-          const isAlert = Boolean(state.lens === "prompt" ? t.prompt_bocpd_alert : (state.lens === "prompt_vs_task" ? t.align_bocpd_alert : t.bocpd_alert)) || cpTurns.has(Number(t.turn_index));
+          const isAlert = cpTurns.has(Number(t.turn_index));
           const isSelected = Number(t.turn_index) === Number(state.selectedTurnIdx);
           const node = addEl("circle", {
             cx, cy,
@@ -3256,6 +3431,7 @@
             "stroke-width": isSelected ? 2 : 1,
             style: "cursor:pointer",
           });
+          wireTurnTooltip(node, t, sv, isAlert ? "ruptures PELT turning point" : "");
           node.addEventListener("click", () => {
             state.selectedTurnIdx = Number(t.turn_index);
             renderSelectedTurnViews();
@@ -3624,6 +3800,24 @@
             els.scrubBreakBtn.style.display = "none";
           }
         }
+        if (els.scrubberTicks) {
+          els.scrubberTicks.innerHTML = "";
+          const cpSet = new Set(activeChangePoints().map((c) => Number(c.turn_tau)));
+          turns.forEach((t) => {
+            const ti = Number(t.turn_index);
+            const sv = state.lens === "prompt"
+              ? Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0)
+              : (state.lens === "prompt_vs_task" ? Number((t.align_view && t.align_view.score) ?? t.align_drift_score ?? 0) : Number(t.unified_drift_score || 0));
+            const tick = document.createElement("span");
+            tick.className = "scrubber-tick " + (sv >= 0.65 ? "drifting" : (sv >= 0.42 ? "watch" : "on_track")) + (cpSet.has(ti) ? " cp" : "");
+            tick.title = `Turn ${ti}: ${Math.round(sv * 100)}%`;
+            tick.addEventListener("click", () => {
+              state.selectedTurnIdx = ti;
+              renderSelectedTurnViews();
+            });
+            els.scrubberTicks.appendChild(tick);
+          });
+        }
       }
 
       function renderSessionVitals(report) {
@@ -3867,6 +4061,29 @@
             });
             els.cpBar.appendChild(pill);
           });
+          if (els.regimeStrip) {
+            els.regimeStrip.innerHTML = "";
+            const regimes = activeRegimes();
+            const pMeta = (report.pelt_meta && report.pelt_meta[state.lens]) || {};
+            if (regimes.length > 0) {
+              const metaTag = document.createElement("span");
+              metaTag.className = "subtitle";
+              metaTag.textContent = `ruptures.Pelt (${pMeta.model || "rbf"}, pen=${pMeta.penalty ?? "auto"}):`;
+              els.regimeStrip.appendChild(metaTag);
+              regimes.forEach((rg) => {
+                const md = Number(rg.mean_drift || 0);
+                const rPill = document.createElement("button");
+                rPill.type = "button";
+                rPill.className = "regime-pill " + (md >= 0.65 ? "drifting" : (md >= 0.42 ? "watch" : ""));
+                rPill.textContent = `R${rg.regime_index} [T${rg.start_turn}–T${rg.end_turn}] · ${Math.round(md * 100)}%`;
+                rPill.addEventListener("click", () => {
+                  state.selectedTurnIdx = Number(rg.start_turn);
+                  renderSelectedTurnViews();
+                });
+                els.regimeStrip.appendChild(rPill);
+              });
+            }
+          }
           renderDrilldown(turn);
           els.dnaBars.innerHTML = "";
           if (state.lens === "thought") {
@@ -4457,6 +4674,28 @@
           els.emptyState.textContent = `Init warning: ${err.message}`;
         }
       }
+
+      document.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (e.key === "ArrowLeft") {
+          const turns = (state.report && state.report.turns) || [];
+          const pos = turns.findIndex((t) => Number(t.turn_index) === Number(state.selectedTurnIdx));
+          if (pos > 0) {
+            state.selectedTurnIdx = Number(turns[pos - 1].turn_index);
+            renderSelectedTurnViews();
+          }
+        } else if (e.key === "ArrowRight") {
+          const turns = (state.report && state.report.turns) || [];
+          const pos = turns.findIndex((t) => Number(t.turn_index) === Number(state.selectedTurnIdx));
+          if (pos >= 0 && pos < turns.length - 1) {
+            state.selectedTurnIdx = Number(turns[pos + 1].turn_index);
+            renderSelectedTurnViews();
+          }
+        } else if (["1", "2", "3", "4"].includes(e.key)) {
+          goToLevel(Number(e.key));
+        }
+      });
 
       init();
     })();

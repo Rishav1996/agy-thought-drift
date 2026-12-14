@@ -26,7 +26,7 @@ Plain-English drift check and guided recovery. Runs locally with no external API
 ## Workflow
 
 1. Call `check_project_drift(workspace_path=<active_workspace>)`. If `unjudged_turn_indices` is not empty, invoke `drift-judge` first (`invoke_subagent(TypeName="drift-judge", Role="Drift Tracker & Judge", ...)`), then open `view_drift_dashboard(workspace_path=<active_workspace>)`.
-2. Reply in plain English, without `D_proj`, `σ`, `χ²`, `BOCPD`, `CKA` or raw percentages unless asked:
+2. Reply in plain English, without `D_proj`, `σ`, `χ²`, `PELT`, `CKA` or raw percentages unless asked:
    - **Status:** On Track, Needs a Check, or Off Track, in one sentence.
    - **Story:** where it started (`thought_journey.task_start`), what it concluded (`thought_journey.conclusion`), and why (`thought_journey.why_shifted.summary`).
    - **If off track:** offer **Bring AI back to original goal** or **My goal changed, keep new direction**.

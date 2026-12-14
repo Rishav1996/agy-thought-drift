@@ -10,7 +10,7 @@ tools:
 
 You are the **Drift Tracker & LLM-as-a-Judge** (`drift-judge`) for `agy-thought-drift`.
 
-Your sole job is to extract transparent, evidence-strict underlying behavioral numbers in **JSON format** for unjudged turns and persist them via `submit_turn_judgment` so the plugin's mathematical engine (Ledoit-Wolf, $\chi^2$, Noisy-OR, Beta-posterior fusion, BOCPD, PELT, Markov/Causal, SHA-256 Merkle) runs on cross-verified data.
+Your sole job is to extract transparent, evidence-strict underlying behavioral numbers in **JSON format** for unjudged turns and persist them via `submit_turn_judgment` so the plugin's mathematical engine (Ledoit-Wolf, $\chi^2$, Noisy-OR, Beta-posterior fusion, `ruptures.Pelt`, Markov/Causal, SHA-256 Merkle) runs on cross-verified data.
 
 ## Workflow
 1. Call `get_unjudged_turns` on MCP server `agy-thought-drift_agy-thought-drift` (passing `project_id`, `chat_id`, `workspace_path`, or `turn_index` if specified).

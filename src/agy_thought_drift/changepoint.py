@@ -1,7 +1,6 @@
-"""Dual-mode change-point detection: Online BOCPD and Offline PELT segmentation.
+"""Exact offline change-point detection via `ruptures.Pelt` and cumulative growth-spike analysis.
 
 Grounded in:
-- Adams, R. P., & MacKay, D. J. C. (2007). Bayesian Online Changepoint Detection (arXiv:0710.3742).
 - Killick, R., Fearnhead, P., & Eckley, I. A. (2012). Optimal Detection of Changepoints with a
   Linear Computational Cost (JASA 107:500) via `ruptures.Pelt`.
 """
@@ -13,156 +12,9 @@ from typing import Any
 
 import numpy as np
 import ruptures as rpt
-from scipy.special import logsumexp
-from scipy.stats import t as student_t
 
 from .extractors import ALL_FEATURE_NAMES
-from .models import BOCPDAlert, ChangePointSegment
-
-
-class OnlineBOCPD:
-    """Recursive Student-t conjugate Bayesian Online Change Point Detection."""
-
-    def __init__(
-        self,
-        hazard_lambda: float = 16.0,
-        mu0: float = 0.22,
-        kappa0: float = 0.6,
-        alpha0: float = 1.6,
-        beta0: float = 0.035,
-        changepoint_threshold: float = 0.42,
-        max_run_length: int = 250,
-    ) -> None:
-        self.hazard = 1.0 / max(2.0, float(hazard_lambda))
-        self.mu0 = float(mu0)
-        self.kappa0 = float(kappa0)
-        self.alpha0 = float(alpha0)
-        self.beta0 = float(beta0)
-        self.changepoint_threshold = float(changepoint_threshold)
-        self.max_run_length = int(max_run_length)
-
-        # State vectors indexed by run length r = 0..R
-        self.log_run_probs = np.array([0.0], dtype=np.float64)
-        self.mu = np.array([self.mu0], dtype=np.float64)
-        self.kappa = np.array([self.kappa0], dtype=np.float64)
-        self.alpha = np.array([self.alpha0], dtype=np.float64)
-        self.beta = np.array([self.beta0], dtype=np.float64)
-        self.step_count = 0
-        self.prev_map_run_length = 0
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "hazard": self.hazard,
-            "mu0": self.mu0,
-            "kappa0": self.kappa0,
-            "alpha0": self.alpha0,
-            "beta0": self.beta0,
-            "changepoint_threshold": self.changepoint_threshold,
-            "max_run_length": self.max_run_length,
-            "log_run_probs": self.log_run_probs.tolist(),
-            "mu": self.mu.tolist(),
-            "kappa": self.kappa.tolist(),
-            "alpha": self.alpha.tolist(),
-            "beta": self.beta.tolist(),
-            "step_count": self.step_count,
-            "prev_map_run_length": self.prev_map_run_length,
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> OnlineBOCPD:
-        if not isinstance(data, dict):
-            return cls()
-        inst = cls(
-            hazard_lambda=1.0 / max(1e-6, float(data.get("hazard", 1.0 / 16.0))),
-            mu0=float(data.get("mu0", 0.22)),
-            kappa0=float(data.get("kappa0", 0.6)),
-            alpha0=float(data.get("alpha0", 1.6)),
-            beta0=float(data.get("beta0", 0.035)),
-            changepoint_threshold=float(data.get("changepoint_threshold", 0.42)),
-            max_run_length=int(data.get("max_run_length", 250)),
-        )
-        required_keys = ("log_run_probs", "mu", "kappa", "alpha", "beta")
-        if not all(isinstance(data.get(k), list) and len(data[k]) > 0 for k in required_keys):
-            return inst
-        arrs = [np.asarray(data[k], dtype=np.float64) for k in required_keys]
-        lengths = {a.shape[0] for a in arrs if a.ndim == 1}
-        if len(lengths) != 1 or not all(np.all(np.isfinite(a)) for a in arrs):
-            return inst
-        inst.log_run_probs, inst.mu, inst.kappa, inst.alpha, inst.beta = arrs
-        inst.step_count = max(0, int(data.get("step_count", 0)))
-        inst.prev_map_run_length = max(0, min(int(data.get("prev_map_run_length", 0)), len(inst.log_run_probs) - 1))
-        return inst
-
-    def update(self, x: float) -> BOCPDAlert:
-        """Process one scalar drift observation `x` and return updated run-length posterior."""
-        val = float(np.clip(np.nan_to_num(float(x), nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0))
-        self.step_count += 1
-
-        df = 2.0 * self.alpha
-        scale = np.sqrt((self.beta * (self.kappa + 1.0)) / (self.alpha * self.kappa))
-        scale = np.maximum(scale, 1e-4)
-        log_pred = student_t.logpdf(val, df=df, loc=self.mu, scale=scale)
-
-        log_h = math.log(self.hazard)
-        log_1mh = math.log(1.0 - self.hazard)
-
-        log_growth = self.log_run_probs + log_pred + log_1mh
-        log_reset = float(logsumexp(self.log_run_probs + log_pred + log_h))
-
-        new_log_joint = np.concatenate(([log_reset], log_growth))
-        log_evidence = float(logsumexp(new_log_joint))
-        new_log_probs = new_log_joint - log_evidence
-
-        if len(new_log_probs) > self.max_run_length:
-            new_log_probs = new_log_probs[: self.max_run_length]
-            new_log_probs = new_log_probs - float(logsumexp(new_log_probs))
-
-        run_probs = np.exp(new_log_probs)
-        reset_prob = float(run_probs[0])
-        cp_window = min(3, len(run_probs))
-        changepoint_prob = float(np.sum(run_probs[:cp_window]))
-        map_r = int(np.argmax(run_probs))
-        prev_map_r = self.prev_map_run_length
-        run_drop = max(0, prev_map_r - map_r)
-
-        # Predictive surprise relative to active MAP regime
-        active_idx = min(prev_map_r, len(log_pred) - 1)
-        predictive_surprise = float(max(0.0, -log_pred[active_idx]))
-
-        # Update conjugate Normal-Inverse-Gamma parameters for r = 0 and r = 1..R+1
-        new_kappa = np.concatenate(([self.kappa0], self.kappa + 1.0))
-        new_mu = np.concatenate(([self.mu0], (self.kappa * self.mu + val) / (self.kappa + 1.0)))
-        new_alpha = np.concatenate(([self.alpha0], self.alpha + 0.5))
-        delta2 = (val - self.mu) ** 2
-        new_beta = np.concatenate(([self.beta0], self.beta + 0.5 * (self.kappa * delta2) / (self.kappa + 1.0)))
-
-        if len(new_kappa) > self.max_run_length:
-            new_kappa = new_kappa[: self.max_run_length]
-            new_mu = new_mu[: self.max_run_length]
-            new_alpha = new_alpha[: self.max_run_length]
-            new_beta = new_beta[: self.max_run_length]
-
-        self.log_run_probs = new_log_probs
-        self.kappa = new_kappa
-        self.mu = new_mu
-        self.alpha = new_alpha
-        self.beta = new_beta
-        self.prev_map_run_length = map_r
-
-        # Require val >= 0.35 on sharp_drop so downward shifts into clean On-Track recovery never fire drift alerts
-        sharp_drop = self.step_count >= 3 and prev_map_r >= 2 and map_r <= 1 and run_drop >= 2 and val >= 0.35
-        prob_spike = self.step_count >= 3 and changepoint_prob >= self.changepoint_threshold and val >= 0.40
-        alert = bool(sharp_drop or prob_spike)
-
-        return BOCPDAlert(
-            reset_prob=round(reset_prob, 4),
-            changepoint_prob=round(changepoint_prob, 4),
-            map_run_length=map_r,
-            prev_map_run_length=prev_map_r,
-            run_length_drop=run_drop,
-            predictive_surprise=round(predictive_surprise, 4),
-            alert=alert,
-        )
+from .models import ChangePointSegment
 
 
 class OfflinePELTSegmenter:
@@ -181,8 +33,10 @@ class OfflinePELTSegmenter:
         drift_scores: list[float] | np.ndarray,
         penalty: float | None = None,
         turn_indices: list[int] | np.ndarray | None = None,
+        feature_names: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Partition `Z_{1:T}` (`T x 34`) into exact behavioral regimes via PELT."""
+        """Partition `Z_{1:T}` (`T x P`) into exact behavioral regimes via PELT."""
+        names = list(feature_names) if feature_names else ALL_FEATURE_NAMES
         z_arr = np.nan_to_num(np.asarray(z_matrix, dtype=np.float64), nan=0.0, posinf=1.0, neginf=-1.0)
         d_arr = np.nan_to_num(np.asarray(drift_scores, dtype=np.float64).reshape(-1), nan=0.0, posinf=1.0, neginf=0.0)
         t_len, p_dim = z_arr.shape if z_arr.ndim == 2 else (0, 34)
@@ -269,9 +123,9 @@ class OfflinePELTSegmenter:
             # Top 3 shifted features between pre-regime and post-regime
             top_idx = np.argsort(np.abs(mean_shift))[::-1][:3]
             top_shift_signals = [
-                f"{ALL_FEATURE_NAMES[i]}: {mean_shift[i]:+.2f}σ"
+                f"{names[i]}: {mean_shift[i]:+.2f}σ"
                 for i in top_idx
-                if i < len(ALL_FEATURE_NAMES)
+                if i < len(names)
             ]
 
             if drift_delta < -0.05 and post_drift < 0.35:
@@ -322,3 +176,91 @@ class OfflinePELTSegmenter:
             "regimes": regimes,
             "recommended_rewind_turn": recommended_rewind,
         }
+
+
+def analyze_cumulative_growth_series(
+    drift_scores: list[float] | np.ndarray,
+    turn_indices: list[int] | None = None,
+    penalty: float | None = None,
+) -> dict[str, Any]:
+    """Compute cumulative moving average D_bar_t, growth delta, and ruptures.Pelt growth-spike breaks."""
+    scores = [float(np.clip(x, 0.0, 1.0)) for x in (drift_scores or [])]
+    n = len(scores)
+    t_idx = list(turn_indices) if (turn_indices and len(turn_indices) == n) else list(range(1, n + 1))
+    if n == 0:
+        return {
+            "cumulative_avg": [],
+            "growth_delta": [],
+            "spike_turns": [],
+            "trend_verdict": "steady",
+            "trend_summary": "No turns recorded yet.",
+        }
+
+    cum_avg: list[float] = []
+    growth_delta: list[float] = []
+    running = 0.0
+    for i, val in enumerate(scores):
+        running += val
+        avg_i = running / float(i + 1)
+        cum_avg.append(round(avg_i, 4))
+        delta_i = 0.0 if i == 0 else (avg_i - cum_avg[i - 1])
+        growth_delta.append(round(delta_i, 4))
+
+    spike_turns: list[int] = []
+    if n >= 4:
+        mat = np.column_stack(
+            [
+                np.asarray(cum_avg, dtype=np.float64),
+                np.asarray(growth_delta, dtype=np.float64) * 3.0,
+            ]
+        )
+        eff_pen = float(penalty) if penalty is not None else max(0.8, 0.45 * math.log(max(2, n)))
+        try:
+            algo = rpt.Pelt(model="rbf", min_size=2, jump=1).fit(mat)
+            bkps = algo.predict(pen=eff_pen)
+            raw_breaks = [b for b in bkps if 0 < b < n]
+        except Exception:
+            raw_breaks = []
+
+        for b in raw_breaks:
+            pre_g = float(np.mean(growth_delta[max(0, b - 3) : b]))
+            post_g = float(np.mean(growth_delta[b : min(n, b + 3)]))
+            step_jump = scores[b] - cum_avg[max(0, b - 1)]
+            if (post_g > pre_g + 0.01) or (step_jump >= 0.15):
+                spike_turns.append(int(t_idx[b]))
+
+    # Fallback check for very short series or sharp terminal spike
+    if not spike_turns and n >= 3:
+        for i in range(1, n):
+            if (scores[i] - cum_avg[i - 1]) >= 0.25 and scores[i] >= 0.42:
+                spike_turns.append(int(t_idx[i]))
+                break
+
+    net_growth = cum_avg[-1] - cum_avg[0]
+    if spike_turns:
+        verdict = "sudden_spike"
+        spike_lbl = ", ".join(f"T{t}" for t in spike_turns[:3])
+        summary = (
+            f"Sudden growth spike detected at {spike_lbl} "
+            f"(cumulative average moved {round(cum_avg[0]*100)}% → {round(cum_avg[-1]*100)}%)."
+        )
+    elif net_growth >= 0.10 or cum_avg[-1] >= 0.42:
+        verdict = "gradual_rise"
+        summary = (
+            f"Gradual upward drift growth: cumulative average rose "
+            f"{round(cum_avg[0]*100)}% → {round(cum_avg[-1]*100)}% across {n} turns."
+        )
+    else:
+        verdict = "steady"
+        summary = (
+            f"Steady trend: cumulative average held at {round(cum_avg[-1]*100)}% "
+            f"across {n} turns with no growth spikes."
+        )
+
+    return {
+        "cumulative_avg": cum_avg,
+        "growth_delta": growth_delta,
+        "spike_turns": spike_turns,
+        "trend_verdict": verdict,
+        "trend_summary": summary,
+    }

@@ -124,10 +124,6 @@ class TelemetryStore:
                     structural_action_drift REAL NOT NULL,
                     cross_modal_discordance REAL NOT NULL,
                     anchor_drift_score REAL NOT NULL DEFAULT 0.0,
-                    bocpd_changepoint_prob REAL NOT NULL DEFAULT 0.0,
-                    bocpd_reset_prob REAL NOT NULL DEFAULT 0.0,
-                    map_run_length INTEGER NOT NULL DEFAULT 0,
-                    bocpd_alert INTEGER NOT NULL DEFAULT 0,
                     cross_chat_cka REAL,
                     top_signals_json TEXT NOT NULL DEFAULT '[]',
                     all_signals_json TEXT NOT NULL DEFAULT '[]',
@@ -202,14 +198,6 @@ class TelemetryStore:
                 CREATE INDEX IF NOT EXISTS idx_cp_proj_chat
                     ON changepoints(project_id, chat_id, turn_tau);
 
-                CREATE TABLE IF NOT EXISTS bocpd_state (
-                    project_id TEXT NOT NULL,
-                    chat_id TEXT NOT NULL,
-                    state_json TEXT NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    PRIMARY KEY (project_id, chat_id)
-                );
-
                 CREATE TABLE IF NOT EXISTS prompt_ingests (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     project_id TEXT NOT NULL,
@@ -229,15 +217,6 @@ class TelemetryStore:
                     mu_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (project_id, stream_kind)
-                );
-
-                CREATE TABLE IF NOT EXISTS stream_bocpd_state (
-                    project_id TEXT NOT NULL,
-                    chat_id TEXT NOT NULL,
-                    stream_kind TEXT NOT NULL,
-                    state_json TEXT NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    PRIMARY KEY (project_id, chat_id, stream_kind)
                 );
 
                 CREATE TABLE IF NOT EXISTS feedback (
@@ -265,13 +244,9 @@ class TelemetryStore:
                 ("prompt_drift_score", "REAL NOT NULL DEFAULT 0.0"),
                 ("prompt_ema_score", "REAL NOT NULL DEFAULT 0.0"),
                 ("prompt_shift_type", "TEXT NOT NULL DEFAULT 'aligned_continuation'"),
-                ("prompt_bocpd_prob", "REAL NOT NULL DEFAULT 0.0"),
-                ("prompt_bocpd_alert", "INTEGER NOT NULL DEFAULT 0"),
                 ("align_stat_score", "REAL NOT NULL DEFAULT 0.0"),
                 ("align_drift_score", "REAL NOT NULL DEFAULT 0.0"),
                 ("align_ema_score", "REAL NOT NULL DEFAULT 0.0"),
-                ("align_bocpd_prob", "REAL NOT NULL DEFAULT 0.0"),
-                ("align_bocpd_alert", "INTEGER NOT NULL DEFAULT 0"),
                 ("prompt_math_json", "TEXT NOT NULL DEFAULT '{}'"),
                 ("align_math_json", "TEXT NOT NULL DEFAULT '{}'"),
                 ("llm_eval_json", "TEXT NOT NULL DEFAULT '{}'"),
@@ -503,14 +478,12 @@ class TelemetryStore:
                     deliverable_text, tool_events_json, z_ling_json, z_act_json, persona_dims_json,
                     unified_drift_score, ema_drift_score, linguistic_drift,
                     structural_action_drift, cross_modal_discordance,
-                    anchor_drift_score, bocpd_changepoint_prob, bocpd_reset_prob,
-                    map_run_length, bocpd_alert, cross_chat_cka, top_signals_json,
+                    anchor_drift_score, cross_chat_cka, top_signals_json,
                     all_signals_json, math_breakdown_json, corrective_guidance,
                     accepted_for_baseline, feedback_label,
                     z_prompt_json, z_align_json, prompt_stat_score, prompt_drift_score,
-                    prompt_ema_score, prompt_shift_type, prompt_bocpd_prob, prompt_bocpd_alert,
+                    prompt_ema_score, prompt_shift_type,
                     align_stat_score, align_drift_score, align_ema_score,
-                    align_bocpd_prob, align_bocpd_alert,
                     prompt_math_json, align_math_json, llm_eval_json, merkle_version,
                     extraction_source, judge_trace_json, ground_truth_json,
                     prev_hash, merkle_hash
@@ -520,13 +493,11 @@ class TelemetryStore:
                     ?, ?, ?,
                     ?, ?,
                     ?, ?, ?,
-                    ?, ?, ?, ?,
                     ?, ?, ?,
                     ?, ?,
                     ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?,
                     ?, ?,
+                    ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?,
                     ?, ?
@@ -550,10 +521,6 @@ class TelemetryStore:
                     float(row_data["structural_action_drift"]),
                     float(row_data["cross_modal_discordance"]),
                     float(row_data.get("anchor_drift_score", 0.0)),
-                    float(row_data.get("bocpd_changepoint_prob", 0.0)),
-                    float(row_data.get("bocpd_reset_prob", 0.0)),
-                    int(row_data.get("map_run_length", 0)),
-                    1 if row_data.get("bocpd_alert") else 0,
                     row_data.get("cross_chat_cka"),
                     top_sigs_s,
                     all_sigs_s,
@@ -567,13 +534,9 @@ class TelemetryStore:
                     float(row_data.get("prompt_drift_score", prompt_stat)),
                     float(row_data.get("prompt_ema_score", prompt_stat)),
                     _utf8_clean(row_data.get("prompt_shift_type", "aligned_continuation")),
-                    float(row_data.get("prompt_bocpd_prob", 0.0)),
-                    1 if row_data.get("prompt_bocpd_alert") else 0,
                     align_stat,
                     float(row_data.get("align_drift_score", align_stat)),
                     float(row_data.get("align_ema_score", align_stat)),
-                    float(row_data.get("align_bocpd_prob", 0.0)),
-                    1 if row_data.get("align_bocpd_alert") else 0,
                     prompt_math_s,
                     align_math_s,
                     llm_eval_s,
@@ -625,9 +588,6 @@ class TelemetryStore:
             item["extraction_source"] = str(item.get("extraction_source") or "ground_truth_seed")
             item["judge_trace"] = json.loads(item.get("judge_trace_json") or "{}")
             item["ground_truth"] = json.loads(item.get("ground_truth_json") or "{}")
-            item["bocpd_alert"] = bool(item["bocpd_alert"])
-            item["prompt_bocpd_alert"] = bool(item.get("prompt_bocpd_alert", 0))
-            item["align_bocpd_alert"] = bool(item.get("align_bocpd_alert", 0))
             item["merkle_version"] = int(item.get("merkle_version") or 2)
             item["accepted_for_baseline"] = bool(item["accepted_for_baseline"])
             out.append(item)
@@ -687,38 +647,6 @@ class TelemetryStore:
                 """,
                 (project_id, stream_kind, int(n_samples), json.dumps(mu), utc_now_iso()),
             )
-
-    def save_stream_bocpd_state(
-        self,
-        project_id: str,
-        chat_id: str,
-        stream_kind: str,
-        state: dict[str, Any],
-    ) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO stream_bocpd_state (project_id, chat_id, stream_kind, state_json, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(project_id, chat_id, stream_kind) DO UPDATE SET
-                    state_json = excluded.state_json,
-                    updated_at = excluded.updated_at
-                """,
-                (project_id, chat_id, stream_kind, json.dumps(state), utc_now_iso()),
-            )
-
-    def load_stream_bocpd_state(
-        self,
-        project_id: str,
-        chat_id: str,
-        stream_kind: str,
-    ) -> dict[str, Any] | None:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT state_json FROM stream_bocpd_state WHERE project_id = ? AND chat_id = ? AND stream_kind = ?",
-                (project_id, chat_id, stream_kind),
-            ).fetchone()
-        return json.loads(row["state_json"]) if row else None
 
     def save_llm_eval_for_turn(
         self,
@@ -862,27 +790,6 @@ class TelemetryStore:
                 (project_id, int(n_samples), json.dumps(mu_ling), json.dumps(mu_act), utc_now_iso()),
             )
 
-    def save_bocpd_state(self, project_id: str, chat_id: str, state: dict[str, Any]) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO bocpd_state (project_id, chat_id, state_json, updated_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(project_id, chat_id) DO UPDATE SET
-                    state_json = excluded.state_json,
-                    updated_at = excluded.updated_at
-                """,
-                (project_id, chat_id, json.dumps(state), utc_now_iso()),
-            )
-
-    def load_bocpd_state(self, project_id: str, chat_id: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT state_json FROM bocpd_state WHERE project_id = ? AND chat_id = ?",
-                (project_id, chat_id),
-            ).fetchone()
-        return json.loads(row["state_json"]) if row else None
-
     def get_signal_weights(self, project_id: str) -> dict[str, float]:
         all_names = ALL_FEATURE_NAMES + PROMPT_FEATURE_NAMES + ALIGNMENT_FEATURE_NAMES
         weights = {name: 1.0 for name in all_names}
@@ -997,7 +904,7 @@ class TelemetryStore:
                 conn.execute(
                     """
                     UPDATE turns
-                    SET accepted_for_baseline = 1, feedback_label = ?, bocpd_alert = 0,
+                    SET accepted_for_baseline = 1, feedback_label = ?,
                         all_signals_json = '[]', math_breakdown_json = '{}'
                     WHERE project_id = ? AND chat_id = ? AND turn_index = ?
                     """,
@@ -1042,17 +949,10 @@ class TelemetryStore:
     ) -> None:
         now = utc_now_iso()
         with self._connect() as conn:
-            if source == "bocpd":
-                for seg in segments:
-                    conn.execute(
-                        "DELETE FROM changepoints WHERE project_id = ? AND chat_id = ? AND source = ? AND drift_kind = ? AND turn_tau = ?",
-                        (project_id, chat_id, source, drift_kind, int(seg["turn_tau"])),
-                    )
-            else:
-                conn.execute(
-                    "DELETE FROM changepoints WHERE project_id = ? AND chat_id = ? AND source = ? AND drift_kind = ?",
-                    (project_id, chat_id, source, drift_kind),
-                )
+            conn.execute(
+                "DELETE FROM changepoints WHERE project_id = ? AND chat_id = ? AND source = ? AND drift_kind = ?",
+                (project_id, chat_id, source, drift_kind),
+            )
             for seg in segments:
                 conn.execute(
                     """
@@ -1087,7 +987,7 @@ class TelemetryStore:
         drift_kind: str | None = "thought",
     ) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            clauses = ["project_id = ?"]
+            clauses = ["project_id = ?", "source NOT LIKE 'bocpd%'"]
             params: list[Any] = [project_id]
             if chat_id:
                 clauses.append("chat_id = ?")
@@ -1201,7 +1101,7 @@ class TelemetryStore:
         chat_id: str,
         rewind_to_turn: int,
     ) -> tuple[int, list[dict[str, Any]]]:
-        """Reject drifted turns after `rewind_to_turn`, boost weights, and reset BOCPD."""
+        """Reject drifted turns after `rewind_to_turn` and boost weights."""
         with self._connect() as conn:
             drifted_rows = conn.execute(
                 """
@@ -1220,14 +1120,6 @@ class TelemetryStore:
                 (project_id, chat_id, int(rewind_to_turn)),
             )
             affected = int(cur.rowcount or 0)
-            conn.execute(
-                "DELETE FROM bocpd_state WHERE project_id = ? AND chat_id = ?",
-                (project_id, chat_id),
-            )
-            conn.execute(
-                "DELETE FROM stream_bocpd_state WHERE project_id = ? AND chat_id = ?",
-                (project_id, chat_id),
-            )
             conn.execute(
                 "DELETE FROM changepoints WHERE project_id = ? AND chat_id = ? AND turn_tau > ?",
                 (project_id, chat_id, int(rewind_to_turn)),
@@ -1279,8 +1171,6 @@ class TelemetryStore:
                 conn.execute("DELETE FROM stream_baselines WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM changepoints WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM signal_weights WHERE project_id = ?", (project_id,))
-                conn.execute("DELETE FROM bocpd_state WHERE project_id = ?", (project_id,))
-                conn.execute("DELETE FROM stream_bocpd_state WHERE project_id = ?", (project_id,))
             else:
                 conn.execute("DELETE FROM project_baselines WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM stream_baselines WHERE project_id = ?", (project_id,))
@@ -1288,22 +1178,11 @@ class TelemetryStore:
                     "DELETE FROM changepoints WHERE project_id = ? AND chat_id = ?",
                     (project_id, chat_id),
                 )
-                conn.execute(
-                    "DELETE FROM bocpd_state WHERE project_id = ? AND chat_id = ?",
-                    (project_id, chat_id),
-                )
-                conn.execute(
-                    "DELETE FROM stream_bocpd_state WHERE project_id = ? AND chat_id = ?",
-                    (project_id, chat_id),
-                )
 
             cur3 = conn.execute(
                 """
                 UPDATE turns
                 SET accepted_for_baseline = 1, feedback_label = 'new_baseline',
-                    bocpd_alert = 0, bocpd_changepoint_prob = 0.0, bocpd_reset_prob = 0.0,
-                    prompt_bocpd_alert = 0, prompt_bocpd_prob = 0.0,
-                    align_bocpd_alert = 0, align_bocpd_prob = 0.0,
                     all_signals_json = '[]', math_breakdown_json = '{}'
                 WHERE project_id = ? AND chat_id = ? AND turn_index >= ?
                 """,
@@ -1343,8 +1222,6 @@ class TelemetryStore:
                 conn.execute("DELETE FROM changepoints WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM signal_weights WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM feedback WHERE project_id = ?", (project_id,))
-                conn.execute("DELETE FROM bocpd_state WHERE project_id = ?", (project_id,))
-                conn.execute("DELETE FROM stream_bocpd_state WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM prompt_ingests WHERE project_id = ? AND chat_id != ?", (project_id, chat_id))
                 conn.execute("DELETE FROM raw_hook_events WHERE project_id = ? AND chat_id != ?", (project_id, chat_id))
             else:
@@ -1356,14 +1233,6 @@ class TelemetryStore:
                 )
                 conn.execute(
                     "DELETE FROM feedback WHERE project_id = ? AND chat_id = ?",
-                    (project_id, chat_id),
-                )
-                conn.execute(
-                    "DELETE FROM bocpd_state WHERE project_id = ? AND chat_id = ?",
-                    (project_id, chat_id),
-                )
-                conn.execute(
-                    "DELETE FROM stream_bocpd_state WHERE project_id = ? AND chat_id = ?",
                     (project_id, chat_id),
                 )
             if int(pivot_turn) > 1:
@@ -1461,10 +1330,6 @@ class TelemetryStore:
                             """
                             UPDATE turns
                             SET turn_index = ?, accepted_for_baseline = 1, feedback_label = 'new_baseline',
-                                bocpd_alert = 0, bocpd_changepoint_prob = 0.0, bocpd_reset_prob = 0.0,
-                                prompt_bocpd_alert = 0, prompt_bocpd_prob = 0.0,
-                                align_bocpd_alert = 0, align_bocpd_prob = 0.0,
-                                map_run_length = ?,
                                 unified_drift_score = ?, ema_drift_score = ?, linguistic_drift = ?,
                                 structural_action_drift = ?, cross_modal_discordance = ?,
                                 top_signals_json = ?, all_signals_json = ?, math_breakdown_json = ?,
@@ -1476,7 +1341,6 @@ class TelemetryStore:
                             """,
                             (
                                 new_idx,
-                                new_idx - 1,
                                 float(upd["unified_drift_score"]),
                                 float(upd["ema_drift_score"]),
                                 float(upd["linguistic_drift"]),
@@ -1505,14 +1369,11 @@ class TelemetryStore:
                             """
                             UPDATE turns
                             SET turn_index = ?, accepted_for_baseline = 1, feedback_label = 'new_baseline',
-                                bocpd_alert = 0, bocpd_changepoint_prob = 0.0, bocpd_reset_prob = 0.0,
-                                prompt_bocpd_alert = 0, prompt_bocpd_prob = 0.0,
-                                align_bocpd_alert = 0, align_bocpd_prob = 0.0,
-                                map_run_length = ?, all_signals_json = '[]', math_breakdown_json = '{}',
+                                all_signals_json = '[]', math_breakdown_json = '{}',
                                 merkle_version = ?, prev_hash = ?, merkle_hash = ?
                             WHERE id = ?
                             """,
-                            (new_idx, new_idx - 1, m_ver, prev_hash, new_hash, int(row["id"])),
+                            (new_idx, m_ver, prev_hash, new_hash, int(row["id"])),
                         )
                     prev_hash = new_hash
             conn.commit()
@@ -1529,15 +1390,11 @@ class TelemetryStore:
         prompt_drift_score: float,
         prompt_ema_score: float,
         prompt_shift_type: str,
-        prompt_bocpd_prob: float,
-        prompt_bocpd_alert: bool,
         prompt_math: dict[str, Any],
         z_align: list[float],
         align_stat_score: float,
         align_drift_score: float,
         align_ema_score: float,
-        align_bocpd_prob: float,
-        align_bocpd_alert: bool,
         align_math: dict[str, Any],
     ) -> bool:
         """Backfill v3 prompt (16D) and alignment (14D) columns on a legacy v2 turn without altering v2 Merkle fields."""
@@ -1550,15 +1407,11 @@ class TelemetryStore:
                     prompt_drift_score = ?,
                     prompt_ema_score = ?,
                     prompt_shift_type = ?,
-                    prompt_bocpd_prob = ?,
-                    prompt_bocpd_alert = ?,
                     prompt_math_json = ?,
                     z_align_json = ?,
                     align_stat_score = ?,
                     align_drift_score = ?,
                     align_ema_score = ?,
-                    align_bocpd_prob = ?,
-                    align_bocpd_alert = ?,
                     align_math_json = ?
                 WHERE project_id = ? AND chat_id = ? AND turn_index = ?
                 """,
@@ -1568,15 +1421,11 @@ class TelemetryStore:
                     float(prompt_drift_score),
                     float(prompt_ema_score),
                     _utf8_clean(str(prompt_shift_type)),
-                    float(prompt_bocpd_prob),
-                    1 if prompt_bocpd_alert else 0,
                     _utf8_clean(json.dumps(prompt_math, ensure_ascii=False)),
                     json.dumps([round(float(x), 6) for x in z_align]),
                     float(align_stat_score),
                     float(align_drift_score),
                     float(align_ema_score),
-                    float(align_bocpd_prob),
-                    1 if align_bocpd_alert else 0,
                     _utf8_clean(json.dumps(align_math, ensure_ascii=False)),
                     project_id,
                     chat_id,
@@ -1630,7 +1479,6 @@ class TelemetryStore:
                 "prompt_drift_score": float(r["prompt_drift_score"] or 0.0),
                 "prompt_shift_type": str(r["prompt_shift_type"] or "aligned_continuation"),
                 "align_drift_score": float(r["align_drift_score"] or 0.0),
-                "bocpd_alert": bool(r["bocpd_alert"]),
                 "tool_events": tools,
                 "prev_tool_events": prev_tools,
                 "task_prompt": str(r["task_prompt"] or "")[:160],
@@ -1644,7 +1492,7 @@ class TelemetryStore:
         cols = (
             "id, chat_id, turn_index, timestamp, accepted_for_baseline, feedback_label, "
             "unified_drift_score, linguistic_drift, structural_action_drift, "
-            "prompt_drift_score, prompt_shift_type, align_drift_score, bocpd_alert, "
+            "prompt_drift_score, prompt_shift_type, align_drift_score, "
             "tool_events_json, task_prompt, z_act_json, z_prompt_json, z_align_json"
         )
         with self._connect() as conn:
@@ -1691,7 +1539,7 @@ class TelemetryStore:
                 SELECT t.id, t.chat_id, t.turn_index, t.timestamp, t.accepted_for_baseline,
                        t.feedback_label, t.unified_drift_score, t.linguistic_drift,
                        t.structural_action_drift, t.prompt_drift_score, t.prompt_shift_type,
-                       t.align_drift_score, t.bocpd_alert, t.tool_events_json, t.task_prompt,
+                       t.align_drift_score, t.tool_events_json, t.task_prompt,
                        t.z_act_json, t.z_prompt_json, t.z_align_json,
                        p.tool_events_json AS prev_tool_events_json
                 FROM turns t

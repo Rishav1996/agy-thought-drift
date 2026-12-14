@@ -479,9 +479,9 @@ def build_plain_summary(
     s_ling: float,
     s_act: float,
     discordance: float,
-    bocpd_alert: bool,
-    turn_index: int,
-    top_signals: list[SignalAttribution | dict[str, Any]],
+    changepoint_detected: bool = False,
+    turn_index: int = 1,
+    top_signals: list[SignalAttribution | dict[str, Any]] | None = None,
     recommended_rewind_turn: int | None = None,
     task_assessment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -492,10 +492,10 @@ def build_plain_summary(
     necessity_label = str(ta.get("necessity_label") or "")
     necessity_reason = str(ta.get("necessity_reason") or "")
 
-    if necessity == "necessary_for_task" and not bocpd_alert:
+    if necessity == "necessary_for_task" and not changepoint_detected:
         status = "on_track"
         headline = "On Track (Needed for Task)"
-    elif bocpd_alert or unified_drift >= 0.65:
+    elif changepoint_detected or unified_drift >= 0.65:
         status = "drifting"
         headline = "Drifting Off Course"
     elif unified_drift >= 0.42 or discordance >= 0.30:
@@ -525,7 +525,7 @@ def build_plain_summary(
 
     # Plain causes
     plain_causes: list[dict[str, str]] = []
-    for sig in top_signals[:3]:
+    for sig in (top_signals or [])[:3]:
         s_dict = sig.model_dump() if isinstance(sig, SignalAttribution) else dict(sig)
         fname = s_dict.get("feature_name", "")
         meta = SIGNAL_EXPLANATIONS.get(fname, {})
@@ -572,7 +572,7 @@ def build_plain_summary(
 
     shift_status = (
         f"Turning point detected at Turn {turn_index}"
-        if bocpd_alert
+        if changepoint_detected
         else "Steady progression (no sudden break)"
     )
 
@@ -664,10 +664,8 @@ def build_math_walkthrough(
         for s in top_sigs[:3]
     ) or "None notable"
 
-    p_cp = float(turn_dict.get("bocpd_changepoint_prob", 0.0))
-    map_r = int(turn_dict.get("map_run_length", 0))
-    bocpd_alert = bool(turn_dict.get("bocpd_alert", False))
     pelt_breaks = (pelt_info or {}).get("change_points", [])
+    pelt_regimes = (pelt_info or {}).get("regimes", [])
     pelt_summary = (
         f"Turn {pelt_breaks[0]['turn_tau']} ({pelt_breaks[0]['severity']})"
         if pelt_breaks
@@ -769,21 +767,21 @@ def build_math_walkthrough(
         },
         {
             "stage": 5,
-            "title": "Step 5 — Catching Sudden Turning Points & Verifying Log Integrity",
+            "title": "Step 5 — Exact Regime Segmentation (ruptures PELT) & Log Integrity",
             "simple_analogy": (
-                "A live turn-by-turn alarm watches for the exact moment a steady streak snaps, a full-session "
-                "review marks clean phase boundaries, and a tamper-evident chain verifies no turn log was altered."
+                "A full-session `ruptures.Pelt` pass partitions the trajectory into clean behavioral regimes, "
+                "marks exact phase boundaries, detects cumulative growth spikes, and a SHA-256 Merkle chain "
+                "verifies no turn log was altered."
             ),
             "formula": "",
             "quick_trace": (
                 "Quick Trace (drift across 5 turns: 15%, 18%, 16%, 78%, 81%):\n"
-                "• Turns 1–3 stay steady near 16% → steady streak grows: 1 → 2 → 3\n"
-                "• Turn 4 jumps to 78% → steady streak resets to 0 and flags a turning point at Turn 4\n"
-                "• Timeline splits cleanly into [Turns 1–3] and [Turns 4–5]."
+                "• Turns 1–3 form Regime 1 (mean 16%)\n"
+                "• Turns 4–5 form Regime 2 (mean 80%)\n"
+                "• `ruptures.Pelt` splits the timeline cleanly at Turn 4 into [Turns 1–3] and [Turns 4–5]."
             ),
             "live_substitution": (
-                f"Live break likelihood: {round(p_cp * 100)}%, steady streak: {map_r} turns, alert: {'Yes' if bocpd_alert else 'No'}. "
-                f"Session timeline break: {pelt_summary}. "
+                f"Session timeline break (ruptures PELT): {pelt_summary} across {max(1, len(pelt_regimes))} regime(s). "
                 f"Match with past chats: {cka_str}. "
                 f"Log integrity verified: {'Yes' if merkle_valid else 'No'}."
             ),
@@ -976,30 +974,15 @@ def build_thought_journey(
     for cp in (change_points or []):
         tau = int(cp.get("turn_tau", 0))
         if anchor_idx < tau <= target_idx:
-            raw_src = str(cp.get("source") or "pelt").lower()
-            src_label = "BOCPD" if raw_src.startswith("bocpd") else "PELT"
             cp_candidates.append(
                 {
                     "turn_index": tau,
-                    "source": src_label,
+                    "source": "PELT",
                     "severity": str(cp.get("severity") or "watch"),
                     "severity_score": float(cp.get("severity_score", 0.0)),
                     "plain_reason": _clean_excerpt(str(cp.get("summary") or "Working pattern shifted significantly."), max_chars=180),
                 }
             )
-    if not cp_candidates:
-        for t in upto_target:
-            ti = int(t.get("turn_index", 0))
-            if anchor_idx < ti <= target_idx and t.get("bocpd_alert"):
-                cp_candidates.append(
-                    {
-                        "turn_index": ti,
-                        "source": "BOCPD",
-                        "severity": "high",
-                        "severity_score": float(t.get("bocpd_changepoint_prob", 0.0)),
-                        "plain_reason": f"Live detector flagged a sudden behavioral break at Turn {ti}.",
-                    }
-                )
     turning_point: dict[str, Any] | None = None
     if cp_candidates:
         best_cp = max(cp_candidates, key=lambda c: (c["severity_score"], -c["turn_index"]))
@@ -1495,7 +1478,7 @@ def build_prompt_plain_summary(
     shift_type: str,
     turn_index: int,
     top_signals: list[SignalAttribution | dict[str, Any]],
-    bocpd_alert: bool = False,
+    changepoint_detected: bool = False,
     llm_fusion: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Translate 16D User Prompt Drift into plain-English user feedback."""
@@ -1508,11 +1491,11 @@ def build_prompt_plain_summary(
         "corrective_frustration": "Corrective retry / friction",
     }
     shift_pretty = shift_labels.get(shift_type, shift_type.replace("_", " ").title())
-    if shift_type == "intentional_pivot" and prompt_score < 0.55 and not bocpd_alert:
+    if shift_type == "intentional_pivot" and prompt_score < 0.55 and not changepoint_detected:
         status = "on_track"
         headline = "On Track (Intentional Pivot)"
         verdict = f"At Turn {turn_index}, you clearly pivoted to a well-specified new sub-goal ({shift_pretty})."
-    elif bocpd_alert or prompt_score >= 0.65:
+    elif changepoint_detected or prompt_score >= 0.65:
         status = "drifting"
         headline = f"Prompt Shifted Strongly ({shift_pretty})"
         verdict = f"At Turn {turn_index}, the user request shifted substantially ({shift_pretty.lower()})."
@@ -1532,7 +1515,7 @@ def build_prompt_plain_summary(
         "verdict_sentence": verdict,
         "shift_label": shift_pretty,
         "shift_type": shift_type,
-        "shift_status": f"Prompt turning point at Turn {turn_index}" if bocpd_alert else "No sudden prompt break",
+        "shift_status": f"Prompt turning point at Turn {turn_index}" if changepoint_detected else "No sudden prompt break",
         "llm_eval_active": bool((llm_fusion or {}).get("llm_active", False)),
         "plain_causes": _plain_causes_for_catalog(top_signals, PROMPT_SIGNAL_EXPLANATIONS),
     }
@@ -1542,12 +1525,12 @@ def build_alignment_plain_summary(
     align_score: float,
     turn_index: int,
     top_signals: list[SignalAttribution | dict[str, Any]],
-    bocpd_alert: bool = False,
+    changepoint_detected: bool = False,
     readonly_violation: bool = False,
     llm_fusion: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Translate 14D + LLM Prompt-vs-Task-Performed Drift into plain-English execution fidelity status."""
-    if readonly_violation or bocpd_alert or align_score >= 0.65:
+    if readonly_violation or changepoint_detected or align_score >= 0.65:
         status = "drifting"
         headline = "Read-Only Lock Violated" if readonly_violation else "Performed Work Diverged from Prompt"
         verdict = (
@@ -1570,7 +1553,7 @@ def build_alignment_plain_summary(
         "drift_pct": round(align_score * 100),
         "verdict_sentence": verdict,
         "readonly_violation": bool(readonly_violation),
-        "shift_status": f"Alignment break at Turn {turn_index}" if bocpd_alert else "Steady prompt-to-task fidelity",
+        "shift_status": f"Alignment break at Turn {turn_index}" if changepoint_detected else "Steady prompt-to-task fidelity",
         "llm_eval_active": bool((llm_fusion or {}).get("llm_active", False)),
         "plain_causes": _plain_causes_for_catalog(top_signals, ALIGNMENT_SIGNAL_EXPLANATIONS),
     }

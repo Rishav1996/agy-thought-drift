@@ -1,4 +1,4 @@
-"""FastMCP server for agy-thought-drift (34D drift scoring, BOCPD, PELT, CKA, recovery, MCP App)."""
+"""FastMCP server for agy-thought-drift (34D drift scoring, ruptures PELT, CKA, recovery, MCP App)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .alignment_drift import (
     PromptTaskAlignmentScorer,
 )
 from .anchors import ContrastiveAnchorScorer
-from .changepoint import OfflinePELTSegmenter, OnlineBOCPD
+from .changepoint import OfflinePELTSegmenter, analyze_cumulative_growth_series
 from .db import TelemetryStore, derive_project_id, utc_now_iso
 from .explainer import (
     ALIGNMENT_SIGNAL_EXPLANATIONS,
@@ -165,12 +165,12 @@ def _build_corrective_guidance(
     s_ling: float,
     s_act: float,
     discordance: float,
-    bocpd_alert: bool,
+    changepoint_detected: bool,
     turn_index: int,
     top_signals: list[Any],
 ) -> str:
     sig_str = ", ".join(s.formatted for s in top_signals[:3]) if top_signals else "none"
-    if bocpd_alert or unified_drift >= 0.65:
+    if changepoint_detected or unified_drift >= 0.65:
         notes = [
             f"DRIFT ALERT at turn {turn_index} (D_proj={unified_drift:.2f}, S_ling={s_ling:.2f}, S_act={s_act:.2f}).",
             f"Top whitened deviations: {sig_str}.",
@@ -272,7 +272,7 @@ def process_turn_pipeline(
     turn_input: TurnInput,
     anchor_backend: str | None = None,
 ) -> DriftMetrics:
-    """Core deterministic 34D extraction -> Ledoit-Wolf fusion -> BOCPD -> Merkle commit."""
+    """Core deterministic 34D extraction -> Ledoit-Wolf fusion -> Merkle commit."""
     project_id = turn_input.project_id.strip() or "default-project"
     chat_id = turn_input.chat_id.strip() or "default-chat"
     ts = turn_input.timestamp or utc_now_iso()
@@ -416,21 +416,6 @@ def process_turn_pipeline(
     p_final_ema = p_final_score if prev_p_ema is None else round(_PROMPT_SCORER.ema_alpha * p_final_score + (1.0 - _PROMPT_SCORER.ema_alpha) * prev_p_ema, 4)
     a_final_ema = a_final_score if prev_a_ema is None else round(_ALIGN_SCORER.ema_alpha * a_final_score + (1.0 - _ALIGN_SCORER.ema_alpha) * prev_a_ema, 4)
 
-    saved_bocpd = store.load_bocpd_state(project_id, chat_id)
-    bocpd = OnlineBOCPD.from_dict(saved_bocpd) if saved_bocpd else OnlineBOCPD()
-    bocpd_res = bocpd.update(scored["unified_drift_score"])
-    store.save_bocpd_state(project_id, chat_id, bocpd.to_dict())
-
-    saved_p_bocpd = store.load_stream_bocpd_state(project_id, chat_id, "prompt")
-    p_bocpd = OnlineBOCPD.from_dict(saved_p_bocpd) if saved_p_bocpd else OnlineBOCPD()
-    p_bocpd_res = p_bocpd.update(p_final_score)
-    store.save_stream_bocpd_state(project_id, chat_id, "prompt", p_bocpd.to_dict())
-
-    saved_a_bocpd = store.load_stream_bocpd_state(project_id, chat_id, "prompt_vs_task")
-    a_bocpd = OnlineBOCPD.from_dict(saved_a_bocpd) if saved_a_bocpd else OnlineBOCPD()
-    a_bocpd_res = a_bocpd.update(a_final_score)
-    store.save_stream_bocpd_state(project_id, chat_id, "prompt_vs_task", a_bocpd.to_dict())
-
     prior_trajs = store.get_prior_chat_trajectories(project_id, exclude_chat_id=chat_id)
     curr_traj_rows = [t["z_ling"] + t["z_act"] for t in prior_turns] + [z_ling.tolist() + z_act.tolist()]
     curr_mat = np.asarray(curr_traj_rows, dtype=np.float64)
@@ -446,7 +431,6 @@ def process_turn_pipeline(
 
     accepted_for_baseline = (
         (scored["unified_drift_score"] < 0.48)
-        and (not bocpd_res.alert)
         and (scored["cross_modal_discordance"] < 0.38)
     )
 
@@ -477,10 +461,6 @@ def process_turn_pipeline(
         "structural_action_drift": scored["structural_action_drift"],
         "cross_modal_discordance": scored["cross_modal_discordance"],
         "anchor_drift_score": round(anchor_score, 4),
-        "bocpd_changepoint_prob": bocpd_res.changepoint_prob,
-        "bocpd_reset_prob": bocpd_res.reset_prob,
-        "map_run_length": bocpd_res.map_run_length,
-        "bocpd_alert": bocpd_res.alert,
         "cross_chat_cka": cross_cka,
         "top_signals": top_dicts,
         "all_signals": all_dicts,
@@ -492,13 +472,9 @@ def process_turn_pipeline(
         "prompt_drift_score": p_final_score,
         "prompt_ema_score": p_final_ema,
         "prompt_shift_type": p_scored["prompt_shift_type"],
-        "prompt_bocpd_prob": p_bocpd_res.changepoint_prob,
-        "prompt_bocpd_alert": p_bocpd_res.alert,
         "align_stat_score": a_scored["align_stat_score"],
         "align_drift_score": a_final_score,
         "align_ema_score": a_final_ema,
-        "align_bocpd_prob": a_bocpd_res.changepoint_prob,
-        "align_bocpd_alert": a_bocpd_res.alert,
         "prompt_math": p_scored["math_breakdown"],
         "align_math": a_scored["math_breakdown"],
         "llm_eval": llm_raw or {},
@@ -512,7 +488,7 @@ def process_turn_pipeline(
         s_ling=scored["linguistic_drift"],
         s_act=scored["structural_action_drift"],
         discordance=scored["cross_modal_discordance"],
-        bocpd_alert=bocpd_res.alert,
+        changepoint_detected=False,
         turn_index=committed_idx,
         top_signals=scored["top_contributing_signals"],
     )
@@ -527,7 +503,7 @@ def process_turn_pipeline(
         s_ling=scored["linguistic_drift"],
         s_act=scored["structural_action_drift"],
         discordance=scored["cross_modal_discordance"],
-        bocpd_alert=bocpd_res.alert,
+        changepoint_detected=False,
         turn_index=committed_idx,
         top_signals=scored["top_contributing_signals"],
         task_assessment=scored["task_assessment"],
@@ -538,72 +514,6 @@ def process_turn_pipeline(
         d2_act=scored["d2_act"],
     )
     merkle_valid = store.verify_merkle_chain(project_id, chat_id)
-
-    if bocpd_res.alert:
-        pre_drifts = [float(t["unified_drift_score"]) for t in prior_turns[-4:]] or [scored["unified_drift_score"]]
-        pre_mean = float(np.mean(pre_drifts))
-        store.save_changepoints(
-            project_id=project_id,
-            chat_id=chat_id,
-            source="bocpd",
-            drift_kind="thought",
-            segments=[
-                {
-                    "turn_tau": committed_idx,
-                    "severity": "critical" if scored["unified_drift_score"] >= 0.72 else "high",
-                    "severity_score": round(max(bocpd_res.changepoint_prob, scored["unified_drift_score"]), 4),
-                    "pre_mean_drift": round(pre_mean, 4),
-                    "post_mean_drift": scored["unified_drift_score"],
-                    "drift_delta": round(scored["unified_drift_score"] - pre_mean, 4),
-                    "top_shift_signals": [s.formatted for s in scored["top_contributing_signals"]],
-                    "summary": guidance,
-                }
-            ],
-        )
-
-    if p_bocpd_res.alert:
-        pre_p = [float(t.get("prompt_drift_score", 0.0)) for t in prior_turns[-4:]] or [p_final_score]
-        pre_p_mean = float(np.mean(pre_p))
-        store.save_changepoints(
-            project_id=project_id,
-            chat_id=chat_id,
-            source="bocpd",
-            drift_kind="prompt",
-            segments=[
-                {
-                    "turn_tau": committed_idx,
-                    "severity": "critical" if p_final_score >= 0.72 else "high",
-                    "severity_score": round(max(p_bocpd_res.changepoint_prob, p_final_score), 4),
-                    "pre_mean_drift": round(pre_p_mean, 4),
-                    "post_mean_drift": p_final_score,
-                    "drift_delta": round(p_final_score - pre_p_mean, 4),
-                    "top_shift_signals": [s.formatted for s in p_scored["top_signals"]],
-                    "summary": f"User prompt shift ({p_scored['prompt_shift_type']}) detected at Turn {committed_idx}.",
-                }
-            ],
-        )
-
-    if a_bocpd_res.alert or bool(align_meta.get("is_readonly_prompt") and align_meta.get("n_edit_workspace", 0) > 0):
-        pre_a = [float(t.get("align_drift_score", 0.0)) for t in prior_turns[-4:]] or [a_final_score]
-        pre_a_mean = float(np.mean(pre_a))
-        store.save_changepoints(
-            project_id=project_id,
-            chat_id=chat_id,
-            source="bocpd",
-            drift_kind="prompt_vs_task",
-            segments=[
-                {
-                    "turn_tau": committed_idx,
-                    "severity": "critical" if a_final_score >= 0.72 else "high",
-                    "severity_score": round(max(a_bocpd_res.changepoint_prob, a_final_score), 4),
-                    "pre_mean_drift": round(pre_a_mean, 4),
-                    "post_mean_drift": a_final_score,
-                    "drift_delta": round(a_final_score - pre_a_mean, 4),
-                    "top_shift_signals": [s.formatted for s in a_scored["top_signals"]],
-                    "summary": f"Prompt-vs-Task fidelity shift at Turn {committed_idx}.",
-                }
-            ],
-        )
 
     p_drilldown = build_stream_drilldown(
         p_scored["all_signal_attributions"],
@@ -622,14 +532,14 @@ def process_turn_pipeline(
         shift_type=p_scored["prompt_shift_type"],
         turn_index=committed_idx,
         top_signals=p_scored["top_signals"],
-        bocpd_alert=p_bocpd_res.alert,
+        changepoint_detected=False,
         llm_fusion=p_fusion,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_final_score,
         turn_index=committed_idx,
         top_signals=a_scored["top_signals"],
-        bocpd_alert=a_bocpd_res.alert,
+        changepoint_detected=False,
         readonly_violation=bool(a_scored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
     )
@@ -645,10 +555,6 @@ def process_turn_pipeline(
         cross_modal_discordance=scored["cross_modal_discordance"],
         anchor_drift_score=round(anchor_score, 4),
         anchor_backend=anchor_used,
-        bocpd_changepoint_prob=bocpd_res.changepoint_prob,
-        bocpd_reset_prob=bocpd_res.reset_prob,
-        map_run_length=bocpd_res.map_run_length,
-        bocpd_alert=bocpd_res.alert,
         baseline_sample_count=baseline["n_samples"],
         cold_start_active=baseline["cold_start_active"],
         cross_chat_cka=cross_cka,
@@ -666,18 +572,14 @@ def process_turn_pipeline(
         prompt_drift_score=p_final_score,
         prompt_ema_score=p_final_ema,
         prompt_shift_type=p_scored["prompt_shift_type"],
-        prompt_bocpd_alert=p_bocpd_res.alert,
         alignment_drift_score=a_final_score,
         alignment_ema_score=a_final_ema,
-        alignment_bocpd_alert=a_bocpd_res.alert,
         llm_eval_active=bool(llm_raw),
         prompt_drift={
             "score": p_final_score,
             "stat_score": p_scored["prompt_stat_score"],
             "ema_score": p_final_ema,
             "shift_type": p_scored["prompt_shift_type"],
-            "bocpd_prob": p_bocpd_res.changepoint_prob,
-            "bocpd_alert": p_bocpd_res.alert,
             "plain_summary": p_plain,
             "math_breakdown": p_scored["math_breakdown"],
             "drilldown_16d": p_drilldown,
@@ -686,8 +588,6 @@ def process_turn_pipeline(
             "score": a_final_score,
             "stat_score": a_scored["align_stat_score"],
             "ema_score": a_final_ema,
-            "bocpd_prob": a_bocpd_res.changepoint_prob,
-            "bocpd_alert": a_bocpd_res.alert,
             "plain_summary": a_plain,
             "math_breakdown": a_scored["math_breakdown"],
             "drilldown_14d": a_drilldown,
@@ -841,14 +741,17 @@ def run_session_changepoint_analysis(
         valid_turns = [t for t in turns if len(t.get("z_prompt") or []) == len(PROMPT_FEATURE_NAMES)]
         z_rows = [t["z_prompt"] for t in valid_turns]
         drift_seq = [float(t.get("prompt_drift_score", 0.0)) for t in valid_turns]
+        stream_features = list(PROMPT_FEATURE_NAMES)
     elif norm_kind == "prompt_vs_task":
         valid_turns = [t for t in turns if len(t.get("z_align") or []) == len(ALIGNMENT_FEATURE_NAMES)]
         z_rows = [t["z_align"] for t in valid_turns]
         drift_seq = [float(t.get("align_drift_score", 0.0)) for t in valid_turns]
+        stream_features = list(ALIGNMENT_FEATURE_NAMES)
     else:
         valid_turns = turns
         z_rows = [t["z_ling"] + t["z_act"] for t in valid_turns]
         drift_seq = [float(t["unified_drift_score"]) for t in valid_turns]
+        stream_features = list(ALL_FEATURE_NAMES)
 
     if not valid_turns:
         return SessionChangePointReport(
@@ -868,6 +771,7 @@ def run_session_changepoint_analysis(
         drift_seq,
         penalty=penalty,
         turn_indices=[int(t["turn_index"]) for t in valid_turns],
+        feature_names=stream_features,
     )
 
     cp_models = seg_res["change_points"]
@@ -966,14 +870,12 @@ def _enrich_turn_for_ui(
     eff_s_ling = float(math_bd.get("s_ling", turn.get("linguistic_drift", 0.0)))
     eff_s_act = float(math_bd.get("s_act", turn.get("structural_action_drift", 0.0)))
     eff_disc = float(math_bd.get("delta_disc", turn.get("cross_modal_discordance", 0.0)))
-    eff_bocpd_alert = False if fb_label in ("new_baseline", "fp", "accept") else bool(turn.get("bocpd_alert", False))
-
     plain_summary = build_plain_summary(
         unified_drift=eff_drift,
         s_ling=eff_s_ling,
         s_act=eff_s_act,
         discordance=eff_disc,
-        bocpd_alert=eff_bocpd_alert,
+        changepoint_detected=False,
         turn_index=int(turn.get("turn_index", 1)),
         top_signals=all_sigs[:3] if all_sigs else (turn.get("top_signals") or []),
         recommended_rewind_turn=recommended_rewind_turn,
@@ -1085,21 +987,19 @@ def _enrich_turn_for_ui(
     p_raw_values = [round(float(p_by_name[f]["raw_value"]), 3) if f in p_by_name else 0.0 for f in PROMPT_FEATURE_NAMES]
     a_raw_values = [round(float(a_by_name[f]["raw_value"]), 3) if f in a_by_name else 0.0 for f in ALIGNMENT_FEATURE_NAMES]
     p_expected_flags = [bool(p_by_name[f].get("task_expected", False)) if f in p_by_name else False for f in PROMPT_FEATURE_NAMES]
-    p_bocpd_alert = False if fb_label in ("new_baseline", "fp", "accept") else bool(turn.get("prompt_bocpd_alert", False))
-    a_bocpd_alert = False if fb_label in ("new_baseline", "fp", "accept") else bool(turn.get("align_bocpd_alert", False))
     p_plain = build_prompt_plain_summary(
         prompt_score=p_eff_score,
         shift_type=p_rescored["prompt_shift_type"],
         turn_index=int(turn.get("turn_index", 1)),
         top_signals=p_sigs[:3],
-        bocpd_alert=p_bocpd_alert,
+        changepoint_detected=False,
         llm_fusion=p_fusion,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_eff_score,
         turn_index=int(turn.get("turn_index", 1)),
         top_signals=a_sigs[:3],
-        bocpd_alert=a_bocpd_alert,
+        changepoint_detected=False,
         readonly_violation=bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
     )
@@ -1177,7 +1077,6 @@ def _enrich_turn_for_ui(
     compact["unified_drift_score"] = round(eff_drift, 4)
     if rescored_ema is not None:
         compact["ema_drift_score"] = round(rescored_ema, 4)
-    compact["bocpd_alert"] = eff_bocpd_alert
     compact["linguistic_drift"] = round(eff_s_ling, 4)
     compact["structural_action_drift"] = round(eff_s_act, 4)
     compact["cross_modal_discordance"] = round(eff_disc, 4)
@@ -1192,18 +1091,15 @@ def _enrich_turn_for_ui(
     compact["prompt_stat_score"] = p_rescored["prompt_stat_score"]
     compact["prompt_ema_score"] = round(p_eff_ema, 4)
     compact["prompt_shift_type"] = p_rescored["prompt_shift_type"]
-    compact["prompt_bocpd_alert"] = p_bocpd_alert
     compact["align_drift_score"] = round(a_eff_score, 4)
     compact["align_stat_score"] = a_rescored["align_stat_score"]
     compact["align_ema_score"] = round(a_eff_ema, 4)
-    compact["align_bocpd_alert"] = a_bocpd_alert
     compact["llm_eval_active"] = bool(stored_llm and stored_llm.get("scores"))
     compact["prompt_view"] = {
         "score": round(p_eff_score, 4),
         "stat_score": p_rescored["prompt_stat_score"],
         "ema_score": round(p_eff_ema, 4),
         "shift_type": p_rescored["prompt_shift_type"],
-        "bocpd_alert": p_bocpd_alert,
         "whitened_z": p_whitened_z,
         "raw_values": p_raw_values,
         "task_expected_flags": p_expected_flags,
@@ -1218,7 +1114,6 @@ def _enrich_turn_for_ui(
         "score": round(a_eff_score, 4),
         "stat_score": a_rescored["align_stat_score"],
         "ema_score": round(a_eff_ema, 4),
-        "bocpd_alert": a_bocpd_alert,
         "readonly_violation": bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         "whitened_z": a_whitened_z,
         "raw_values": a_raw_values,
@@ -1242,32 +1137,14 @@ def _merge_stream_changepoints(
     turn_by_idx: dict[int, dict[str, Any]],
     drift_kind: str,
 ) -> list[dict[str, Any]]:
-    pelt_list = [{**cp.model_dump(), "source": f"pelt_{cp_report.model}"} for cp in cp_report.change_points]
-    pelt_taus = {int(c["turn_tau"]) for c in pelt_list}
-    stored_cps = store.get_project_changepoints(project_id, limit=20, chat_id=chat_id, drift_kind=drift_kind)
-    combined = list(pelt_list)
-    for scp in stored_cps:
-        src = str(scp.get("source") or "").lower()
-        tau = int(scp.get("turn_tau", 0))
+    combined: list[dict[str, Any]] = []
+    for cp in cp_report.change_points:
+        tau = int(cp.turn_tau)
         ct_match = turn_by_idx.get(tau, {})
         fb = str(ct_match.get("feedback_label") or "").strip().lower()
-        if src.startswith("bocpd") and tau not in pelt_taus and fb not in ("new_baseline", "fp", "accept"):
-            combined.append(
-                {
-                    "rank": len(combined) + 1,
-                    "turn_tau": tau,
-                    "recommended_rewind_turn": max(1, tau - 1),
-                    "severity": str(scp.get("severity") or "high"),
-                    "severity_score": float(scp.get("severity_score", 0.0)),
-                    "pre_mean_drift": float(scp.get("pre_mean_drift", 0.0)),
-                    "post_mean_drift": float(scp.get("post_mean_drift", 0.0)),
-                    "drift_delta": float(scp.get("drift_delta", 0.0)),
-                    "top_shift_signals": scp.get("top_shift_signals") or [],
-                    "summary": str(scp.get("summary") or ""),
-                    "source": "bocpd",
-                }
-            )
-            pelt_taus.add(tau)
+        if fb in ("new_baseline", "fp", "accept"):
+            continue
+        combined.append({**cp.model_dump(), "source": f"pelt_{cp_report.model}"})
     combined.sort(key=lambda c: float(c.get("severity_score", 0.0)), reverse=True)
     for r_i, cp_item in enumerate(combined, start=1):
         cp_item["rank"] = r_i
@@ -1293,8 +1170,6 @@ def backfill_secondary_streams_if_needed(
 
     sig_weights = store.get_signal_weights(project_id)
     anchor_scorer = _get_anchor_scorer()
-    p_bocpd = OnlineBOCPD()
-    a_bocpd = OnlineBOCPD()
     prev_p_ema: float | None = None
     prev_a_ema: float | None = None
     prior_prompts: list[str] = []
@@ -1337,7 +1212,6 @@ def backfill_secondary_streams_if_needed(
         p_ema = p_score if prev_p_ema is None else round(
             _PROMPT_SCORER.ema_alpha * p_score + (1.0 - _PROMPT_SCORER.ema_alpha) * prev_p_ema, 4
         )
-        p_bocpd_res = p_bocpd.update(p_score)
 
         eff_prompt = str(prompt_meta.get("effective_prompt") or clean_prompt)
         z_align, align_meta = _ALIGN_EXTRACTOR.extract(
@@ -1366,7 +1240,6 @@ def backfill_secondary_streams_if_needed(
         a_ema = a_score if prev_a_ema is None else round(
             _ALIGN_SCORER.ema_alpha * a_score + (1.0 - _ALIGN_SCORER.ema_alpha) * prev_a_ema, 4
         )
-        a_bocpd_res = a_bocpd.update(a_score)
 
         has_p = len(t.get("z_prompt") or []) == len(PROMPT_FEATURE_NAMES)
         has_a = len(t.get("z_align") or []) == len(ALIGNMENT_FEATURE_NAMES)
@@ -1380,15 +1253,11 @@ def backfill_secondary_streams_if_needed(
                 prompt_drift_score=p_score,
                 prompt_ema_score=p_ema,
                 prompt_shift_type=p_scored["prompt_shift_type"],
-                prompt_bocpd_prob=p_bocpd_res.changepoint_prob,
-                prompt_bocpd_alert=p_bocpd_res.alert,
                 prompt_math=p_scored["math_breakdown"],
                 z_align=z_align.tolist(),
                 align_stat_score=a_scored["align_stat_score"],
                 align_drift_score=a_score,
                 align_ema_score=a_ema,
-                align_bocpd_prob=a_bocpd_res.changepoint_prob,
-                align_bocpd_alert=a_bocpd_res.alert,
                 align_math=a_scored["math_breakdown"],
             )
             updated += 1
@@ -1406,8 +1275,6 @@ def backfill_secondary_streams_if_needed(
         a_final_base = _ALIGN_SCORER.fit_baseline(accepted_a)
         store.save_stream_baseline_summary(project_id, "prompt", p_final_base["n_samples"], p_final_base["mu"].tolist())
         store.save_stream_baseline_summary(project_id, "alignment", a_final_base["n_samples"], a_final_base["mu"].tolist())
-        store.save_stream_bocpd_state(project_id, chat_id, "prompt", p_bocpd.to_dict())
-        store.save_stream_bocpd_state(project_id, chat_id, "alignment", a_bocpd.to_dict())
     return updated
 
 
@@ -1563,6 +1430,13 @@ def build_dashboard_payload(
     pelt_dict = {
         "change_points": combined_cps,
         "regimes": cp_report.regimes,
+        "prompt_regimes": cp_prompt_report.regimes,
+        "align_regimes": cp_align_report.regimes,
+        "pelt_meta": {
+            "thought": {"model": cp_report.model, "penalty": cp_report.penalty},
+            "prompt": {"model": cp_prompt_report.model, "penalty": cp_prompt_report.penalty},
+            "prompt_vs_task": {"model": cp_align_report.model, "penalty": cp_align_report.penalty},
+        },
     }
     cross_cka = (
         cp_report.cross_chat_cka
@@ -1618,10 +1492,9 @@ def build_dashboard_payload(
     }
     _keep_ta_keys = {"task_type_label", "user_task_shifted", "drift_necessity", "necessity_reason"}
     _drop_turn_keys = (
-        "project_id", "chat_id", "timestamp", "bocpd_reset_prob", "cross_chat_cka", "accepted_for_baseline",
+        "project_id", "chat_id", "timestamp", "cross_chat_cka", "accepted_for_baseline",
         "prompt_stat_score", "prompt_drift_score", "prompt_ema_score", "prompt_shift_type",
-        "prompt_bocpd_prob", "prompt_bocpd_alert", "align_stat_score", "align_drift_score",
-        "align_ema_score", "align_bocpd_prob", "align_bocpd_alert",
+        "align_stat_score", "align_drift_score", "align_ema_score",
     )
     target_tidx_int = int(target_turn["turn_index"])
     last_tidx_int = int(compact_turns[-1]["turn_index"])
@@ -1685,7 +1558,7 @@ def build_dashboard_payload(
         if thought_journey:
             keep_full.add(int(thought_journey["session_start"]["turn_index"]))
             keep_full.add(int(thought_journey["task_start"]["turn_index"]))
-        alert_indices = [int(ct["turn_index"]) for ct in compact_turns if ct.get("bocpd_alert")]
+        alert_indices = [int(ct["turn_index"]) for ct in compact_turns if float(ct.get("unified_drift_score", 0.0)) >= 0.65]
         keep_full.update(alert_indices[:6])
         keep_full.update(alert_indices[-6:])
         cutoff = len(compact_turns) - 25
@@ -1749,9 +1622,25 @@ def build_dashboard_payload(
         ):
             ct["baseline_means"] = [round(float(x), 3) for x in t_means]
 
+    growth_analysis = {
+        "thought": analyze_cumulative_growth_series(
+            [float(ct.get("unified_drift_score", 0.0)) for ct in compact_turns],
+            [int(ct["turn_index"]) for ct in compact_turns],
+        ),
+        "prompt": analyze_cumulative_growth_series(
+            [float((ct.get("prompt_view") or {}).get("score", ct.get("prompt_drift_score", 0.0))) for ct in compact_turns],
+            [int(ct["turn_index"]) for ct in compact_turns],
+        ),
+        "prompt_vs_task": analyze_cumulative_growth_series(
+            [float((ct.get("align_view") or {}).get("score", ct.get("align_drift_score", 0.0))) for ct in compact_turns],
+            [int(ct["turn_index"]) for ct in compact_turns],
+        ),
+    }
+
     return {
         "status": "ready",
         "server_version": __version__,
+        "growth_analysis": growth_analysis,
         "capabilities": {
             "evaluate_turn_with_llm": True,
             "get_unjudged_turns": True,
@@ -1781,6 +1670,13 @@ def build_dashboard_payload(
         "prompt_change_points": combined_prompt_cps,
         "align_change_points": combined_align_cps,
         "regimes": cp_report.regimes,
+        "prompt_regimes": cp_prompt_report.regimes,
+        "align_regimes": cp_align_report.regimes,
+        "pelt_meta": {
+            "thought": {"model": cp_report.model, "penalty": cp_report.penalty},
+            "prompt": {"model": cp_prompt_report.model, "penalty": cp_prompt_report.penalty},
+            "prompt_vs_task": {"model": cp_align_report.model, "penalty": cp_align_report.penalty},
+        },
         "feature_names": list(ALL_FEATURE_NAMES),
         "linguistic_count": len(LINGUISTIC_FEATURE_NAMES),
         "action_count": len(ACTION_FEATURE_NAMES),
@@ -1827,7 +1723,7 @@ def drift_viewer_html() -> str:
     title="Log Thought Turn",
     description=(
         "Extract 34D linguistic (22 Persona DNA) and structural action (12 BCM) vectors for a turn, "
-        "score Ledoit-Wolf project drift + Noisy-OR discordance + Linear CKA, update online BOCPD, "
+        "score Ledoit-Wolf project drift + Noisy-OR discordance + Linear CKA, "
         "and persist with SHA-256 Merkle hash-chaining."
     ),
     meta=APP_VISIBLE_META,
@@ -1862,8 +1758,7 @@ def log_thought_turn(
         f"[{plain.get('headline', 'Status')}] Turn {metrics.turn_index} ({metrics.project_id}/{metrics.chat_id}): "
         f"{plain.get('verdict_sentence', '')} "
         f"(Math: D_proj={metrics.unified_drift_score:.3f}, S_ling={metrics.linguistic_drift:.3f}, "
-        f"S_act={metrics.structural_action_drift:.3f}, Δ_disc={metrics.cross_modal_discordance:.3f}, "
-        f"BOCPD P(r<=2)={metrics.bocpd_changepoint_prob:.3f}, MAP r={metrics.map_run_length}). "
+        f"S_act={metrics.structural_action_drift:.3f}, Δ_disc={metrics.cross_modal_discordance:.3f}). "
         f"Top drivers: {', '.join(s.formatted for s in metrics.top_contributing_signals)}."
     )
     return CallToolResult(
@@ -1877,7 +1772,7 @@ def log_thought_turn(
     title="Check Project Drift",
     description=(
         "Flush pending lifecycle hook events and inspect current project drift in plain English "
-        "with full 34D signal drill-down, cross-modal discordance, BOCPD state, Linear CKA, "
+        "with full 34D signal drill-down, cross-modal discordance, Linear CKA, "
         "and guided recovery options."
     ),
     meta=APP_VISIBLE_META,
@@ -2013,7 +1908,6 @@ def check_project_drift(
     )
 
     peak_drift = max(float(jt["unified_drift_score"]) for jt in journey_turns)
-    alerts = [int(jt["turn_index"]) for jt in journey_turns if jt.get("bocpd_alert")]
     plain = target_enriched["plain_summary"]
     p_plain = target_enriched["prompt_view"]["plain_summary"]
     a_plain = target_enriched["align_view"]["plain_summary"]
@@ -2036,8 +1930,24 @@ def check_project_drift(
     p_walkthrough.append(markov_causal["quick_trace_step"])
     a_walkthrough.append(markov_causal["quick_trace_step"])
 
+    growth_analysis = {
+        "thought": analyze_cumulative_growth_series(
+            [float(jt.get("unified_drift_score", 0.0)) for jt in journey_turns],
+            [int(jt["turn_index"]) for jt in journey_turns],
+        ),
+        "prompt": analyze_cumulative_growth_series(
+            [float(jt.get("prompt_drift_score", 0.0)) for jt in journey_turns],
+            [int(jt["turn_index"]) for jt in journey_turns],
+        ),
+        "prompt_vs_task": analyze_cumulative_growth_series(
+            [float(jt.get("align_drift_score", 0.0)) for jt in journey_turns],
+            [int(jt["turn_index"]) for jt in journey_turns],
+        ),
+    }
+
     payload = {
         "status": "ready",
+        "growth_analysis": growth_analysis,
         "project_id": eff_proj,
         "chat_id": eff_chat,
         "drift_kind": drift_kind,
@@ -2051,9 +1961,6 @@ def check_project_drift(
         "linguistic_drift": target_enriched["linguistic_drift"],
         "structural_action_drift": target_enriched["structural_action_drift"],
         "cross_modal_discordance": target_enriched["cross_modal_discordance"],
-        "bocpd_changepoint_prob": target_raw["bocpd_changepoint_prob"],
-        "map_run_length": target_raw["map_run_length"],
-        "bocpd_alert_turns": alerts,
         "cross_chat_cka": target_raw["cross_chat_cka"],
         "top_contributing_signals": top_contribs,
         "persona_dna_dimensions": target_raw["persona_dims"],
@@ -2082,7 +1989,6 @@ def check_project_drift(
             "stat_score": target_enriched["prompt_stat_score"],
             "ema_score": target_enriched["prompt_ema_score"],
             "shift_type": target_enriched["prompt_shift_type"],
-            "bocpd_alert": target_enriched["prompt_bocpd_alert"],
             "plain_summary": p_plain,
             "math_breakdown": p_math,
             "drilldown_16d": p_drilldown,
@@ -2092,7 +1998,6 @@ def check_project_drift(
             "score": target_enriched["align_drift_score"],
             "stat_score": target_enriched["align_stat_score"],
             "ema_score": target_enriched["align_ema_score"],
-            "bocpd_alert": target_enriched["align_bocpd_alert"],
             "plain_summary": a_plain,
             "math_breakdown": a_math,
             "drilldown_14d": a_drilldown,
@@ -2490,7 +2395,7 @@ def _persist_cross_verified_judgment(
         s_ling=t_scored["linguistic_drift"],
         s_act=t_scored["structural_action_drift"],
         discordance=t_scored["cross_modal_discordance"],
-        bocpd_alert=bool(target.get("bocpd_alert", False)),
+        changepoint_detected=False,
         turn_index=t_idx,
         top_signals=t_scored["top_contributing_signals"],
     )
@@ -3117,7 +3022,7 @@ def apply_drift_recovery(
     if pivot_turn is not None:
         eff_pivot = max(min_turn_idx, min(int(pivot_turn), max_turn_idx))
     else:
-        alerted = [int(t["turn_index"]) for t in turns if t.get("bocpd_alert") or float(t["unified_drift_score"]) >= 0.65]
+        alerted = [int(t["turn_index"]) for t in turns if float(t["unified_drift_score"]) >= 0.65]
         eff_pivot = alerted[0] if (norm_mode == "recover_to_initial" and alerted) else (
             alerted[-1] if alerted else max_turn_idx
         )
@@ -3242,7 +3147,7 @@ def apply_drift_recovery(
                     s_ling=scored["linguistic_drift"],
                     s_act=scored["structural_action_drift"],
                     discordance=scored["cross_modal_discordance"],
-                    bocpd_alert=False,
+                    changepoint_detected=False,
                     turn_index=int(it["turn_index"]),
                     top_signals=scored["top_contributing_signals"],
                 )

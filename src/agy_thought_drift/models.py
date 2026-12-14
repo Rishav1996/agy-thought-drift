@@ -60,18 +60,6 @@ class SignalAttribution(BaseModel):
     task_expected: bool = False
 
 
-class BOCPDAlert(BaseModel):
-    """Online Bayesian Online Change Point Detection output for a single turn."""
-
-    reset_prob: float
-    changepoint_prob: float
-    map_run_length: int
-    prev_map_run_length: int
-    run_length_drop: int
-    predictive_surprise: float
-    alert: bool
-
-
 class DriftMetrics(BaseModel):
     """Complete explainable drift report for a single turn."""
 
@@ -85,10 +73,6 @@ class DriftMetrics(BaseModel):
     cross_modal_discordance: float
     anchor_drift_score: float
     anchor_backend: str
-    bocpd_changepoint_prob: float
-    bocpd_reset_prob: float
-    map_run_length: int
-    bocpd_alert: bool
     baseline_sample_count: int
     cold_start_active: bool
     cross_chat_cka: float | None = None
@@ -106,10 +90,8 @@ class DriftMetrics(BaseModel):
     prompt_drift_score: float = 0.0
     prompt_ema_score: float = 0.0
     prompt_shift_type: str = "aligned_continuation"
-    prompt_bocpd_alert: bool = False
     alignment_drift_score: float = 0.0
     alignment_ema_score: float = 0.0
-    alignment_bocpd_alert: bool = False
     llm_eval_active: bool = False
     prompt_drift: dict[str, Any] = Field(default_factory=dict)
     alignment_drift: dict[str, Any] = Field(default_factory=dict)
@@ -131,7 +113,7 @@ class ChangePointSegment(BaseModel):
 
 
 class SessionChangePointReport(BaseModel):
-    """Full offline PELT + online BOCPD summary for a chat session."""
+    """Full offline `ruptures.Pelt` change-point summary for a chat session."""
 
     project_id: str
     chat_id: str

@@ -6,7 +6,7 @@ from .alignment_drift import (
     PromptTaskAlignmentScorer,
 )
 from .anchors import ContrastiveAnchorScorer
-from .changepoint import OfflinePELTSegmenter, OnlineBOCPD
+from .changepoint import OfflinePELTSegmenter
 from .db import TelemetryStore
 from .extractors import (
     ACTION_FEATURE_NAMES,
@@ -36,7 +36,6 @@ __all__ = [
     "ContrastiveAnchorScorer",
     "LinguisticExtractor",
     "OfflinePELTSegmenter",
-    "OnlineBOCPD",
     "PromptDriftScorer",
     "PromptExtractor",
     "PromptTaskAlignmentExtractor",

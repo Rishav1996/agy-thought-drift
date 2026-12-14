@@ -1703,7 +1703,7 @@ def test_llm_as_eval_prompt_schema_and_beta_precision_fusion(
     dash = build_dashboard_payload(store, "proj-llm", "chat-1")
     assert dash["latest_turn"]["llm_eval_active"] is True
     assert dash["active_llm_eval"]["scores"]["s_align_llm"] == 0.7793
-    assert dash["server_version"] == "3.8.0"
+    assert dash["server_version"] == "3.9.0"
     assert dash["setup_status"]["all_required_ok"] is True
     assert len(dash["latest_turn"]["prompt_view"]["raw_values"]) == 16
     assert len(dash["latest_turn"]["align_view"]["raw_values"]) == 14
@@ -2443,3 +2443,47 @@ def test_cumulative_average_and_ruptures_growth_spike_detection() -> None:
 
 
 
+
+
+def test_v390_regressions_judge_text_turn_guard_url_and_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v3.9.0: judge prompt in TextContent, invalid turn_index error, URL normalization, cross-cwd hook."""
+    import subprocess
+    import sys
+
+    import agy_thought_drift.server as srv
+    from agy_thought_drift.common import normalize_http_url
+
+    db_file = tmp_path / "v390.db"
+    monkeypatch.setenv("AGY_DRIFT_DB_PATH", str(db_file))
+    monkeypatch.setenv("AGY_DRIFT_CONFIG_PATH", str(tmp_path / "cfg.json"))
+    TelemetryStore(db_file)
+    log_thought_turn("proj-v39", "chat-v39", ALIGNED_THOUGHTS[0], TASK_PROMPT, [ev.model_dump() for ev in ALIGNED_TOOL_BATCHES[0]])
+
+    # 1. drift-judge receives the prompt + ground truth via TextContent
+    res = srv.get_unjudged_turns("proj-v39", "chat-v39")
+    assert res.structuredContent["unjudged_count"] >= 1
+    assert "judge_user_prompt" in res.content[0].text and "ground_truth_facts" in res.content[0].text
+
+    # 2. Non-existent explicit turn_index must error and never overwrite the latest turn
+    bad = srv.submit_turn_judgment("{}", "proj-v39", "chat-v39", turn_index=99)
+    assert bad.isError is True
+    bad2 = srv.evaluate_turn_with_llm("proj-v39", "chat-v39", turn_index=99)
+    assert bad2.isError is True
+
+    # 3. Scheme-less Ollama URLs are normalized
+    assert normalize_http_url("127.0.0.1:11434") == "http://127.0.0.1:11434"
+    assert normalize_http_url("http://localhost:11434/") == "http://localhost:11434"
+    saved = srv.save_reviewer_config(provider="ollama", ollama_url="localhost:11434")
+    assert saved["ollama_url"] == "http://localhost:11434"
+
+    # 4. Hook module runs from an unrelated working directory
+    payload = json.dumps({"hookEventName": "Stop", "conversationId": "c-hook", "cwd": str(tmp_path)})
+    env = {**os.environ, "AGY_DRIFT_DB_PATH": str(tmp_path / "hook.db"), "PYTHONPATH": str(REPO_ROOT / "src")}
+    out = subprocess.run(
+        [sys.executable, "-m", "agy_thought_drift.hook"],
+        input=payload, capture_output=True, text=True, cwd=str(tmp_path), env=env, timeout=30,
+    )
+    assert out.returncode == 0
+    assert json.loads(out.stdout.strip())["decision"] == "allow"

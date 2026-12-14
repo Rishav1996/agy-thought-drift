@@ -18,54 +18,19 @@ from typing import Any, Callable, Iterator
 from urllib.parse import unquote, urlparse
 
 from .alignment_drift import ALIGNMENT_FEATURE_NAMES
+from .common import DEFAULT_DATA_DIR, derive_project_id, normalize_workspace_arg, utf8_clean
 from .extractors import ALL_FEATURE_NAMES
 from .prompt_drift import PROMPT_FEATURE_NAMES
 
-DEFAULT_DB_PATH = Path.home() / ".agy-thought-drift" / "telemetry.db"
+DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "telemetry.db"
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _normalize_workspace_arg(raw: str | None) -> str | None:
-
-
-    val = (raw or "").strip()
-    if not val:
-        return None
-    if val.lower().startswith("file://"):
-        parsed = urlparse(val)
-        path_part = unquote(parsed.path or "")
-        if len(path_part) >= 3 and path_part[0] == "/" and path_part[2] == ":":
-            path_part = path_part[1:]
-        val = path_part
-    else:
-        val = unquote(val)
-    return val or None
-
-
-def _utf8_clean(value: Any) -> str:
-    """Replace any lone UTF-16 surrogates so UTF-8 hashing and SQLite bindings never raise."""
-    if value is None:
-        return ""
-    return str(value).encode("utf-8", errors="replace").decode("utf-8")
-
-
-def derive_project_id(workspace_path: str | None) -> str:
-    """Derive a stable, readable project_id from a workspace directory path or file:// URI."""
-    cleaned = _normalize_workspace_arg(_utf8_clean(workspace_path) if workspace_path else None)
-    if not cleaned:
-        return "default-project"
-    try:
-        resolved = str(Path(cleaned).resolve())
-    except Exception:
-        resolved = cleaned
-    norm = resolved.replace("\\", "/").rstrip("/")
-    name = norm.split("/")[-1].lower() or "workspace"
-    safe_name = "".join(c if (c.isalnum() or c in "-_") else "-" for c in name).strip("-") or "workspace"
-    digest = hashlib.sha256(norm.lower().encode("utf-8", errors="replace")).hexdigest()[:8]
-    return f"{safe_name}-{digest}"
+_normalize_workspace_arg = normalize_workspace_arg
+_utf8_clean = utf8_clean
 
 
 def compute_turn_merkle_hash(prev_hash: str, payload: dict[str, Any]) -> str:

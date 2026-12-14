@@ -23,6 +23,8 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field
 
+from .common import DEFAULT_DATA_DIR, normalize_http_url
+
 LLM_JUDGE_SYSTEM_PROMPT = """You are a deterministic, evidence-strict Tri-Modal Drift & Execution-Fidelity Judge for an autonomous software engineering agent.
 Evaluate ONLY from observable evidence in the provided prompts, planner thought trace, tool trace, ground-truth snapshot, and deliverable text.
 Rules:
@@ -471,36 +473,43 @@ _PREFERRED_OLLAMA_PREFIXES = ("qwen2.5", "llama3.2", "llama3.1", "gemma2", "gemm
 
 
 def default_config_path() -> Path:
-    """Return path to persistent reviewer configuration file (~/.agy_thought_drift/config.json)."""
+    """Return path to persistent reviewer configuration file (~/.agy-thought-drift/config.json)."""
     env_p = (os.environ.get("AGY_DRIFT_CONFIG_PATH") or "").strip()
     if env_p:
         return Path(env_p)
-    return Path.home() / ".agy_thought_drift" / "config.json"
+    return DEFAULT_DATA_DIR / "config.json"
+
+
+def _read_config_with_legacy_fallback(cfg_path: Path) -> dict[str, Any]:
+    if cfg_path.exists():
+        return json.loads(cfg_path.read_text(encoding="utf-8"))
+    legacy_path = Path.home() / ".agy_thought_drift" / "config.json"
+    if cfg_path == DEFAULT_DATA_DIR / "config.json" and legacy_path.exists():
+        return json.loads(legacy_path.read_text(encoding="utf-8"))
+    return {}
 
 
 def load_reviewer_config() -> dict[str, Any]:
     """Load persisted AI Reviewer provider settings with safe defaults."""
     defaults: dict[str, Any] = {
         "provider": "auto",  # auto | ollama | huggingface | off
-        "ollama_url": (os.environ.get("AGY_DRIFT_OLLAMA_URL") or DEFAULT_OLLAMA_URL).strip(),
+        "ollama_url": normalize_http_url(os.environ.get("AGY_DRIFT_OLLAMA_URL") or DEFAULT_OLLAMA_URL),
         "ollama_model": (os.environ.get("AGY_DRIFT_OLLAMA_MODEL") or "").strip(),
         "hf_model": (os.environ.get("AGY_DRIFT_HF_MODEL") or DEFAULT_HF_MODEL).strip(),
         "hf_base_url": (os.environ.get("AGY_DRIFT_HF_BASE_URL") or DEFAULT_HF_BASE_URL).strip(),
     }
     cfg_path = default_config_path()
     try:
-        if cfg_path.exists():
-            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                for key in defaults:
-                    if key in raw and isinstance(raw[key], str):
-                        defaults[key] = raw[key].strip()
+        raw = _read_config_with_legacy_fallback(cfg_path)
+        if isinstance(raw, dict):
+            for key in defaults:
+                if key in raw and isinstance(raw[key], str):
+                    defaults[key] = raw[key].strip()
     except Exception:
         pass
     if defaults["provider"] not in ("auto", "ollama", "huggingface", "off"):
         defaults["provider"] = "auto"
-    if not defaults["ollama_url"]:
-        defaults["ollama_url"] = DEFAULT_OLLAMA_URL
+    defaults["ollama_url"] = normalize_http_url(defaults["ollama_url"], DEFAULT_OLLAMA_URL)
     if not defaults["hf_model"]:
         defaults["hf_model"] = DEFAULT_HF_MODEL
     if not defaults["hf_base_url"]:
@@ -515,14 +524,14 @@ def save_reviewer_config(
     hf_model: str = "",
     hf_base_url: str = "",
 ) -> dict[str, Any]:
-    """Persist AI Reviewer provider settings to ~/.agy_thought_drift/config.json."""
+    """Persist AI Reviewer provider settings to ~/.agy-thought-drift/config.json."""
     cur = load_reviewer_config()
     eff_provider = (provider or cur["provider"]).strip().lower()
     if eff_provider not in ("auto", "ollama", "huggingface", "off"):
         eff_provider = "auto"
     updated = {
         "provider": eff_provider,
-        "ollama_url": (ollama_url or cur["ollama_url"] or DEFAULT_OLLAMA_URL).strip().rstrip("/"),
+        "ollama_url": normalize_http_url(ollama_url or cur["ollama_url"], DEFAULT_OLLAMA_URL),
         "ollama_model": (ollama_model if ollama_model is not None else cur["ollama_model"]).strip(),
         "hf_model": (hf_model or cur["hf_model"] or DEFAULT_HF_MODEL).strip(),
         "hf_base_url": (hf_base_url or cur["hf_base_url"] or DEFAULT_HF_BASE_URL).strip(),
@@ -535,7 +544,7 @@ def save_reviewer_config(
 
 def probe_ollama(base_url: str = DEFAULT_OLLAMA_URL, timeout: float = 1.5) -> dict[str, Any]:
     """Check if local Ollama daemon is reachable and list pulled models."""
-    url = (base_url or DEFAULT_OLLAMA_URL).strip().rstrip("/")
+    url = normalize_http_url(base_url, DEFAULT_OLLAMA_URL)
     try:
         req = urllib.request.Request(f"{url}/api/tags", method="GET")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -575,7 +584,7 @@ def _call_ollama_judge(
     timeout: float = 30.0,
 ) -> tuple[str, str]:
     """Call local Ollama /api/chat in strict JSON mode (zero external API keys)."""
-    url = f"{base_url.rstrip('/')}/api/chat"
+    url = f"{normalize_http_url(base_url, DEFAULT_OLLAMA_URL)}/api/chat"
     body = json.dumps(
         {
             "model": model_name,

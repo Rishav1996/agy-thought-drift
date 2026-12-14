@@ -1926,8 +1926,9 @@
         }
       }
 
-      function rpcRequest(method, params) {
+      function rpcRequest(method, params, timeoutMs) {
         const id = state.nextId++;
+        const effTimeout = timeoutMs || ((params && params.name === "evaluate_turn_with_llm") ? 35000 : 15000);
         return new Promise((resolve, reject) => {
           state.pending.set(id, { resolve, reject });
           postRpc({ jsonrpc: "2.0", id, method, params: params || {} });
@@ -1936,7 +1937,7 @@
               state.pending.delete(id);
               reject(new Error(`Timeout waiting for ${method}`));
             }
-          }, 15000);
+          }, effTimeout);
         });
       }
 
@@ -1980,6 +1981,7 @@
       }
 
       window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
         const msg = event.data;
         if (!msg || typeof msg !== "object") return;
         if (msg.method === "ping" && msg.id !== undefined) {
@@ -1991,6 +1993,13 @@
           state.pending.delete(msg.id);
           if (msg.error) reject(new Error(msg.error.message || "RPC error"));
           else resolve(msg.result);
+          return;
+        }
+        if (msg.method === "ui/notifications/tool-cancelled") {
+          if (!state.report) {
+            els.emptyState.style.display = "block";
+            els.emptyState.textContent = "Tool call cancelled — press Refresh to reload Thought Drift telemetry.";
+          }
           return;
         }
         if (msg.method === "ui/notifications/tool-input") {
@@ -4654,7 +4663,7 @@
         }
         try {
           const res = await rpcRequest("ui/initialize", {
-            appInfo: { name: "Thought Drift", version: "3.6.0" },
+            appInfo: { name: "Thought Drift", version: "3.9.0" },
             appCapabilities: {},
             protocolVersion: "2026-01-26",
           });

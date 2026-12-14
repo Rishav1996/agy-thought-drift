@@ -232,7 +232,7 @@ def _audit_requirement_citations(
                 if cf.rsplit("/", 1)[-1] not in accessed_bases
                 and not any(cf in ap or ap.endswith(cf) for ap in accessed_norm)
             ]
-            if phantom_files and (n_steps > 0 or cf_not_purely_textual(phantom_files, req_bases)):
+            if phantom_files:
                 reasons.append(f"cited file(s) {phantom_files} never accessed in tool trace")
 
         if reasons and verdict == "fulfilled":
@@ -257,9 +257,8 @@ def _audit_requirement_citations(
     return audited_reqs, citation_discrepancies
 
 
-def cf_not_purely_textual(phantom_files: list[str], req_bases: set[str]) -> bool:
-    """Any file cited as fulfilled evidence when never accessed by a tool is unsubstantiated."""
-    return bool(phantom_files)
+def _audit_requirement_citations_noop_placeholder() -> None:
+    pass
 
 
 def cross_verify_judgment(

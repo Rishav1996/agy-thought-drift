@@ -2,6 +2,18 @@
 
 All notable changes to **agy-thought-drift (Thought Drift Inspector)** are documented in this file.
 
+## [3.9.0] — 2026-12-14
+### Fixed
+- `get_unjudged_turns` and `evaluate_turn_with_llm` (`prompt_ready`) now include the full judge prompt and ground-truth JSON in `TextContent` so the `drift-judge` subagent can read it.
+- MCP Python SDK v2 compatibility: falls back to `mcp.server.mcpserver.MCPServer` when `mcp.server.fastmcp` is unavailable.
+- Hooks now run via `python -m agy_thought_drift.hook` (works from any workspace); unjudged-turn detection excludes turns already scored by an LLM and debounces on count.
+- Ollama URLs without a scheme (e.g. `127.0.0.1:11434`) are normalized to `http://`; config path unified to `~/.agy-thought-drift/config.json` with legacy fallback.
+- Explicit `turn_index` that does not exist now returns an error instead of silently overwriting the latest turn.
+- `ruptures.Pelt` turning points now drive `changepoint_detected` in per-turn plain summaries (all 3 lenses).
+- UI: verifies `postMessage` source, 35s timeout for LLM judge calls, handles `tool-cancelled`, updated app version.
+### Changed
+- Added stdlib-only `common.py` shared by hook, DB, and server so `project_id` derivation never drifts.
+
 ## [3.8.0] — 2026-12-14
 ### Changed
 - **Pure `ruptures.Pelt` Change-Point Engine:** Removed online BOCPD (`OnlineBOCPD`, `BOCPDAlert`, `bocpd_state`, `stream_bocpd_state`, and all `bocpd_*` pipeline/UI fields) and standardized all regime segmentation and cumulative growth-spike detection on `ruptures.Pelt` while preserving 100% SHA-256 Merkle & legacy SQLite compatibility.

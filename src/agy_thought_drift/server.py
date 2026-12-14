@@ -10,7 +10,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import FastMCP
+except ImportError:  # MCP Python SDK v2.0+
+    from mcp.server.mcpserver import MCPServer as FastMCP
 from mcp.types import CallToolResult, TextContent
 
 from . import __version__
@@ -823,6 +826,9 @@ def _enrich_turn_for_ui(
     prev_prompt_ema: float | None = None,
     prev_align_ema: float | None = None,
     anchor_scorer: Any | None = None,
+    cp_taus: set[int] | None = None,
+    prompt_cp_taus: set[int] | None = None,
+    align_cp_taus: set[int] | None = None,
 ) -> dict[str, Any]:
     """Ensure every turn (including legacy v2 DB rows) has 3-lens assessments, whitened_z, and plain_summary."""
     z_ling = np.asarray(turn["z_ling"], dtype=np.float64)
@@ -870,12 +876,15 @@ def _enrich_turn_for_ui(
     eff_s_ling = float(math_bd.get("s_ling", turn.get("linguistic_drift", 0.0)))
     eff_s_act = float(math_bd.get("s_act", turn.get("structural_action_drift", 0.0)))
     eff_disc = float(math_bd.get("delta_disc", turn.get("cross_modal_discordance", 0.0)))
+    t_idx_int = int(turn.get("turn_index", 1))
+    is_suppressed = fb_label in ("new_baseline", "fp", "accept")
+    t_cp_hit = (not is_suppressed) and bool(cp_taus and t_idx_int in cp_taus)
     plain_summary = build_plain_summary(
         unified_drift=eff_drift,
         s_ling=eff_s_ling,
         s_act=eff_s_act,
         discordance=eff_disc,
-        changepoint_detected=False,
+        changepoint_detected=t_cp_hit,
         turn_index=int(turn.get("turn_index", 1)),
         top_signals=all_sigs[:3] if all_sigs else (turn.get("top_signals") or []),
         recommended_rewind_turn=recommended_rewind_turn,
@@ -987,19 +996,21 @@ def _enrich_turn_for_ui(
     p_raw_values = [round(float(p_by_name[f]["raw_value"]), 3) if f in p_by_name else 0.0 for f in PROMPT_FEATURE_NAMES]
     a_raw_values = [round(float(a_by_name[f]["raw_value"]), 3) if f in a_by_name else 0.0 for f in ALIGNMENT_FEATURE_NAMES]
     p_expected_flags = [bool(p_by_name[f].get("task_expected", False)) if f in p_by_name else False for f in PROMPT_FEATURE_NAMES]
+    p_cp_hit = (not is_suppressed) and bool(prompt_cp_taus and t_idx_int in prompt_cp_taus)
+    a_cp_hit = (not is_suppressed) and bool(align_cp_taus and t_idx_int in align_cp_taus)
     p_plain = build_prompt_plain_summary(
         prompt_score=p_eff_score,
         shift_type=p_rescored["prompt_shift_type"],
-        turn_index=int(turn.get("turn_index", 1)),
+        turn_index=t_idx_int,
         top_signals=p_sigs[:3],
-        changepoint_detected=False,
+        changepoint_detected=p_cp_hit,
         llm_fusion=p_fusion,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_eff_score,
-        turn_index=int(turn.get("turn_index", 1)),
+        turn_index=t_idx_int,
         top_signals=a_sigs[:3],
-        changepoint_detected=False,
+        changepoint_detected=a_cp_hit,
         readonly_violation=bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
     )
@@ -1360,6 +1371,10 @@ def build_dashboard_payload(
     sig_weights = store.get_signal_weights(eff_proj)
     anchor_scorer = _get_anchor_scorer()
 
+    cp_taus = {int(c.turn_tau) for c in cp_report.change_points}
+    p_cp_taus = {int(c.turn_tau) for c in cp_prompt_report.change_points}
+    a_cp_taus = {int(c.turn_tau) for c in cp_align_report.change_points}
+
     target_idx_hint = int(selected_turn_index) if selected_turn_index is not None else int(turns[-1]["turn_index"])
     compact_turns: list[dict[str, Any]] = []
     for idx, t in enumerate(turns):
@@ -1384,6 +1399,9 @@ def build_dashboard_payload(
                 prev_prompt_ema=prev_p_ema,
                 prev_align_ema=prev_a_ema,
                 anchor_scorer=anchor_scorer,
+                cp_taus=cp_taus,
+                prompt_cp_taus=p_cp_taus,
+                align_cp_taus=a_cp_taus,
             )
         )
 
@@ -1818,12 +1836,18 @@ def check_project_drift(
     sig_weights = store.get_signal_weights(eff_proj)
     anchor_scorer = _get_anchor_scorer()
     stored_cps = store.get_project_changepoints(eff_proj, limit=20, chat_id=eff_chat, drift_kind="thought")
-    target_pos = len(turns) - 1
     if turn_index is not None:
-        for idx, t in enumerate(turns):
-            if int(t["turn_index"]) == int(turn_index):
-                target_pos = idx
-                break
+        matched_pos = next((idx for idx, t in enumerate(turns) if int(t["turn_index"]) == int(turn_index)), None)
+        if matched_pos is None:
+            msg = f"Turn {turn_index} not found in {eff_proj}/{eff_chat}."
+            return CallToolResult(
+                isError=True,
+                content=[TextContent(type="text", text=msg)],
+                structuredContent={"status": "error", "message": msg},
+            )
+        target_pos = matched_pos
+    else:
+        target_pos = len(turns) - 1
 
     journey_turns: list[dict[str, Any]] = []
     for idx, t in enumerate(turns):
@@ -2519,22 +2543,28 @@ def get_unjudged_turns(
             }
         )
 
-    text = (
+    summary_text = (
         f"Found {len(items)} turn(s) ready for `drift-judge` JSON extraction in {eff_proj}/{eff_chat}."
         if items
         else f"All {len(turns)} turn(s) in {eff_proj}/{eff_chat} are already Subagent/LLM-Judge verified."
     )
+    payload_sc = {
+        "status": "ready",
+        "project_id": eff_proj,
+        "chat_id": eff_chat,
+        "total_turns": len(turns),
+        "unjudged_count": len(items),
+        "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+        "turns": items,
+    }
+    text = (
+        f"{summary_text}\n\n{json.dumps(payload_sc, ensure_ascii=False)}"
+        if items
+        else summary_text
+    )
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
-        structuredContent={
-            "status": "ready",
-            "project_id": eff_proj,
-            "chat_id": eff_chat,
-            "total_turns": len(turns),
-            "unjudged_count": len(items),
-            "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
-            "turns": items,
-        },
+        structuredContent=payload_sc,
     )
 
 
@@ -2582,12 +2612,18 @@ def submit_turn_judgment(
     if extractor_id and not parsed.transparency.extractor_id:
         parsed.transparency.extractor_id = extractor_id
 
-    target_pos = len(turns) - 1
     if turn_index is not None:
-        for idx, t in enumerate(turns):
-            if int(t["turn_index"]) == int(turn_index):
-                target_pos = idx
-                break
+        matched_pos = next((idx for idx, t in enumerate(turns) if int(t["turn_index"]) == int(turn_index)), None)
+        if matched_pos is None:
+            msg = f"Turn {turn_index} not found in {eff_proj}/{eff_chat}."
+            return CallToolResult(
+                isError=True,
+                content=[TextContent(type="text", text=msg)],
+                structuredContent={"status": "error", "message": msg},
+            )
+        target_pos = matched_pos
+    else:
+        target_pos = len(turns) - 1
     ctx = _build_turn_judge_context(turns, target_pos, anchor_scorer=_get_anchor_scorer())
     applied = _persist_cross_verified_judgment(
         store=store,
@@ -2647,12 +2683,18 @@ def evaluate_turn_with_llm(
             structuredContent={"status": "error", "message": msg},
         )
 
-    target_pos = len(turns) - 1
     if turn_index is not None:
-        for idx, t in enumerate(turns):
-            if int(t["turn_index"]) == int(turn_index):
-                target_pos = idx
-                break
+        matched_pos = next((idx for idx, t in enumerate(turns) if int(t["turn_index"]) == int(turn_index)), None)
+        if matched_pos is None:
+            msg = f"Turn {turn_index} not found in {eff_proj}/{eff_chat}."
+            return CallToolResult(
+                isError=True,
+                content=[TextContent(type="text", text=msg)],
+                structuredContent={"status": "error", "message": msg},
+            )
+        target_pos = matched_pos
+    else:
+        target_pos = len(turns) - 1
     ctx = _build_turn_judge_context(turns, target_pos, anchor_scorer=_get_anchor_scorer())
     target = ctx["target"]
     t_idx = ctx["turn_index"]
@@ -2688,29 +2730,31 @@ def evaluate_turn_with_llm(
 
     if parsed_payload is None:
         cfg = load_reviewer_config()
+        prompt_sc = {
+            "status": "prompt_ready",
+            "provider_configured": False,
+            "reviewer_config": cfg,
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            "turn_index": t_idx,
+            "prompt_stat_score": float(target.get("prompt_stat_score", 0.0)),
+            "align_stat_score": float(target.get("align_stat_score", 0.0)),
+            "ground_truth_facts": ctx["ground_truth"]["observable_facts"],
+            "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
+            "judge_user_prompt": user_prompt,
+        }
         return CallToolResult(
             content=[
                 TextContent(
                     type="text",
                     text=(
                         f"AI Reviewer is not connected yet (mode: {cfg['provider']}). "
-                        "Invoke `drift-judge` subagent in chat or open Setup to connect local Ollama / Hugging Face."
+                        "Invoke `drift-judge` subagent in chat or open Setup to connect local Ollama / Hugging Face.\n\n"
+                        f"{json.dumps(prompt_sc, ensure_ascii=False)}"
                     ),
                 )
             ],
-            structuredContent={
-                "status": "prompt_ready",
-                "provider_configured": False,
-                "reviewer_config": cfg,
-                "project_id": eff_proj,
-                "chat_id": eff_chat,
-                "turn_index": t_idx,
-                "prompt_stat_score": float(target.get("prompt_stat_score", 0.0)),
-                "align_stat_score": float(target.get("align_stat_score", 0.0)),
-                "ground_truth_facts": ctx["ground_truth"]["observable_facts"],
-                "judge_system_prompt": LLM_JUDGE_SYSTEM_PROMPT,
-                "judge_user_prompt": user_prompt,
-            },
+            structuredContent=prompt_sc,
         )
 
     applied = _persist_cross_verified_judgment(
@@ -3273,7 +3317,7 @@ def build_plugin_setup_status(store: TelemetryStore) -> dict[str, Any]:
     ollama = probe_ollama(cfg["ollama_url"], timeout=1.5)
     hf_token_set = bool((os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACEHUB_API_TOKEN") or "").strip())
 
-    ollama_status = "pass" if (ollama["running"] and ollama["models"]) else ("warn" if ollama["running"] else "warn")
+    ollama_status = "pass" if (ollama["running"] and ollama["models"]) else "warn"
     ollama_detail = (
         f"Running at {ollama['base_url']} with {len(ollama['models'])} local model(s)."
         if (ollama["running"] and ollama["models"])
@@ -3354,6 +3398,7 @@ def build_plugin_setup_status(store: TelemetryStore) -> dict[str, Any]:
         "Run 5 live pre-flight checks (Python dependencies, SQLite v3 telemetry DB, MCP server version, "
         "local Ollama daemon & installed models, and Hugging Face token) so the plugin has zero blockers."
     ),
+    meta=APP_VISIBLE_META,
 )
 def check_plugin_setup() -> CallToolResult:
     store = _get_store()
@@ -3375,8 +3420,9 @@ def check_plugin_setup() -> CallToolResult:
     title="Configure AI Reviewer (Ollama / Hugging Face / Off)",
     description=(
         "Persist the preferred AI Reviewer backend (auto, ollama, huggingface, or off) and model name "
-        "to ~/.agy_thought_drift/config.json and return updated pre-flight status."
+        "to ~/.agy-thought-drift/config.json and return updated pre-flight status."
     ),
+    meta=APP_VISIBLE_META,
 )
 def configure_llm_reviewer(
     provider: str = "auto",

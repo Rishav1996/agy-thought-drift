@@ -4,7 +4,7 @@
 
 # agy-thought-drift (Thought Drift Inspector)
 
-![Version](https://img.shields.io/badge/version-3.8.0-2563EB)
+![Version](https://img.shields.io/badge/version-3.9.0-2563EB)
 ![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
 ![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
 
@@ -21,7 +21,7 @@
 - **Pure `ruptures.Pelt` Change-Point Engine:** Exact multivariate regime segmentation (`OfflinePELTSegmenter` with `rbf` / `l2` kernels) and cumulative moving-average growth-spike detection (`analyze_cumulative_growth_series`).
 - **Markov Chain & Cross-Chat Causal Root-Cause Engine:** 5-state Workflow Markov Chain (`EXPLORE` / `EDIT` / `VERIFY` / `ERROR` / `REASON`), 3-state Latent Regime HMM (Viterbi decoding) for silent onset detection, Cross-Chat Linear CKA, and Old-Memory Echo Guard.
 - **Transparent Subagent Judge (`drift-judge`) & Ground-Truth Cross-Verification:** Extracts structured JSON scores with explicit `judge_plan` and `judge_thought`, clamping any hallucinated claims against deterministic tool-trace facts.
-- **Tamper-Evident SHA-256 Merkle Telemetry:** Every turn is hash-chained in local SQLite (`.agy/telemetry/thought_drift.db`) with Nautilus Compass multiplicative feedback reweighting.
+- **Tamper-Evident SHA-256 Merkle Telemetry:** Every turn is hash-chained in local SQLite (`~/.agy-thought-drift/telemetry.db`) with Nautilus Compass multiplicative feedback reweighting.
 
 ---
 
@@ -126,7 +126,7 @@ If you use `agy-thought-drift` in research or agent telemetry workflows, please 
 @software{saigal2026agythoughtdrift,
   author  = {Saigal, Rishav},
   title   = {agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity},
-  version = {3.8.0},
+  version = {3.9.0},
   year    = {2026},
   url     = {https://github.com/Rishav1996/agy-thought-drift}
 }

@@ -1,49 +1,48 @@
-"""agy-thought-drift: Research-grounded Tri-Modal Drift (Thought 34D + Prompt 16D + Prompt-vs-Task 14D + LLM Judge)."""
+"""agy-thought-drift: Research-grounded Tri-Modal Drift (Thought 34D + Prompt 16D + Prompt-vs-Task 14D + LLM Judge).
 
-from .alignment_drift import (
-    ALIGNMENT_FEATURE_NAMES,
-    PromptTaskAlignmentExtractor,
-    PromptTaskAlignmentScorer,
-)
-from .anchors import ContrastiveAnchorScorer
-from .changepoint import OfflinePELTSegmenter
-from .db import TelemetryStore
-from .extractors import (
-    ACTION_FEATURE_NAMES,
-    ALL_FEATURE_NAMES,
-    LINGUISTIC_FEATURE_NAMES,
-    LinguisticExtractor,
-    StructuralActionExtractor,
-)
-from .fusion import UnifiedProjectDriftScorer
-from .ground_truth import compute_turn_ground_truth, cross_verify_judgment
-from .markov_causal import analyze_markov_and_causality
-from .prompt_drift import (
-    PROMPT_FEATURE_NAMES,
-    PromptDriftScorer,
-    PromptExtractor,
-)
+Public names are resolved lazily (PEP 562) so lightweight entry points such as
+`python -m agy_thought_drift.hook` never import NumPy / SciPy / scikit-learn.
+"""
 
-__version__ = "3.8.0"
+from __future__ import annotations
 
-__all__ = [
-    "__version__",
-    "ACTION_FEATURE_NAMES",
-    "ALIGNMENT_FEATURE_NAMES",
-    "ALL_FEATURE_NAMES",
-    "LINGUISTIC_FEATURE_NAMES",
-    "PROMPT_FEATURE_NAMES",
-    "ContrastiveAnchorScorer",
-    "LinguisticExtractor",
-    "OfflinePELTSegmenter",
-    "PromptDriftScorer",
-    "PromptExtractor",
-    "PromptTaskAlignmentExtractor",
-    "analyze_markov_and_causality",
-    "compute_turn_ground_truth",
-    "cross_verify_judgment",
-    "PromptTaskAlignmentScorer",
-    "StructuralActionExtractor",
-    "TelemetryStore",
-    "UnifiedProjectDriftScorer",
-]
+import importlib
+from typing import Any
+
+__version__ = "3.9.0"
+
+_LAZY_EXPORTS: dict[str, str] = {
+    "ALIGNMENT_FEATURE_NAMES": ".alignment_drift",
+    "PromptTaskAlignmentExtractor": ".alignment_drift",
+    "PromptTaskAlignmentScorer": ".alignment_drift",
+    "ContrastiveAnchorScorer": ".anchors",
+    "OfflinePELTSegmenter": ".changepoint",
+    "TelemetryStore": ".db",
+    "ACTION_FEATURE_NAMES": ".extractors",
+    "ALL_FEATURE_NAMES": ".extractors",
+    "LINGUISTIC_FEATURE_NAMES": ".extractors",
+    "LinguisticExtractor": ".extractors",
+    "StructuralActionExtractor": ".extractors",
+    "UnifiedProjectDriftScorer": ".fusion",
+    "compute_turn_ground_truth": ".ground_truth",
+    "cross_verify_judgment": ".ground_truth",
+    "analyze_markov_and_causality": ".markov_causal",
+    "PROMPT_FEATURE_NAMES": ".prompt_drift",
+    "PromptDriftScorer": ".prompt_drift",
+    "PromptExtractor": ".prompt_drift",
+}
+
+__all__ = ["__version__", *sorted(_LAZY_EXPORTS)]
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(target, __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(list(globals()) + list(_LAZY_EXPORTS))

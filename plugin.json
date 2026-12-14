@@ -1,7 +1,7 @@
 {
   "name": "agy-thought-drift",
   "displayName": "Thought Drift Inspector",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "logo": "assets/logo.png",
   "description": "Research-grounded Antigravity plugin with transparent Subagent LLM-as-a-Judge JSON extraction (drift-judge) & Ground-Truth Cross-Verification across Planner Thought (34D), User Prompt (16D), and Prompt-vs-Task Execution Fidelity (14D + Beta-precision fusion), ruptures PELT change-point detection, and SHA-256 Merkle telemetry.",
   "author": {

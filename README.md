@@ -4,7 +4,7 @@
 
 # agy-thought-drift (Thought Drift Inspector)
 
-![Version](https://img.shields.io/badge/version-3.9.0-2563EB)
+![Version](https://img.shields.io/badge/version-3.9.1-2563EB)
 ![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
 ![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
 
@@ -126,7 +126,7 @@ If you use `agy-thought-drift` in research or agent telemetry workflows, please 
 @software{saigal2026agythoughtdrift,
   author  = {Saigal, Rishav},
   title   = {agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity},
-  version = {3.9.0},
+  version = {3.9.1},
   year    = {2026},
   url     = {https://github.com/Rishav1996/agy-thought-drift}
 }

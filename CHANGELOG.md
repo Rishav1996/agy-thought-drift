@@ -2,6 +2,10 @@
 
 All notable changes to **agy-thought-drift (Thought Drift Inspector)** are documented in this file.
 
+## [3.9.1] — 2026-12-14
+### Changed
+- Release `v3.9.1` to trigger Zenodo DOI minting with updated `CITATION.cff` metadata.
+
 ## [3.9.0] — 2026-12-14
 ### Fixed
 - `get_unjudged_turns` and `evaluate_turn_with_llm` (`prompt_ready`) now include the full judge prompt and ground-truth JSON in `TextContent` so the `drift-judge` subagent can read it.

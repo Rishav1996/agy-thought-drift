@@ -20,8 +20,10 @@ Plain-English drift check and guided recovery. Runs locally with no external API
 - `apply_drift_recovery(project_id, chat_id, mode, pivot_turn, scope, new_goal_note, workspace_path)`: `recover_to_initial`, `adopt_new_baseline` or `eradicate_old_knowledge`.
 - `get_pretask_briefing(project_id, workspace_path)`: watch signals from earlier chats.
 - `mark_turn_feedback(project_id, chat_id, turn_index, label, note)`: `tp` = it drifted, `fp` = it was fine.
-- `analyze_session_changepoints(project_id, chat_id, model, penalty, workspace_path, drift_kind)`: find turning points.
+- `analyze_session_changepoints(project_id, chat_id, model, penalty, workspace_path, drift_kind)`: find turning points (`ruptures.Pelt`).
 - `log_thought_turn(...)`: manually log and score one turn.
+- `check_plugin_setup()`: run installation & pre-flight checks.
+- `configure_llm_reviewer(provider, ollama_model, ollama_url, hf_model)`: configure optional Ollama / Hugging Face reviewer.
 
 ## Workflow
 

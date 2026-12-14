@@ -20,11 +20,11 @@ Unless the user explicitly asks for equations or "Math Deep-Dive", deliver a cal
 
 - **Tri-Drift Snapshot:** Summarize Planner Behavior (`plain_summary`), User Prompt Evolution (`prompt_drift.plain_summary`), and Prompt-vs-Task Execution Fidelity (`alignment_drift.plain_summary`).
 - **The Thought Story (`structuredContent.thought_journey` & `markov_causal`):**
-  1. **Initial Thought:** Where the task/session started (`thought_journey.task_start` / `thought_journey.session_start`).
-  2. **Silent Onset & Root Cause (`markov_causal.onset_turn`, `primary_cause_label`, `memory_echo`):** Mention where deviation quietly started (`t0`), whether an Old-Memory Echo or Cross-Chat carry-over was detected, and how much drift fixing `t0` saves (`counterfactual_saved_pct`).
-  3. **Turning Point (if detected):** Mention `thought_journey.turning_point` if present.
-  4. **What It Concluded:** What the AI concluded at the inspected turn (`thought_journey.conclusion.thought_excerpt` and `tool_summary`).
-  5. **Why:** `thought_journey.why_shifted.summary`.
+  - **Initial Thought:** Where the task/session started (`thought_journey.task_start` / `thought_journey.session_start`).
+  - **Silent Onset & Root Cause (`markov_causal.onset_turn`, `primary_cause_label`, `memory_echo`):** Mention where deviation quietly started (`t0`), whether an Old-Memory Echo or Cross-Chat carry-over was detected, and how much drift fixing `t0` saves (`counterfactual_saved_pct`).
+  - **Turning Point (if detected):** Mention `thought_journey.turning_point` if present.
+  - **What It Concluded:** What the AI concluded at the inspected turn (`thought_journey.conclusion.thought_excerpt` and `tool_summary`).
+  - **Why:** `thought_journey.why_shifted.summary`.
 
 1. **Step 1 — Where things stand & whether the shift was needed:** Plain verdict using `plain_summary.task_type_label` and `plain_summary.necessity_reason`.
 2. **Step 2 — Why it was flagged:** Top human behaviors observed across `plain_summary.plain_causes`, `prompt_drift.plain_summary.plain_causes`, and `alignment_drift.plain_summary.plain_causes` (plain sentences without sigma numbers).
@@ -39,4 +39,5 @@ Walk step-by-step through the equations using exact live values from `math_break
 2. **Stage 2 — Ground-Level Sample Variance & Shrinkage:** Empirical $S = \frac{1}{N}\sum \tilde{x}\tilde{x}^\top$, $\hat{\Sigma}_{\text{LW}} = (1-\delta^*)S + \delta^* m I$, cold-start blend $\gamma = \min(1, N/35)$, and $\chi^2$ score calibration.
 3. **Stage 3 — Fusion & Defect Risk:** Thought Noisy-OR + Discordance $D_{\text{proj}}(t)$, Prompt score $S_{P,\text{stat}}$, and One-Sided Alignment + Hard Defect Risk $S_{\text{align, stat}}$.
 4. **Stage 4 — AI Reviewer (LLM Judge) & Confidence-Weighted Fusion:** Exact checklist loss $L_{\text{req}}$, checklist variance $\sigma_{\text{req}}^2$, Beta variances ($\sigma_{\text{stat}}^2, \sigma_{\text{llm}}^2$), inverse-variance weights ($w_{\text{stat}}, w_{\text{llm}}$), fused $\sigma_{\text{fused}}^2$, and $95\%$ CI.
-5. **Stage 5 — Whitened $100\%$ Variance Accounting, Timeline Split (`ruptures.Pelt`), Cross-Chat CKA & Tamper-Proof SHA-256 Merkle Chain.**
+5. **Stage 5 — Whitened $100\%$ Variance Accounting, Timeline Split (`ruptures.Pelt` & Cumulative Growth Spikes), Cross-Chat CKA & Tamper-Proof SHA-256 Merkle Chain.**
+6. **Stage 6 — Markov Chain & Causal Root-Cause (`markov_causal.quick_trace_step`):** 5-state Workflow Markov Chain, 3-state Latent Regime HMM (Viterbi silent onset), Old-Memory Echo Guard, and counterfactual drift saved.

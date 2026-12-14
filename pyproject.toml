@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "agy-thought-drift"
 version = "3.8.0"
 description = "Research-grounded Antigravity plugin and MCP server for Tri-Modal Drift scoring (34D Thought, 16D Prompt, 14D Prompt-vs-Task + LLM Judge), Linear CKA, and offline ruptures PELT change-point detection."
+readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 authors = [
@@ -23,6 +24,12 @@ dependencies = [
 [project.optional-dependencies]
 embeddings = ["sentence-transformers>=3.0"]
 dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/Rishav1996/agy-thought-drift"
+Repository = "https://github.com/Rishav1996/agy-thought-drift"
+Issues = "https://github.com/Rishav1996/agy-thought-drift/issues"
+Changelog = "https://github.com/Rishav1996/agy-thought-drift/blob/main/CHANGELOG.md"
 
 [project.scripts]
 agy-thought-drift = "agy_thought_drift.server:main"

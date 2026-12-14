@@ -5,7 +5,7 @@ authors:
     given-names: "Rishav"
     orcid: "https://orcid.org/0009-0005-5548-3016"
 title: "agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity"
-abstract: "agy-thought-drift is a local Antigravity plugin and MCP App that quantifies behavioral and reasoning drift across coding-agent turns in three lenses (34D planner thought, 16D user prompt, 14D prompt-vs-task), with subagent LLM-as-a-judge scores cross-verified against the real tool trace, using 22 Persona DNA linguistic signals and 12 Behavioral Consistency Metric (BCM) structural action signals, Ledoit-Wolf shrinkage covariance, cross-modal Noisy-OR discordance fusion, task-intelligent necessity gating, offline ruptures PELT change-point detection, Linear CKA cross-chat trajectory comparison, and SHA-256 Merkle hash-chained SQLite telemetry."
+abstract: "agy-thought-drift is a local Antigravity plugin and MCP App that quantifies behavioral and reasoning drift across coding-agent turns in three lenses (34D planner thought, 16D user prompt, 14D prompt-vs-task), with subagent LLM-as-a-judge scores cross-verified against the real tool trace, using 22 Persona DNA linguistic signals and 12 Behavioral Consistency Metric (BCM) structural action signals, Ledoit-Wolf shrinkage covariance, cross-modal Noisy-OR discordance fusion, task-intelligent necessity gating, offline ruptures PELT change-point & cumulative growth-spike detection, Markov chain & cross-chat causal root-cause inference, Linear CKA cross-chat trajectory comparison, and SHA-256 Merkle hash-chained SQLite telemetry."
 version: 3.8.0
 date-released: 2026-12-14
 url: "https://github.com/Rishav1996/agy-thought-drift"
@@ -22,6 +22,9 @@ keywords:
   - linear-cka
   - persona-dna
   - behavioral-consistency
+  - markov-chain
+  - causal-inference
+  - llm-as-a-judge
 license: Apache-2.0
 references:
   - type: software
@@ -32,6 +35,19 @@ references:
         orcid: "https://orcid.org/0009-0005-5548-3016"
     doi: "10.5281/zenodo.20032071"
     year: 2026
+  - type: article
+    title: "Selective review of offline change point detection methods"
+    authors:
+      - family-names: "Truong"
+        given-names: "Charles"
+      - family-names: "Oudre"
+        given-names: "Laurent"
+      - family-names: "Vayatis"
+        given-names: "Nicolas"
+    journal: "Signal Processing"
+    volume: 167
+    year: 2020
+    doi: "10.1016/j.sigpro.2019.107299"
   - type: article
     title: "Optimal Detection of Changepoints with a Linear Computational Cost"
     authors:

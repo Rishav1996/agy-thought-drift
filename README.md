@@ -1,38 +1,145 @@
 <p align="left">
-  <img src="assets/logo.png" width="56" alt="Thought Drift Inspector Logo" />
+  <img src="assets/logo.png" width="64" alt="Thought Drift Inspector Logo" />
 </p>
 
 # agy-thought-drift (Thought Drift Inspector)
 
-An Antigravity plugin that tells you whether your AI coding agent is still on your goal or drifting off track. It runs locally and needs no API key.
+![Version](https://img.shields.io/badge/version-3.8.0-2563EB)
+![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
+![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
 
-It checks three things on every turn:
-- **Planner Thought:** is the agent's reasoning and tool use staying consistent?
-- **User Prompt:** how your own requests change over a session.
-- **Prompt vs Task:** did the agent actually do what you asked?
+**Thought Drift Inspector** (`agy-thought-drift`) is a local-first Google Antigravity plugin and MCP App that detects when your AI coding agent is staying on your goal or drifting off track. It runs locally with zero required external API keys and verifies every score against real tool execution.
 
-## Install
+---
 
+## Core Capabilities
+
+- **Tri-Modal Drift Scoring:**
+  - **Planner Thought (34D):** 22 Persona DNA linguistic signals + 12 Behavioral Consistency Metric (BCM) structural action signals, scored via Ledoit-Wolf shrinkage covariance, $\chi^2$ calibration, cross-modal Noisy-OR discordance fusion, and task-intelligent necessity gating.
+  - **User Prompt (16D):** Tracks how user instructions evolve (continuation, refinement, intentional pivot, scope creep, constraint reversal, corrective friction).
+  - **Prompt vs. Task (14D + LLM Judge):** Measures execution fidelity between what was asked and what tools/files were actually touched, with Beta-precision variance fusion.
+- **Pure `ruptures.Pelt` Change-Point Engine:** Exact multivariate regime segmentation (`OfflinePELTSegmenter` with `rbf` / `l2` kernels) and cumulative moving-average growth-spike detection (`analyze_cumulative_growth_series`).
+- **Markov Chain & Cross-Chat Causal Root-Cause Engine:** 5-state Workflow Markov Chain (`EXPLORE` / `EDIT` / `VERIFY` / `ERROR` / `REASON`), 3-state Latent Regime HMM (Viterbi decoding) for silent onset detection, Cross-Chat Linear CKA, and Old-Memory Echo Guard.
+- **Transparent Subagent Judge (`drift-judge`) & Ground-Truth Cross-Verification:** Extracts structured JSON scores with explicit `judge_plan` and `judge_thought`, clamping any hallucinated claims against deterministic tool-trace facts.
+- **Tamper-Evident SHA-256 Merkle Telemetry:** Every turn is hash-chained in local SQLite (`.agy/telemetry/thought_drift.db`) with Nautilus Compass multiplicative feedback reweighting.
+
+---
+
+## Interactive Dashboard (4 Chapters + Setup)
+
+Open the side panel anytime via `/inspect-drift` or `view_drift_dashboard`:
+
+1. **Story:** Hero verdict, guided recovery (`Bring AI back to original goal`, `Keep history as archive`, `Erase old knowledge completely`), Cross-Chat & Old-Memory Lineage, 3-Act Storyboard (`Start` → `Turning Point` → `Conclusion`), and Conversation Horizon with **`ruptures.Pelt` regime bands**, **cumulative growth trend & spike markers**, and **3-Lens Health Pulse**.
+2. **Causes:** Causal Root-Cause Chain (`This Conversation` vs. `Cross-Chat & Old Memory`), Workflow Markov Transition Matrix, Words vs. Actions balance, Habit Balance Radar, Top 5 Shifted Habits, and `Yes, it drifted` / `No, this was fine` feedback.
+3. **Inspect:** Structured 3-Part Turn Story Reader (`User Ask`, `AI Reasoning`, `Executed Tools`), Session Timeline with **`ruptures.Pelt` Regime Summary Strip**, 8 Habit Families variance share, and all 34D / 16D / 14D signals.
+4. **Proof:** Score Decomposition Waterfall, Audit Trust Strip, **3-Tab Judge Transparency Drawer** (`Plan & Thought`, `Extraction Prompt`, `Extracted JSON`) + Ground-Truth Cross-Verification table, and 6-stage Plain-English / Math walkthrough.
+5. **Setup:** Pre-flight installation check and optional local **Ollama** or **Hugging Face** AI reviewer configuration.
+
+Includes **floating interactive chart tooltips**, a **tick-annotated turn scrubber**, and **keyboard shortcuts** (`←`/`→` for turns, `1`–`4` for chapters).
+
+---
+
+## Installation
+
+### macOS / Linux
 ```bash
 git clone https://github.com/Rishav1996/agy-thought-drift.git ~/.gemini/config/plugins/agy-thought-drift
 python -m pip install -e ~/.gemini/config/plugins/agy-thought-drift
 ```
 
-On Windows PowerShell, use `"$env:USERPROFILE\.gemini\config\plugins\agy-thought-drift"` as the path. Then enable **Thought Drift Inspector** in Antigravity's Plugins Manager.
+### Windows PowerShell
+```powershell
+git clone https://github.com/Rishav1996/agy-thought-drift.git "$env:USERPROFILE\.gemini\config\plugins\agy-thought-drift"
+python -m pip install -e "$env:USERPROFILE\.gemini\config\plugins\agy-thought-drift"
+```
 
-## Use
+Then enable **Thought Drift Inspector** in Antigravity's Plugins Manager.
 
-- Run `/inspect-drift` to get a plain-English verdict and open the Thought Drift panel.
-- The `drift-judge` subagent runs automatically to score new turns, and every score is cross-checked against the real tool trace.
-- If a session drifted, choose **Bring back to original goal** or **Keep new direction** in the panel.
-- Click **Setup** in the panel to check your install. An AI reviewer (local Ollama or Hugging Face) is optional.
+### Optional Extras
+- **Semantic Embeddings:** `python -m pip install -e ".[embeddings]"` (`sentence-transformers>=3.0`)
+- **Development / Tests:** `python -m pip install -e ".[dev]"` (`pytest>=8.0`)
 
-## Tests
+---
+
+## Usage & MCP Reference
+
+- Run `/inspect-drift` for a plain-English verdict and to open the Thought Drift side panel.
+- `drift-judge` runs automatically in the background when unjudged turns are queued (configured via [rules/AGENTS.md](rules/AGENTS.md)).
+- Ask for a step-by-step or mathematical walkthrough to invoke the read-only `drift-explainer` subagent.
+
+### MCP Tools (`agy-thought-drift`)
+
+| Tool | Purpose |
+| :--- | :--- |
+| `view_drift_dashboard` | Open/refresh the 4-chapter MCP App side panel |
+| `check_project_drift` | Plain-English + mathematical Tri-Modal Drift report |
+| `get_unjudged_turns` | Fetch turns queued for `drift-judge` JSON extraction |
+| `submit_turn_judgment` | Persist cross-verified `drift-judge` JSON & re-link Merkle chain |
+| `evaluate_turn_with_llm` | Optional second opinion via local Ollama, Hugging Face, or pasted JSON |
+| `analyze_session_changepoints` | Run `ruptures.Pelt` segmentation (`thought`, `prompt`, `prompt_vs_task`) |
+| `apply_drift_recovery` | Execute `recover_to_initial`, `adopt_new_baseline`, or `eradicate_old_knowledge` |
+| `get_pretask_briefing` | Distill recurring risk signals & guardrails from prior project chats |
+| `mark_turn_feedback` | Apply Nautilus Compass `tp` / `fp` signal reweighting |
+| `log_thought_turn` | Manually log and score a single turn |
+| `check_plugin_setup` | Run installation & pre-flight diagnostics |
+| `configure_llm_reviewer` | Configure optional Ollama / Hugging Face reviewer settings |
+
+---
+
+## Repository Structure
+
+```text
+agy-thought-drift/
+├── agents/                  # Subagent definitions (drift-judge, drift-explainer)
+├── assets/                  # Plugin logo (logo.png)
+├── hooks/                   # Lifecycle telemetry hook (log_trace.py)
+├── rules/                   # Always-on plugin rule (AGENTS.md)
+├── skills/inspect-drift/    # /inspect-drift skill (SKILL.md)
+├── src/agy_thought_drift/   # Core Python package, FastMCP server & single-file UI
+├── tests/                   # Automated pytest suite
+├── CITATION.cff             # Academic & software citation metadata
+├── CHANGELOG.md             # Release history
+├── CONTRIBUTING.md          # Developer & contribution guide
+├── LICENSE                  # Apache-2.0 License
+├── SECURITY.md              # Privacy & security policy
+├── hooks.json               # Antigravity hook bindings
+├── mcp_config.json          # MCP server launch configuration
+├── plugin.json              # Antigravity plugin manifest
+└── pyproject.toml           # Python packaging & dependencies
+```
+
+---
+
+## Testing
 
 ```bash
 python -m pytest -q
 ```
 
+---
+
+## Citation
+
+If you use `agy-thought-drift` in research or agent telemetry workflows, please cite it using [CITATION.cff](CITATION.cff):
+
+```bibtex
+@software{saigal2026agythoughtdrift,
+  author  = {Saigal, Rishav},
+  title   = {agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity},
+  version = {3.8.0},
+  year    = {2026},
+  url     = {https://github.com/Rishav1996/agy-thought-drift}
+}
+```
+
+---
+
+## Contributing, Changelog & Security
+
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security & privacy policy: [SECURITY.md](SECURITY.md)
+
 ## License
 
-Apache 2.0. See [LICENSE](LICENSE). Citation info: [CITATION.cff](CITATION.cff).
+Apache License 2.0 — see [LICENSE](LICENSE).

@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to **agy-thought-drift (Thought Drift Inspector)** are documented in this file.
+
+## [3.8.0] — 2026-12-14
+### Changed
+- **Pure `ruptures.Pelt` Change-Point Engine:** Removed online BOCPD (`OnlineBOCPD`, `BOCPDAlert`, `bocpd_state`, `stream_bocpd_state`, and all `bocpd_*` pipeline/UI fields) and standardized all regime segmentation and cumulative growth-spike detection on `ruptures.Pelt` while preserving 100% SHA-256 Merkle & legacy SQLite compatibility.
+- **Per-Stream Feature Labeling:** `OfflinePELTSegmenter.segment()` now accepts stream-specific `feature_names` so 16D Prompt and 14D Prompt-vs-Task change points label `top_shift_signals` accurately.
+- **High-Explainability UI Redesign (Zero Feature Loss):** Added floating interactive chart tooltips (`#chartTooltip`), `ruptures.Pelt` regime bands & clickable Regime Summary Strip (`#regimeStrip`), cumulative growth trend overlay & verdict pill (`#growthVerdictPill`), tick-annotated turn scrubber (`#scrubberTicks`), and keyboard navigation (`←`/`→`, `1`–`4`).
+- **Payload Size Optimization:** Reduced 150-turn `build_dashboard_payload` size comfortably below the 750 KB cap.
+
+## [3.7.0] — 2026-12-14
+### Added
+- **Subagent LLM-as-a-Judge (`drift-judge`) & Ground-Truth Cross-Verification:** Added `get_unjudged_turns` and `submit_turn_judgment` MCP tools, deterministic tool-trace clamping, multi-turn Merkle re-linking, and the 3-tab Judge Transparency Drawer (`Plan & Thought`, `Extraction Prompt`, `Extracted JSON`) + Ground-Truth Audit table in the UI.
+- **Always-On Tracking Rule:** Added `rules/AGENTS.md` to automatically invoke `drift-judge` when unjudged turns are queued.
+
+## [3.5.0] — 2026-12-07
+### Added
+- **Dual-Layer Markov & Causal Root-Cause Engine:** 5-state Workflow Markov Chain, 3-state Latent Regime HMM (Viterbi decoding) for silent onset detection, Cross-Chat Project Chain, Old-Memory Echo Guard, and counterfactual % drift saved.
+- **Material 3 Visuals:** Origin Banner, Smart Root-Cause Rewind, Causal Chain Diagram, Cross-Chat Lineage Timeline, and Markov Transition Matrix.
+
+## [3.4.1] — 2026-12-07
+### Fixed
+- Embedded `setup_status` and capability-gated RPCs in the Setup page for zero-error pre-flight checks before and after MCP server reload.
+
+## [3.4.0] — 2026-12-07
+### Added
+- Optional local **Ollama** and **Hugging Face** AI Reviewer integration (`evaluate_turn_with_llm`, `configure_llm_reviewer`) and M3 Setup & Pre-Flight Check page.
+
+## [3.3.0] — 2026-12-07
+### Added
+- 3 new M3 SVG charts, responsive 1:1 SVG scaling, and clean turn excerpts.
+
+## [3.2.0] — 2026-12-07
+### Changed
+- Redesigned dashboard with Google Material 3 (M3) Expressive tokens and 4-chapter navigation (`Story`, `Causes`, `Inspect`, `Proof`).
+
+## [3.0.0] — 2026-12-07
+### Added
+- **Tri-Modal Drift Architecture:** Expanded from 34D Planner Thought to include 16D User Prompt Drift and 14D Prompt-vs-Task Execution Fidelity with Beta-precision fusion.
+
+## [2.1.1] — 2026-12-03
+### Added
+- High-contrast `assets/logo.png` plugin logo and dashboard header icon.

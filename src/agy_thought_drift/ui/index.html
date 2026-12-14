@@ -1148,6 +1148,250 @@
     .growth-pill.sudden_spike { border-color: var(--danger); color: var(--danger); background: var(--md-sys-color-error-container); }
     .growth-pill.gradual_rise { border-color: var(--warn); color: var(--warn); background: var(--md-sys-color-warn-container); }
     .growth-pill.steady { border-color: var(--ok); color: var(--ok); background: var(--md-sys-color-ok-container); }
+    /* =========================================================================
+       TERMINAL CONSOLE THEME & ANIMATIONS (Zero Material Card Clutter)
+       ========================================================================= */
+    :root {
+      --term-bg: #0b0f14;
+      --term-surface: #10151d;
+      --term-surface-hi: #161d28;
+      --term-border: rgba(148, 163, 184, 0.16);
+      --term-fg: #e2e8f0;
+      --term-muted: #94a3b8;
+      --term-accent: #38bdf8;
+      --term-ok: #34d399;
+      --term-warn: #fbbf24;
+      --term-danger: #fb7185;
+
+      --md-sys-color-primary: var(--term-accent);
+      --md-sys-color-surface: var(--term-bg);
+      --md-sys-color-surface-container-lowest: #080b0f;
+      --md-sys-color-surface-container-low: var(--term-bg);
+      --md-sys-color-surface-container: var(--term-surface);
+      --md-sys-color-surface-container-high: var(--term-surface-hi);
+      --md-sys-color-surface-container-highest: #1d2636;
+      --md-sys-color-on-surface: var(--term-fg);
+      --md-sys-color-on-surface-variant: var(--term-muted);
+      --md-sys-color-outline: rgba(148, 163, 184, 0.32);
+      --md-sys-color-outline-variant: var(--term-border);
+      --md-sys-color-primary-container: rgba(56, 189, 248, 0.14);
+      --md-sys-color-on-primary-container: #bae6fd;
+      --md-sys-color-secondary-container: rgba(56, 189, 248, 0.12);
+      --md-sys-color-on-secondary-container: var(--term-fg);
+      --md-sys-color-ok: var(--term-ok);
+      --md-sys-color-ok-container: rgba(52, 211, 153, 0.14);
+      --md-sys-color-warn: var(--term-warn);
+      --md-sys-color-warn-container: rgba(251, 191, 36, 0.14);
+      --md-sys-color-error: var(--term-danger);
+      --md-sys-color-error-container: rgba(251, 113, 133, 0.14);
+      --md-sys-color-on-error-container: #fecdd3;
+      --md-shape-sm: 3px;
+      --md-shape-md: 4px;
+      --md-shape-lg: 4px;
+      --md-shape-full: 4px;
+    }
+    :root[data-theme="light"] {
+      --term-bg: #f8fafc;
+      --term-surface: #ffffff;
+      --term-surface-hi: #f1f5f9;
+      --term-border: rgba(15, 23, 42, 0.11);
+      --term-fg: #0f172a;
+      --term-muted: #475569;
+      --term-accent: #0284c7;
+      --term-ok: #059669;
+      --term-warn: #d97706;
+      --term-danger: #e11d48;
+      --md-sys-color-primary-container: rgba(2, 132, 199, 0.12);
+      --md-sys-color-on-primary-container: #0369a1;
+      --md-sys-color-secondary-container: rgba(2, 132, 199, 0.10);
+      --md-sys-color-on-secondary-container: #0f172a;
+    }
+
+    @keyframes termFadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes termPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(56, 189, 248, 0); }
+    }
+    @keyframes svgLineDraw {
+      from { stroke-dashoffset: 2400; }
+      to { stroke-dashoffset: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      padding: 10px 16px 28px 16px;
+      background: var(--term-bg);
+    }
+
+    /* Flat Terminal Command Header */
+    .header {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--term-border);
+      border-radius: 0;
+      padding: 6px 0 10px 0;
+      margin-bottom: 0;
+    }
+    .title-wrap h1 {
+      font-family: var(--mono);
+      font-size: 14.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .title-wrap h1::before {
+      content: ">_ ";
+      color: var(--term-accent);
+    }
+
+    /* Top Console Tab Bar (replaces floating bottom Material pill bar) */
+    .m3-nav-bar {
+      position: sticky;
+      top: 0;
+      left: auto;
+      right: auto;
+      bottom: auto;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0;
+      margin: 0 0 10px 0;
+      background: var(--term-bg);
+      border: none;
+      border-bottom: 1px solid var(--term-border);
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .m3-nav-item {
+      flex-direction: row;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .m3-nav-item:hover { background: var(--term-surface); }
+    .m3-nav-item.active {
+      color: var(--term-accent);
+      border-bottom-color: var(--term-accent);
+    }
+    .m3-nav-pill {
+      width: auto;
+      height: auto;
+      background: transparent !important;
+      color: inherit !important;
+      font-size: 11px;
+    }
+
+    /* Compact 1-Row 3-Lens Telemetry Ticker */
+    .tri-strip {
+      gap: 0;
+      margin-bottom: 8px;
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      background: var(--term-surface);
+      overflow: hidden;
+    }
+    .tri-card {
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--term-border);
+      border-radius: 0;
+      padding: 7px 10px;
+      gap: 9px;
+      box-shadow: none !important;
+    }
+    .tri-card:last-child { border-right: none; }
+    .tri-card.active {
+      background: var(--term-surface-hi);
+      box-shadow: inset 0 -2px 0 var(--term-accent) !important;
+    }
+    .tri-ring-wrap, .tri-ring-svg { width: 32px; height: 32px; }
+    .tri-ring-center { font-size: 9.5px; font-family: var(--mono); }
+    .tri-kicker { font-family: var(--mono); font-size: 10px; text-transform: uppercase; }
+    .tri-sub { font-size: 11.5px; }
+
+    /* Flat Hairline-Divided Sections (Zero Card Boxes) */
+    .calm-card, .panel, .step-card, .story-panel, .stage-card {
+      background: transparent;
+      border: none;
+      border-top: 1px solid var(--term-border);
+      border-radius: 0;
+      padding: 12px 2px;
+      margin-bottom: 4px;
+    }
+    .calm-card {
+      border-top: none;
+      border-left: 3px solid var(--ok);
+      padding: 10px 12px;
+      background: var(--term-surface);
+      margin-bottom: 8px;
+    }
+    .calm-card.watch { border-left-color: var(--warn); }
+    .calm-card.drifting { border-left-color: var(--danger); }
+
+    .story-grid {
+      gap: 0;
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      background: var(--term-surface);
+    }
+    .story-card {
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--term-border);
+      border-radius: 0;
+      padding: 10px 12px;
+    }
+    .story-card:last-child { border-right: none; }
+    .reader-card, .group-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+    }
+    .scrubber-bar {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+    }
+
+    /* Terminal Animations */
+    #level1, #level2, #level3, #level4, #setupView {
+      animation: termFadeSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .status-pill {
+      font-family: var(--mono);
+      border-radius: 3px;
+    }
+    .calm-card.drifting .status-pill, .calm-card.watch .status-pill {
+      animation: termPulse 2.2s infinite;
+    }
+    .anim-line-draw {
+      stroke-dasharray: 2400;
+      stroke-dashoffset: 0;
+      animation: svgLineDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bar-fill, .behavior-meter-fill {
+      transition: width 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .scrubber-tick {
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .scrubber-tick:hover { transform: scaleY(1.6); opacity: 1; }
   </style>
 </head>
 <body>
@@ -1239,6 +1483,26 @@
   <div id="emptyState" class="empty-state">Connecting to Thought Drift telemetry…</div>
 
   <div id="mainView" style="display:none;">
+    <!-- TOP TERMINAL CONSOLE TAB BAR -->
+    <nav id="m3NavBar" class="m3-nav-bar" aria-label="Dashboard Chapters">
+      <button id="navLvl1" class="m3-nav-item active" type="button">
+        <span class="m3-nav-pill">[1]</span>
+        <span>Story</span>
+      </button>
+      <button id="navLvl2" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">[2]</span>
+        <span>Causes</span>
+      </button>
+      <button id="navLvl3" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">[3]</span>
+        <span>Inspect</span>
+      </button>
+      <button id="navLvl4" class="m3-nav-item" type="button">
+        <span class="m3-nav-pill">[4]</span>
+        <span>Proof</span>
+      </button>
+    </nav>
+
     <!-- Accessible lens buttons synced with unified 3-Lens Radial Strip -->
     <div id="lensSwitcher" class="sr-only-lens" role="tablist" aria-label="Drift Lens Switcher">
       <button id="lensThoughtBtn" class="lens-btn active" type="button">Planner Thought (34D)</button>
@@ -1683,26 +1947,6 @@
         <div id="mathStages"></div>
       </div>
     </div>
-
-    <!-- M3 STICKY BOTTOM NAVIGATION BAR -->
-    <nav id="m3NavBar" class="m3-nav-bar" aria-label="Dashboard Chapters">
-      <button id="navLvl1" class="m3-nav-item active" type="button">
-        <span class="m3-nav-pill">◎</span>
-        <span>Story</span>
-      </button>
-      <button id="navLvl2" class="m3-nav-item" type="button">
-        <span class="m3-nav-pill">✦</span>
-        <span>Causes</span>
-      </button>
-      <button id="navLvl3" class="m3-nav-item" type="button">
-        <span class="m3-nav-pill">▤</span>
-        <span>Inspect</span>
-      </button>
-      <button id="navLvl4" class="m3-nav-item" type="button">
-        <span class="m3-nav-pill">◈</span>
-        <span>Proof</span>
-      </button>
-    </nav>
   </div>
 
   <div id="chartTooltip" class="chart-tooltip" role="tooltip" aria-hidden="true"></div>
@@ -2642,7 +2886,7 @@
         }
 
         const linePts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(scoreField(t)).toFixed(1)}`).join(" ");
-        addSvg(svg, "polyline", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, points: linePts });
+        addSvg(svg, "polyline", { class: "anim-line-draw", fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, points: linePts });
 
         if (growth && Array.isArray(growth.cumulative_avg) && growth.cumulative_avg.length === n && n >= 2) {
           const cumPts = growth.cumulative_avg.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(" ");
@@ -3406,7 +3650,7 @@
 
         const drawSeries = (getter, color, width, dash) => {
           const pts = turns.map((t, i) => `${xFor(i).toFixed(1)},${yFor(getter(t)).toFixed(1)}`).join(" ");
-          const attrs = { fill: "none", stroke: color, "stroke-width": width, points: pts };
+          const attrs = { class: dash ? "" : "anim-line-draw", fill: "none", stroke: color, "stroke-width": width, points: pts };
           if (dash) attrs["stroke-dasharray"] = dash;
           addEl("polyline", attrs);
         };

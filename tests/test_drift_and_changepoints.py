@@ -1118,7 +1118,7 @@ def test_round1_pelt_recovery_direction_turn1_rewind_and_ui_safety(
 
     # 4. summarize_tool_outcomes ignores agent_stop / update_focus
     assert summarize_tool_outcomes([{"tool_name": "agent_stop", "status": "stopped"}, {"tool_name": "update_focus", "status": "success"}]) == (
-        "Reasoning / response only (no tool calls)"
+        "Direct reply in chat"
     )
 
     # 5. task_expected badge in build_thought_journey must NOT mislabel verbatim_repetition_rate

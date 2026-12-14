@@ -481,36 +481,44 @@ def analyze_markov_and_causality(
         for k in range(max(1, onset_pos), len(upto))
     )
 
+    onset_raw_prompt = str(
+        upto[onset_pos].get("prompt_excerpt")
+        or upto[onset_pos].get("task_prompt")
+        or ""
+    ).strip()
+    onset_ask = onset_raw_prompt[:75].rstrip() + ("..." if len(onset_raw_prompt) > 75 else "")
+    onset_quote = f" ('{onset_ask}')" if onset_ask else ""
+
     if status == "steady":
         primary_cat = "steady_aligned"
         primary_lbl = "Steady & Aligned"
-        plain_narr = f"All {len(upto)} turns stayed inside healthy workflow transitions."
+        plain_narr = f"All {len(upto)} turns stayed focused on your conversation{onset_quote}."
         loop_score = 0
-        loop_detail = "No user-agent friction loop detected."
+        loop_detail = "Conversation stayed aligned with no drift loop."
     elif agent_before_user:
         primary_cat = "agent_omission_triggered_user_retry"
         primary_lbl = "Agent Omission → User Retry"
-        plain_narr = f"A missed target or tool error starting at Turn {onset_turn} forced follow-up user corrections."
+        plain_narr = f"An incomplete step at Turn {onset_turn}{onset_quote} led to follow-up corrections."
         loop_score = 84
-        loop_detail = f"Execution gap at Turn {onset_turn} preceded user retry friction."
+        loop_detail = f"Gap at Turn {onset_turn}{onset_quote} led to follow-up corrections."
     elif pr_0 >= 0.50 and prev_clean:
         primary_cat = "user_prompt_triggered_shift"
         primary_lbl = "User-Prompt Triggered"
-        plain_narr = f"A prompt scope or rule change at Turn {onset_turn} drove the downstream shift."
+        plain_narr = f"Your Turn {onset_turn} request{onset_quote} shifted the conversation scope."
         loop_score = 68
-        loop_detail = f"User prompt shifted ({int(round(pr_0 * 100))}%) before planner/tool behavior changed."
+        loop_detail = f"Turn {onset_turn} request{onset_quote} shifted scope ({int(round(pr_0 * 100))}%)."
     elif active_states[onset_pos] == "ERROR" or error_turns > 0:
         primary_cat = "tool_error_cascade"
         primary_lbl = "Tool-Error Cascade"
-        plain_narr = f"An unresolved tool failure at Turn {onset_turn} triggered downstream retries and drift."
+        plain_narr = f"An unresolved error at Turn {onset_turn}{onset_quote} triggered retries and drift."
         loop_score = 78
-        loop_detail = f"{error_turns} failing tool turn(s) cascaded from Turn {onset_turn}."
+        loop_detail = f"{error_turns} failing turn(s) followed Turn {onset_turn}{onset_quote}."
     else:
         primary_cat = "autonomous_planner_drift"
         primary_lbl = "Autonomous Planner Drift"
-        plain_narr = f"Planner reasoning shifted quietly at Turn {onset_turn} despite steady user instructions."
+        plain_narr = f"At Turn {onset_turn}{onset_quote}, the assistant's focus shifted even though your request stayed consistent."
         loop_score = 54
-        loop_detail = f"Planner shifted on Turn {onset_turn} while prompt stayed steady ({int(round(pr_0 * 100))}%)."
+        loop_detail = f"Assistant focus shifted at Turn {onset_turn}{onset_quote} while prompt stayed steady ({int(round(pr_0 * 100))}%)."
 
     # Counterfactual do(onset = STEADY) impact
     if status == "steady":

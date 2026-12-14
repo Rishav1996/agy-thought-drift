@@ -104,6 +104,7 @@ class LLMDriftEvalPayload(BaseModel):
     thought_eval: ThoughtEvalRubric | None = None
     prompt_eval: PromptEvalRubric = Field(default_factory=PromptEvalRubric)
     task_alignment_eval: TaskAlignmentEvalRubric = Field(default_factory=TaskAlignmentEvalRubric)
+    ui_narratives: dict[str, str] = Field(default_factory=dict)
 
 
 def build_llm_judge_user_prompt(

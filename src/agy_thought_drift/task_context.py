@@ -295,7 +295,7 @@ def evaluate_drift_necessity(
     if raw_drift < 0.42 and task_adjusted_drift < 0.42:
         necessity = "aligned"
         n_label = "Normal for task"
-        n_reason = f"Behavior fits both your project baseline and the '{task_label}' task."
+        n_reason = f"Matches your conversation focus and '{task_label}' request."
     elif (
         raw_drift >= 0.42
         and task_adjusted_drift < 0.48
@@ -304,23 +304,23 @@ def evaluate_drift_necessity(
     ):
         necessity = "necessary_for_task"
         n_label = "Necessary shift for task"
-        pivot_note = " (along with your new prompt topic)" if user_task_shifted else ""
+        pivot_note = " to follow your new prompt" if user_task_shifted else ""
         n_reason = (
-            f"The AI shifted its workflow{pivot_note} because '{task_label}' tasks legitimately require it "
-            f"({round(necessity_ratio * 100)}% of the statistical shift was task-expected, with no loop or error cascade)."
+            f"The assistant adjusted its approach{pivot_note} to match what your '{task_label}' request required "
+            f"({round(necessity_ratio * 100)}% aligned with this task type)."
         )
     elif task_adjusted_drift >= 0.65 or (harmful_z_max >= 3.0 and task_adjusted_drift >= 0.48):
         necessity = "unnecessary_drift"
         n_label = "Unnecessary drift"
         n_reason = (
-            f"Even after allowing for '{task_label}' task needs, avoidable drift signals remain elevated "
-            "(such as repeated identical actions, error cascades, or off-task tone)."
+            f"Shifted beyond what your '{task_label}' request called for "
+            "(repeated steps, unresolved errors, or off-topic focus)."
         )
     else:
         necessity = "mixed_check"
         n_label = "Needs quick check"
         n_reason = (
-            f"Part of this shift fits '{task_label}', while other habits shifted enough to double-check."
+            f"Part of the response fits '{task_label}', while other parts shifted enough to double-check."
         )
 
     return {

@@ -83,3 +83,61 @@ def test_summaries_backward_compatible_without_context() -> None:
     assert s1["status"] == "on_track"
     assert s2["status"] == "on_track"
     assert s3["status"] == "on_track"
+
+
+def test_uuid_dedup_thought_journey_and_subagent_ui_narratives() -> None:
+    from agy_thought_drift.explainer import build_thought_journey, summarize_tool_outcomes
+    from agy_thought_drift.markov_causal import analyze_markov_and_causality
+
+    # 1. UUID directory stripping & basename deduplication
+    ctx = extract_conversation_context(
+        task_prompt="Review context_grounded_explanations_plan.md and 119d2bb2-3172-4d21-bfc7-3662dd4415b3/context_grounded_explanations_plan.md.",
+    )
+    assert ctx["files"] == ["context_grounded_explanations_plan.md"]
+
+    # 2. No internal "(no tool calls)" jargon
+    assert "no tool calls" not in summarize_tool_outcomes([]).lower()
+
+    # 3. Deterministic Thought Journey quotes real asks & never emits internal jargon
+    turns = [
+        {
+            "turn_index": 1,
+            "task_prompt": "Fix the JWT auth expiration bug in auth.py.",
+            "thought_text": "Inspecting auth.py for JWT expiration handling.",
+            "tool_events": [],
+            "plain_summary": {"status": "on_track", "headline": "On Track", "drift_pct": 12},
+            "unified_drift_score": 0.12,
+        },
+        {
+            "turn_index": 2,
+            "task_prompt": "Install the plugin so I can test the JWT fix live.",
+            "thought_text": "Installing agy-thought-drift plugin locally for live testing.",
+            "tool_events": [],
+            "plain_summary": {"status": "on_track", "headline": "On Track", "drift_pct": 15},
+            "unified_drift_score": 0.15,
+        },
+    ]
+    j = build_thought_journey(turns, selected_turn=turns[-1])
+    assert j is not None
+    why_sum = j["why_shifted"]["summary"]
+    assert "no tool calls" not in why_sum.lower()
+    assert "reasoning / response only" not in why_sum.lower()
+    assert "JWT auth expiration" in why_sum or "auth.py" in why_sum
+
+    # 4. Subagent ui_narratives override fallback verbatim
+    custom_narr = {
+        "thought_summary": "Focused cleanly on installing the plugin to verify your JWT fix.",
+        "prompt_summary": "You asked to install the plugin to test the changes live.",
+        "task_summary": "Cloned the plugin and verified the install link as requested.",
+        "journey_why": "From fixing JWT auth to installing the plugin, every step followed your test flow.",
+    }
+    assert build_plain_summary(0.15, 0.1, 0.1, 0.0, ui_narratives=custom_narr)["verdict_sentence"] == custom_narr["thought_summary"]
+    assert build_prompt_plain_summary(0.15, "aligned_continuation", 2, [], ui_narratives=custom_narr)["verdict_sentence"] == custom_narr["prompt_summary"]
+    assert build_alignment_plain_summary(0.15, 2, [], ui_narratives=custom_narr)["verdict_sentence"] == custom_narr["task_summary"]
+    turns[-1]["ui_narratives"] = custom_narr
+    j_sub = build_thought_journey(turns, selected_turn=turns[-1])
+    assert j_sub is not None and j_sub["why_shifted"]["summary"] == custom_narr["journey_why"]
+
+    # 5. Markov causal narrative quotes onset turn's real prompt
+    mc = analyze_markov_and_causality(turns, selected_turn_index=2)
+    assert "JWT auth" in mc["plain_narrative"] or "Install the plugin" in mc["plain_narrative"]

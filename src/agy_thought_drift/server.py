@@ -273,6 +273,35 @@ def _build_rewind_prompt(
     return "\n".join(lines)
 
 
+def _extract_ui_narratives(llm_raw: dict[str, Any] | None) -> dict[str, str]:
+    """Extract subagent-authored UI narratives (or fallback to verified judge rationales)."""
+    if not isinstance(llm_raw, dict):
+        return {}
+    raw_narr = llm_raw.get("ui_narratives")
+    out: dict[str, str] = {}
+    if isinstance(raw_narr, dict):
+        for k in ("thought_summary", "prompt_summary", "task_summary", "journey_why"):
+            v = str(raw_narr.get(k) or "").strip()
+            if v:
+                out[k] = v
+    # Fallback to judge rationales if explicit ui_narratives keys weren't supplied
+    payload = llm_raw.get("payload") if isinstance(llm_raw.get("payload"), dict) else llm_raw
+    if isinstance(payload, dict):
+        if "thought_summary" not in out:
+            te = payload.get("thought_eval")
+            if isinstance(te, dict) and str(te.get("rationale") or "").strip():
+                out["thought_summary"] = str(te["rationale"]).strip()
+        if "prompt_summary" not in out:
+            pe = payload.get("prompt_eval")
+            if isinstance(pe, dict) and str(pe.get("rationale") or "").strip():
+                out["prompt_summary"] = str(pe["rationale"]).strip()
+        if "task_summary" not in out:
+            ae = payload.get("task_alignment_eval")
+            if isinstance(ae, dict) and str(ae.get("rationale") or "").strip():
+                out["task_summary"] = str(ae["rationale"]).strip()
+    return out
+
+
 def process_turn_pipeline(
     store: TelemetryStore,
     turn_input: TurnInput,
@@ -504,6 +533,7 @@ def process_turn_pipeline(
             (guidance, project_id, chat_id, committed_idx),
         )
 
+    ui_narr = _extract_ui_narratives(llm_raw)
     conv_ctx = extract_conversation_context(
         task_prompt=clean_input_prompt,
         thought_text=turn_input.thought_text,
@@ -521,6 +551,7 @@ def process_turn_pipeline(
         top_signals=scored["top_contributing_signals"],
         task_assessment=scored["task_assessment"],
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
     drilldown_34d = build_34d_drilldown(
         scored["all_signal_attributions"],
@@ -549,6 +580,7 @@ def process_turn_pipeline(
         changepoint_detected=False,
         llm_fusion=p_fusion,
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_final_score,
@@ -558,6 +590,7 @@ def process_turn_pipeline(
         readonly_violation=bool(a_scored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
 
     return DriftMetrics(
@@ -901,6 +934,7 @@ def _enrich_turn_for_ui(
     raw_thought = str(turn.get("thought_text") or "")
     raw_deliv = str(turn.get("deliverable_text") or "").strip() or raw_thought
     initial_goal_text = strip_prompt_wrappers(str(prior_prompts[0])) if prior_prompts else raw_prompt
+    ui_narr = _extract_ui_narratives(turn.get("llm_eval") if isinstance(turn.get("llm_eval"), dict) else None)
     conv_ctx = extract_conversation_context(
         task_prompt=raw_prompt,
         thought_text=raw_thought,
@@ -919,6 +953,7 @@ def _enrich_turn_for_ui(
         recommended_rewind_turn=recommended_rewind_turn,
         task_assessment=task_assessment,
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
     if fb_label == "new_baseline" and plain_summary.get("status") != "on_track":
         plain_summary["status"] = "on_track"
@@ -1027,6 +1062,7 @@ def _enrich_turn_for_ui(
         changepoint_detected=p_cp_hit,
         llm_fusion=p_fusion,
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
     a_plain = build_alignment_plain_summary(
         align_score=a_eff_score,
@@ -1036,6 +1072,7 @@ def _enrich_turn_for_ui(
         readonly_violation=bool(a_rescored["math_breakdown"].get("readonly_violation", False)),
         llm_fusion=a_fusion,
         conversation_context=conv_ctx,
+        ui_narratives=ui_narr,
     )
 
     compact_top_signals = [
@@ -1050,6 +1087,8 @@ def _enrich_turn_for_ui(
     ]
 
     compact = dict(turn)
+    if ui_narr:
+        compact["ui_narratives"] = ui_narr
     for redundant_key in (
         "id",
         "all_signals",
@@ -1559,6 +1598,8 @@ def build_dashboard_payload(
                         for cause in vps["plain_causes"]:
                             if isinstance(cause, dict) and cause.get("plain_sentence"):
                                 cause.pop("sentence", None)
+        if not is_sel_or_last and len(compact_turns) > 80:
+            ct.pop("ui_narratives", None)
         ps = ct.get("plain_summary")
         if isinstance(ps, dict):
             for pk in ("recommended_actions", "focus_pct", "raw_drift_pct", "task_adjusted_drift_pct", "recommended_rewind_turn"):
@@ -1632,6 +1673,7 @@ def build_dashboard_payload(
                 ct.pop("z_ling", None)
                 ct.pop("z_act", None)
                 ct.pop("math_breakdown", None)
+                ct.pop("ui_narratives", None)
                 ps = ct.get("plain_summary")
                 if isinstance(ps, dict):
                     ps["plain_causes"] = [

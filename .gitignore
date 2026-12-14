@@ -24,3 +24,6 @@ venv/
 # OS / Editor noise
 .DS_Store
 Thumbs.db
+
+# Local-only articles and generated images
+local_articles/

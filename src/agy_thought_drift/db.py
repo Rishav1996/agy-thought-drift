@@ -175,6 +175,26 @@ class TelemetryStore:
                 CREATE INDEX IF NOT EXISTS idx_prompt_ingests_proj_chat
                     ON prompt_ingests(project_id, chat_id, id DESC);
 
+                CREATE TABLE IF NOT EXISTS guardrail_checks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project_id TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    request_key TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    check_number INTEGER NOT NULL,
+                    score REAL NOT NULL DEFAULT 0.0,
+                    origin_divergence REAL NOT NULL DEFAULT 0.0,
+                    prior_divergence REAL NOT NULL DEFAULT 0.0,
+                    concern_raised INTEGER NOT NULL DEFAULT 0,
+                    concern_summary TEXT NOT NULL DEFAULT '',
+                    result_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL,
+                    UNIQUE(project_id, chat_id, request_key, stage)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_guardrail_proj_chat_req
+                    ON guardrail_checks(project_id, chat_id, request_key, check_number);
+
                 CREATE TABLE IF NOT EXISTS stream_baselines (
                     project_id TEXT NOT NULL,
                     stream_kind TEXT NOT NULL,
@@ -1731,3 +1751,129 @@ class TelemetryStore:
             raise
         finally:
             conn.close()
+
+    def get_conversation_guardrail_context(
+        self,
+        project_id: str,
+        chat_id: str,
+    ) -> dict[str, Any]:
+        """Return the original initial goal, prior prompts, and prior thoughts for guardrail comparison."""
+        with self._connect() as conn:
+            ingest_rows = conn.execute(
+                """
+                SELECT task_prompt, invocation_num, timestamp
+                FROM prompt_ingests
+                WHERE project_id = ? AND chat_id = ?
+                ORDER BY id ASC
+                """,
+                (project_id, chat_id),
+            ).fetchall()
+            turn_rows = conn.execute(
+                """
+                SELECT turn_index, task_prompt, thought_text, deliverable_text
+                FROM turns
+                WHERE project_id = ? AND chat_id = ?
+                ORDER BY turn_index ASC
+                """,
+                (project_id, chat_id),
+            ).fetchall()
+
+        prior_prompts: list[str] = []
+        seen_prompts: set[str] = set()
+        for r in turn_rows:
+            p = str(r["task_prompt"] or "").strip()
+            if p and p not in seen_prompts:
+                seen_prompts.add(p)
+                prior_prompts.append(p)
+        for r in ingest_rows:
+            p = str(r["task_prompt"] or "").strip()
+            if p and p not in seen_prompts:
+                seen_prompts.add(p)
+                prior_prompts.append(p)
+
+        prior_thoughts: list[str] = []
+        for r in turn_rows:
+            t = str(r["thought_text"] or "").strip()
+            if t:
+                prior_thoughts.append(t)
+
+        initial_goal = prior_prompts[0] if prior_prompts else ""
+        return {
+            "initial_goal": initial_goal,
+            "prior_prompts": prior_prompts,
+            "prior_thoughts": prior_thoughts,
+            "turn_count": len(turn_rows),
+        }
+
+    def get_guardrail_check_state(
+        self,
+        project_id: str,
+        chat_id: str,
+        request_key: str,
+    ) -> dict[str, Any]:
+        """Return recorded guardrail checks for `request_key` (enforcing max 2 checks per request)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT stage, check_number, concern_raised, result_json, created_at
+                FROM guardrail_checks
+                WHERE project_id = ? AND chat_id = ? AND request_key = ?
+                ORDER BY check_number ASC
+                """,
+                (project_id, chat_id, request_key),
+            ).fetchall()
+        by_stage: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            try:
+                parsed = json.loads(str(r["result_json"] or "{}"))
+            except Exception:
+                parsed = {}
+            by_stage[str(r["stage"])] = parsed
+        return {
+            "count": len(rows),
+            "checks_remaining": max(0, 2 - len(rows)),
+            "by_stage": by_stage,
+        }
+
+    def record_guardrail_check(
+        self,
+        *,
+        project_id: str,
+        chat_id: str,
+        request_key: str,
+        stage: str,
+        check_number: int,
+        score: float,
+        origin_divergence: float,
+        prior_divergence: float,
+        concern_raised: bool,
+        concern_summary: str,
+        result_payload: dict[str, Any],
+    ) -> None:
+        """Persist a Check 1 (prompt) or Check 2 (thought) guardrail evaluation."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO guardrail_checks (
+                    project_id, chat_id, request_key, stage, check_number,
+                    score, origin_divergence, prior_divergence,
+                    concern_raised, concern_summary, result_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project_id, chat_id, request_key, stage) DO NOTHING
+                """,
+                (
+                    project_id,
+                    chat_id,
+                    request_key,
+                    stage,
+                    int(check_number),
+                    float(score),
+                    float(origin_divergence),
+                    float(prior_divergence),
+                    1 if concern_raised else 0,
+                    concern_summary,
+                    json.dumps(result_payload, ensure_ascii=False),
+                    utc_now_iso(),
+                ),
+            )

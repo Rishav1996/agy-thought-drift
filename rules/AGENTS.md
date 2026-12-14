@@ -1,4 +1,8 @@
 # Thought Drift Subagent Tracking & Ground-Truth Verification Rule
 
 - **Always-On Subagent Tracking (`drift-judge`):** Whenever a `[Thought Drift Tracker]` system notice indicates unjudged turns are queued, or before reporting `/inspect-drift`, `check_project_drift`, or `view_drift_dashboard`, invoke the `drift-judge` subagent (`invoke_subagent(TypeName="drift-judge", Role="Drift Tracker & Judge", ...)`) for the active workspace so underlying 34D/16D/14D numbers are extracted transparently in JSON (with explicit `judge_plan` and `judge_thought`) and cross-verified against deterministic ground truth.
-- **Silent Background Execution:** Keep background `drift-judge` tracking silent—do not add extra commentary to normal user replies unless a turn is flagged off-track or the user explicitly asks about drift.
+- **Two-Stage Pre-Execution Guardrail (Max 2 Checks per Request):**
+  - **Check 1 — Prompt Guardrail (Before Plan Creation/Execution):** When a follow-up user request appears to pivot from prior prompts or the initial goal (or when `[Thought Drift Guardrail]` appears), run `drift-judge` in Prompt Guardrail mode (`check_prompt_guardrail`). If `concern_raised` is `true`, pause and raise the concern to the user before creating or executing the plan.
+  - **Check 2 — Thought/Plan Guardrail (Before Full Plan Execution):** After drafting a plan/thought and before executing the full plan, run `drift-judge` in Thought Guardrail mode (`check_thought_guardrail`). If `concern_raised` is `true`, pause and raise the concern to the user before executing.
+  - **Hard 2-Check Cap:** Never run a 3rd guardrail check for the same request (`checks_remaining == 0`).
+- **Silent Background Execution:** Keep background `drift-judge` tracking silent—do not add extra commentary to normal user replies unless a guardrail concern or off-track turn is flagged, or the user explicitly asks about drift.

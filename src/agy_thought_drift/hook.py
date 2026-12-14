@@ -381,6 +381,7 @@ def _record_event(payload: dict) -> str | None:
                             unjudged_max = int(u_row[0])
                             unjudged_cnt = int(u_row[1])
 
+                inject_steps: list[dict[str, Any]] = []
                 if raw_max > 0 or unjudged_max > 0:
                     marker = f"raw:{raw_max}|turn:{unjudged_max}|n:{unjudged_cnt}"
                     prev_notice = conn.execute(
@@ -398,23 +399,42 @@ def _record_event(payload: dict) -> str | None:
                             """,
                             (project_id, chat_id, marker, ts),
                         )
-                        notice_json = json.dumps(
+                        inject_steps.append(
                             {
-                                "injectSteps": [
-                                    {
-                                        "systemMessage": {
-                                            "systemMessage": (
-                                                f"[Thought Drift Tracker] Unjudged turn telemetry is queued for "
-                                                f"{project_id}/{chat_id}. Invoke subagent `drift-judge` in the background "
-                                                "to extract transparent JSON scores and cross-verify with ground truth."
-                                            )
-                                        }
-                                    }
-                                ],
-                                "terminationBehavior": "",
-                            },
-                            separators=(",", ":"),
+                                "systemMessage": {
+                                    "systemMessage": (
+                                        f"[Thought Drift Tracker] Unjudged turn telemetry is queued for "
+                                        f"{project_id}/{chat_id}. Invoke subagent `drift-judge` in the background "
+                                        "to extract transparent JSON scores and cross-verify with ground truth."
+                                    )
+                                }
+                            }
                         )
+                if task_prompt:
+                    p_cnt_row = conn.execute(
+                        "SELECT COUNT(*) FROM prompt_ingests WHERE project_id = ? AND chat_id = ?",
+                        (project_id, chat_id),
+                    ).fetchone()
+                    if p_cnt_row and int(p_cnt_row[0]) > 1:
+                        inject_steps.append(
+                            {
+                                "systemMessage": {
+                                    "systemMessage": (
+                                        f"[Thought Drift Guardrail] Follow-up prompt detected for {project_id}/{chat_id}. "
+                                        "Run Check 1 (`check_prompt_guardrail`) before planning/executing and Check 2 "
+                                        "(`check_thought_guardrail`) before full plan execution (max 2 checks; no 3rd check)."
+                                    )
+                                }
+                            }
+                        )
+                if inject_steps:
+                    notice_json = json.dumps(
+                        {
+                            "injectSteps": inject_steps,
+                            "terminationBehavior": "",
+                        },
+                        separators=(",", ":"),
+                    )
             conn.commit()
         finally:
             conn.close()

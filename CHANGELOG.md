@@ -2,6 +2,15 @@
 
 All notable changes to **agy-thought-drift (Thought Drift Inspector)** are documented in this file.
 
+## [3.10.0] — 2026-12-14
+### Added
+- **Two-Stage Pre-Execution Prompt & Thought Guardrail (2-Check Cap):**
+  - Added `guardrail_checks` SQLite table and `get_conversation_guardrail_context`, `get_guardrail_check_state`, and `record_guardrail_check` helpers in `db.py`.
+  - Added `check_prompt_guardrail` (Check 1 of 2: compares incoming prompt vs. prior prompts and initial goal before plan creation/execution) and `check_thought_guardrail` (Check 2 of 2: compares drafted thought/plan vs. prior thoughts and initial goal before full plan execution, returning `checks_remaining: 0`) in `server.py`.
+  - Added stdlib-only `[Thought Drift Guardrail]` `PreInvocation` hint in `hook.py` for follow-up prompts (`invocationNum == 0`).
+  - Updated `agents/drift-judge.md` (Mode A: Two-Stage Pre-Execution Guardrail) and `rules/AGENTS.md` to enforce the Check 1 → Check 2 workflow with a hard 2-check cap per request.
+  - Added `tests/test_guardrails.py` (`44 passed` across full suite).
+
 ## [3.9.1] — 2026-12-14
 ### Changed
 - Release `v3.9.1` to trigger Zenodo DOI minting with updated `CITATION.cff` metadata.

@@ -4,7 +4,7 @@
 
 # agy-thought-drift (Thought Drift Inspector)
 
-![Version](https://img.shields.io/badge/version-3.9.1-2563EB)
+![Version](https://img.shields.io/badge/version-3.10.0-2563EB)
 ![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
 ![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
 [![DOI](https://zenodo.org/badge/github/1481329436.svg)](https://doi.org/10.5281/zenodo.25186344)
@@ -22,6 +22,7 @@
   - **Prompt vs. Task (14D + LLM Judge):** Measures execution fidelity between what was asked and what tools/files were actually touched, with Beta-precision variance fusion.
 - **Pure `ruptures.Pelt` Change-Point Engine:** Exact multivariate regime segmentation (`OfflinePELTSegmenter` with `rbf` / `l2` kernels) and cumulative moving-average growth-spike detection (`analyze_cumulative_growth_series`).
 - **Markov Chain & Cross-Chat Causal Root-Cause Engine:** 5-state Workflow Markov Chain (`EXPLORE` / `EDIT` / `VERIFY` / `ERROR` / `REASON`), 3-state Latent Regime HMM (Viterbi decoding) for silent onset detection, Cross-Chat Linear CKA, and Old-Memory Echo Guard.
+- **Two-Stage Pre-Execution Prompt & Thought Guardrail (2-Check Cap):** `drift-judge` runs Check 1 (`check_prompt_guardrail` vs. prior prompts & initial goal before planning) and Check 2 (`check_thought_guardrail` vs. prior thoughts & initial goal before full plan execution), raising a concern if a major shift is detected and capping checks at 2 per request.
 - **Transparent Subagent Judge (`drift-judge`) & Ground-Truth Cross-Verification:** Extracts structured JSON scores with explicit `judge_plan` and `judge_thought`, clamping any hallucinated claims against deterministic tool-trace facts.
 - **Tamper-Evident SHA-256 Merkle Telemetry:** Every turn is hash-chained in local SQLite (`~/.agy-thought-drift/telemetry.db`) with Nautilus Compass multiplicative feedback reweighting.
 
@@ -75,6 +76,8 @@ Then enable **Thought Drift Inspector** in Antigravity's Plugins Manager.
 | :--- | :--- |
 | `view_drift_dashboard` | Open/refresh the 4-chapter MCP App side panel |
 | `check_project_drift` | Plain-English + mathematical Tri-Modal Drift report |
+| `check_prompt_guardrail` | Check 1/2: Detect major prompt shifts vs. prior prompts & initial goal before planning |
+| `check_thought_guardrail` | Check 2/2: Detect major thought/plan shifts vs. prior thoughts & initial goal before execution |
 | `get_unjudged_turns` | Fetch turns queued for `drift-judge` JSON extraction |
 | `submit_turn_judgment` | Persist cross-verified `drift-judge` JSON & re-link Merkle chain |
 | `evaluate_turn_with_llm` | Optional second opinion via local Ollama, Hugging Face, or pasted JSON |
@@ -128,7 +131,7 @@ If you use `agy-thought-drift` in research or agent telemetry workflows, please 
 @software{saigal2026agythoughtdrift,
   author  = {Saigal, Rishav},
   title   = {agy-thought-drift: Tri-Modal Thought, Prompt and Task Drift Inspector for Google Antigravity},
-  version = {3.9.1},
+  version = {3.10.0},
   year    = {2026},
   doi     = {10.5281/zenodo.25186344},
   url     = {https://github.com/Rishav1996/agy-thought-drift}

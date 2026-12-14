@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-__version__ = "3.9.1"
+__version__ = "3.10.0"
 
 _LAZY_EXPORTS: dict[str, str] = {
     "ALIGNMENT_FEATURE_NAMES": ".alignment_drift",

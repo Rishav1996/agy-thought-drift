@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -83,6 +84,7 @@ from .prompt_drift import (
     PROMPT_FEATURE_NAMES,
     PromptDriftScorer,
     PromptExtractor,
+    hybrid_text_similarity,
 )
 from .task_context import (
     classify_task_profile,
@@ -3447,6 +3449,248 @@ def configure_llm_reviewer(
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
         structuredContent={"saved": saved, **info},
+    )
+
+
+def _guardrail_request_key(user_prompt: str, turn_count: int) -> str:
+    clean = strip_prompt_wrappers(user_prompt or "").strip()
+    digest = hashlib.sha256(f"{turn_count}|{clean}".encode("utf-8", errors="replace")).hexdigest()[:16]
+    return digest
+
+
+@mcp.tool(
+    name="check_prompt_guardrail",
+    title="Check Prompt Guardrail (Stage 1 of 2)",
+    description=(
+        "Check 1 of 2: Compare the current user prompt against prior conversation prompts and the initial goal "
+        "before creating or executing a plan. Raises a concern if a significant shift is detected."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def check_prompt_guardrail(
+    user_prompt: str,
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+) -> CallToolResult:
+    store = _get_store()
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    ctx = store.get_conversation_guardrail_context(eff_proj, eff_chat)
+    clean_prompt = strip_prompt_wrappers(user_prompt or "").strip()
+    if not clean_prompt:
+        latest = store.get_latest_prompt_ingest(eff_proj, eff_chat)
+        clean_prompt = strip_prompt_wrappers(str((latest or {}).get("task_prompt") or "")).strip()
+
+    req_key = _guardrail_request_key(clean_prompt, int(ctx["turn_count"]))
+    state = store.get_guardrail_check_state(eff_proj, eff_chat, req_key)
+    if "prompt" in state["by_stage"]:
+        cached = dict(state["by_stage"]["prompt"])
+        cached["cached"] = True
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(cached, ensure_ascii=False, indent=2))],
+            structuredContent=cached,
+        )
+    if state["count"] >= 2:
+        blocked = {
+            "stage": "prompt",
+            "allowed": False,
+            "concern_raised": False,
+            "checks_remaining": 0,
+            "reason": "max_two_checks_reached",
+        }
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(blocked, ensure_ascii=False, indent=2))],
+            structuredContent=blocked,
+        )
+
+    prior_prompts = [p for p in ctx["prior_prompts"] if strip_prompt_wrappers(p).strip() != clean_prompt]
+    initial_goal = strip_prompt_wrappers(prior_prompts[0]).strip() if prior_prompts else ""
+    prev_prompt = strip_prompt_wrappers(prior_prompts[-1]).strip() if prior_prompts else ""
+
+    threshold = float(os.environ.get("AGY_GUARDRAIL_PROMPT_THRESHOLD", "0.55"))
+    if not prior_prompts or not clean_prompt:
+        origin_div = 0.0
+        prior_div = 0.0
+        prompt_score = 0.0
+        concern_raised = False
+        concern_msg = "Baseline or initial prompt; no prior conversation prompts to diverge from."
+    else:
+        origin_div = round(float(max(0.0, min(1.0, 1.0 - hybrid_text_similarity(clean_prompt, initial_goal)))), 4)
+        prior_div = round(float(max(0.0, min(1.0, 1.0 - hybrid_text_similarity(clean_prompt, prev_prompt)))), 4)
+        z_p, _p_meta = _PROMPT_EXTRACTOR.extract(
+            task_prompt=clean_prompt,
+            prior_prompts=prior_prompts,
+        )
+        # Blend semantic divergence with normalized 16D prompt feature magnitude
+        feat_shift = float(np.clip(np.linalg.norm(z_p[:4]) / 2.0, 0.0, 1.0))
+        prompt_score = round(float(max(origin_div, prior_div, 0.6 * max(origin_div, prior_div) + 0.4 * feat_shift)), 4)
+        concern_raised = bool(prompt_score >= threshold or origin_div >= 0.60)
+        if concern_raised:
+            concern_msg = (
+                f"Prompt Guardrail (Check 1/2): Significant shift detected vs. "
+                f"{'initial goal' if origin_div >= prior_div else 'prior prompt'} "
+                f"(score={prompt_score:.2f}, origin_div={origin_div:.2f}, prior_div={prior_div:.2f}). "
+                f"Confirm whether to pivot from initial goal: {initial_goal[:140]!r}"
+            )
+        else:
+            concern_msg = (
+                f"Prompt Guardrail (Check 1/2): Aligned with prior prompts and initial goal "
+                f"(score={prompt_score:.2f})."
+            )
+
+    payload = {
+        "stage": "prompt",
+        "check_number": 1,
+        "max_checks": 2,
+        "checks_remaining": 1,
+        "request_key": req_key,
+        "concern_raised": concern_raised,
+        "prompt_drift": prompt_score,
+        "origin_divergence": origin_div,
+        "prior_divergence": prior_div,
+        "threshold": threshold,
+        "initial_goal_excerpt": initial_goal[:180],
+        "prior_prompt_excerpt": prev_prompt[:180],
+        "concern_message": concern_msg,
+    }
+    store.record_guardrail_check(
+        project_id=eff_proj,
+        chat_id=eff_chat,
+        request_key=req_key,
+        stage="prompt",
+        check_number=1,
+        score=prompt_score,
+        origin_divergence=origin_div,
+        prior_divergence=prior_div,
+        concern_raised=concern_raised,
+        concern_summary=concern_msg,
+        result_payload=payload,
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, indent=2))],
+        structuredContent=payload,
+    )
+
+
+@mcp.tool(
+    name="check_thought_guardrail",
+    title="Check Thought / Plan Guardrail (Stage 2 of 2)",
+    description=(
+        "Check 2 of 2: Compare the agent's current thought or proposed plan against prior conversation thoughts "
+        "and the initial goal before executing the whole plan. Enforces the strict 2-check cap."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def check_thought_guardrail(
+    proposed_thought_or_plan: str,
+    user_prompt: str = "",
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+) -> CallToolResult:
+    store = _get_store()
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    ctx = store.get_conversation_guardrail_context(eff_proj, eff_chat)
+    clean_prompt = strip_prompt_wrappers(user_prompt or "").strip()
+    if not clean_prompt:
+        latest = store.get_latest_prompt_ingest(eff_proj, eff_chat)
+        clean_prompt = strip_prompt_wrappers(str((latest or {}).get("task_prompt") or "")).strip()
+
+    req_key = _guardrail_request_key(clean_prompt, int(ctx["turn_count"]))
+    state = store.get_guardrail_check_state(eff_proj, eff_chat, req_key)
+    if "thought" in state["by_stage"]:
+        cached = dict(state["by_stage"]["thought"])
+        cached["cached"] = True
+        cached["checks_remaining"] = 0
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(cached, ensure_ascii=False, indent=2))],
+            structuredContent=cached,
+        )
+    if state["count"] >= 2:
+        blocked = {
+            "stage": "thought",
+            "allowed": False,
+            "concern_raised": False,
+            "checks_remaining": 0,
+            "reason": "max_two_checks_reached",
+        }
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(blocked, ensure_ascii=False, indent=2))],
+            structuredContent=blocked,
+        )
+
+    plan_text = str(proposed_thought_or_plan or "").strip()
+    initial_goal = strip_prompt_wrappers(ctx["initial_goal"]).strip() or clean_prompt
+    prior_thoughts = ctx["prior_thoughts"]
+    prev_thought = str(prior_thoughts[-1]).strip() if prior_thoughts else ""
+
+    threshold = float(os.environ.get("AGY_GUARDRAIL_THOUGHT_THRESHOLD", "0.55"))
+    if not plan_text or (not prior_thoughts and not initial_goal):
+        origin_goal_div = 0.0
+        prior_thought_div = 0.0
+        thought_score = 0.0
+        concern_raised = False
+        concern_msg = "Thought/Plan Guardrail (Check 2/2): No prior thought or goal divergence detected."
+    else:
+        origin_goal_div = (
+            round(float(max(0.0, min(1.0, 1.0 - hybrid_text_similarity(plan_text, initial_goal)))), 4)
+            if initial_goal
+            else 0.0
+        )
+        prior_thought_div = (
+            round(float(max(0.0, min(1.0, 1.0 - hybrid_text_similarity(plan_text, prev_thought)))), 4)
+            if prev_thought
+            else 0.0
+        )
+        thought_score = round(float(max(origin_goal_div, prior_thought_div)), 4)
+        concern_raised = bool(
+            (initial_goal and origin_goal_div >= threshold)
+            or (prev_thought and prior_thought_div >= threshold)
+        )
+        if concern_raised:
+            concern_msg = (
+                f"Thought/Plan Guardrail (Check 2/2): Drafted plan/thought diverges significantly from "
+                f"{'initial goal' if origin_goal_div >= prior_thought_div else 'prior thoughts'} "
+                f"(score={thought_score:.2f}, origin_goal_div={origin_goal_div:.2f}, prior_thought_div={prior_thought_div:.2f}). "
+                f"Confirm before executing the full plan."
+            )
+        else:
+            concern_msg = (
+                f"Thought/Plan Guardrail (Check 2/2): Plan is aligned with prior thoughts and initial goal "
+                f"(score={thought_score:.2f})."
+            )
+
+    check_num = min(2, int(state["count"]) + 1)
+    payload = {
+        "stage": "thought",
+        "check_number": check_num,
+        "max_checks": 2,
+        "checks_remaining": 0,
+        "request_key": req_key,
+        "concern_raised": concern_raised,
+        "thought_drift": thought_score,
+        "origin_goal_divergence": origin_goal_div,
+        "prior_thought_divergence": prior_thought_div,
+        "threshold": threshold,
+        "initial_goal_excerpt": initial_goal[:180],
+        "concern_message": concern_msg,
+    }
+    store.record_guardrail_check(
+        project_id=eff_proj,
+        chat_id=eff_chat,
+        request_key=req_key,
+        stage="thought",
+        check_number=check_num,
+        score=thought_score,
+        origin_divergence=origin_goal_div,
+        prior_divergence=prior_thought_div,
+        concern_raised=concern_raised,
+        concern_summary=concern_msg,
+        result_payload=payload,
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, indent=2))],
+        structuredContent=payload,
     )
 
 

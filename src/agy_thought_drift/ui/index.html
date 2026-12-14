@@ -1647,7 +1647,7 @@
       <!-- 3-ACT CONVERSATION STORYBOARD: INITIAL THOUGHT -> TURNING POINT -> CONCLUDED + WHY -->
       <div id="storyPanel" class="story-panel">
         <div class="story-head">
-          <div class="story-title">Conversation Story: Act 1 (Start) → Act 2 (Shift) → Act 3 (Conclusion)</div>
+          <div id="storyTitle" class="story-title">Conversation Story: Start → Current</div>
           <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
             <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
             <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
@@ -1677,7 +1677,7 @@
 
           <div id="storyConcCard" class="story-card conclusion on_track">
             <div class="story-kicker">
-              <span>Act 3 · What It Concluded</span>
+              <span id="storyConcKicker">Act 2 · What It Concluded</span>
               <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
             </div>
             <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
@@ -2779,7 +2779,12 @@
             tp = null;
           }
         }
-        if (tp && Number(tp.turn_index) > Number(anchor.turn_index) && Number(tp.turn_index) <= Number(journey.conclusion.turn_index)) {
+        const storyTitleEl = document.getElementById("storyTitle");
+        const storyConcKickerEl = document.getElementById("storyConcKicker");
+        const hasPivot = Boolean(tp && Number(tp.turn_index) > Number(anchor.turn_index) && Number(tp.turn_index) <= Number(journey.conclusion.turn_index));
+        if (hasPivot) {
+          if (storyTitleEl) storyTitleEl.textContent = "Conversation Story: Act 1 (Start) → Act 2 (Shift) → Act 3 (Conclusion)";
+          if (storyConcKickerEl) storyConcKickerEl.textContent = "Act 3 · What It Concluded";
           els.storyPivotCard.style.display = "flex";
           els.storyPivotTurn.textContent = `Turn ${tp.turn_index}`;
           els.storyPivotReason.textContent = tp.plain_reason || tp.thought_excerpt;
@@ -2789,6 +2794,8 @@
             renderSelectedTurnViews();
           };
         } else {
+          if (storyTitleEl) storyTitleEl.textContent = "Conversation Story: Act 1 (Start) → Act 2 (Conclusion · No Shift)";
+          if (storyConcKickerEl) storyConcKickerEl.textContent = "Act 2 · What It Concluded";
           els.storyPivotCard.style.display = "none";
         }
 

@@ -8,6 +8,7 @@
 ![License](https://img.shields.io/badge/license-Apache--2.0-0d7a4a)
 ![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776ab)
 [![DOI](https://zenodo.org/badge/github/1481329436.svg)](https://doi.org/10.5281/zenodo.25186344)
+[![ORCID](https://img.shields.io/badge/ORCID-0009--0005--5548--3016-a6ce39)](https://orcid.org/0009-0005-5548-3016)
 
 **Thought Drift Inspector** (`agy-thought-drift`) is a local-first Google Antigravity plugin and MCP App that detects when your AI coding agent is staying on your goal or drifting off track. It runs locally with zero required external API keys and verifies every score against real tool execution.
 

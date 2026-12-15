@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from .common import derive_contextual_chat_name, is_raw_chat_id_like
 from .extractors import StructuralActionExtractor, strip_prompt_wrappers
 from .models import ToolEvent
 
@@ -215,11 +216,33 @@ def _summarize_markov_view(
     }
 
 
+def _resolve_chat_name_and_summary(
+    chat_id: str,
+    *,
+    explicit_name: str = "",
+    explicit_summary: str = "",
+    fallback_prompt: str = "",
+    chat_metadata_map: dict[str, dict[str, str]] | None = None,
+) -> tuple[str, str]:
+    meta = (chat_metadata_map or {}).get(chat_id) or {}
+    cand_name = str(explicit_name or meta.get("chat_name") or "").strip()
+    cand_summary = str(explicit_summary or meta.get("chat_goal_summary") or "").strip()
+    init_goal = str(meta.get("chat_initial_goal") or fallback_prompt or "").strip()
+    if not cand_name or is_raw_chat_id_like(cand_name):
+        cand_name = derive_contextual_chat_name(init_goal or cand_summary)
+    if not cand_summary and init_goal:
+        clean_init = " ".join(strip_prompt_wrappers(init_goal).split())
+        cand_summary = (clean_init[:157].rstrip() + "...") if len(clean_init) > 160 else clean_init
+    return cand_name, cand_summary
+
+
 def analyze_markov_and_causality(
     active_turns: list[dict[str, Any]],
     memory_chain: dict[str, Any] | None = None,
     selected_turn_index: int | None = None,
     change_points: list[dict[str, Any]] | None = None,
+    chat_metadata_map: dict[str, dict[str, str]] | None = None,
+    active_chat_name: str = "",
 ) -> dict[str, Any]:
     """Run Dual-Layer Markov + 3-Tier Memory Chain + Structural Causal analysis."""
     if not active_turns:
@@ -410,11 +433,20 @@ def analyze_markov_and_causality(
                         prior_onset = int(t_prev.get("turn_index", prior_onset))
                     else:
                         break
-                cid_short = str(last_pc["chat_id"])[:8]
+                prior_cid = str(last_pc["chat_id"])
+                prior_cname, prior_csum = _resolve_chat_name_and_summary(
+                    prior_cid,
+                    explicit_name=str(last_pc.get("chat_name") or ""),
+                    explicit_summary=str(last_pc.get("chat_goal_summary") or ""),
+                    fallback_prompt=str(pc_turns[0].get("task_prompt") or ""),
+                    chat_metadata_map=chat_metadata_map,
+                )
                 cross_chat_origin = {
-                    "chat_id": str(last_pc["chat_id"]),
+                    "chat_id": prior_cid,
+                    "chat_name": prior_cname,
+                    "chat_goal_summary": prior_csum,
                     "turn_index": prior_onset,
-                    "summary": f"Carried over from prior chat {cid_short} (Turn {prior_onset})",
+                    "summary": f'Carried over from "{prior_cname}" (Turn {prior_onset})',
                 }
 
     # 6. Old-Memory Echo Guard (match active motifs against rejected/superseded archived turns)
@@ -440,6 +472,8 @@ def analyze_markov_and_causality(
     memory_echo: dict[str, Any] = {
         "detected": False,
         "matched_chat_id": "",
+        "matched_chat_name": "",
+        "matched_chat_goal_summary": "",
         "matched_turn_index": None,
         "memory_kind": "",
         "pattern_label": "",
@@ -463,9 +497,15 @@ def analyze_markov_and_causality(
             # Avoid matching a turn against itself
             if hit["chat_id"] == active_chat_id_hint and hit["turn_index"] == int(upto[k].get("turn_index", k + 1)):
                 continue
+            m_name, m_sum = _resolve_chat_name_and_summary(
+                hit["chat_id"],
+                chat_metadata_map=chat_metadata_map,
+            )
             memory_echo = {
                 "detected": True,
                 "matched_chat_id": hit["chat_id"],
+                "matched_chat_name": m_name,
+                "matched_chat_goal_summary": m_sum,
                 "matched_turn_index": hit["turn_index"],
                 "memory_kind": hit["memory_kind"],
                 "pattern_label": hit["pattern_label"],
@@ -562,7 +602,7 @@ def analyze_markov_and_causality(
             "score_pct": int(memory_echo["similarity_pct"]),
             "active": bool(memory_echo["detected"]),
             "plain_detail": (
-                f"Repeated {memory_echo['memory_kind']} pattern ({memory_echo['pattern_label']}) from {memory_echo['matched_chat_id'][:8]} Turn {memory_echo['matched_turn_index']}."
+                f'Repeated {memory_echo["memory_kind"]} pattern ({memory_echo["pattern_label"]}) from "{memory_echo["matched_chat_name"]}" Turn {memory_echo["matched_turn_index"]}.'
                 if memory_echo["detected"]
                 else "No repeat of previously rejected or superseded mistakes."
             ),
@@ -636,8 +676,9 @@ def analyze_markov_and_causality(
             {
                 "step_label": "0. Prior Chat",
                 "chat_id": cross_chat_origin["chat_id"],
+                "chat_name": cross_chat_origin["chat_name"],
                 "turn_index": cross_chat_origin["turn_index"],
-                "title": f"{cross_chat_origin['chat_id'][:8]} T{cross_chat_origin['turn_index']}",
+                "title": f"{cross_chat_origin['chat_name'][:22]} (T{cross_chat_origin['turn_index']})",
                 "detail": "Carry-over debt",
                 "score_pct": carry_score,
                 "kind": "prior",
@@ -649,15 +690,16 @@ def analyze_markov_and_causality(
             {
                 "step_label": "0. Old Memory",
                 "chat_id": memory_echo["matched_chat_id"],
+                "chat_name": memory_echo["matched_chat_name"],
                 "turn_index": memory_echo["matched_turn_index"] or 1,
-                "title": f"{memory_echo['matched_chat_id'][:8]} T{memory_echo['matched_turn_index']}",
+                "title": f"{memory_echo['matched_chat_name'][:22]} (T{memory_echo['matched_turn_index']})",
                 "detail": f"{memory_echo['memory_kind'].title()} echo",
                 "score_pct": int(memory_echo["similarity_pct"]),
                 "kind": "echo",
             },
         )
 
-    # 9. Lineage Timeline Nodes (capped <= 12)
+    # 9. Lineage Timeline Nodes (capped <= 12, always referenced by Chat Name + Goal Summary)
     lineage_nodes: list[dict[str, Any]] = []
     for pc in prior_chats[-6:]:
         pt = pc.get("turns") or []
@@ -666,41 +708,67 @@ def analyze_markov_and_causality(
         mean_d = int(round(100.0 * float(np.mean([float(x.get("unified_drift_score") or 0.0) for x in pt]))))
         end_st = _classify_turn_workflow(pt[-1].get("tool_events"))
         first_prompt = strip_prompt_wrappers(str(pt[0].get("task_prompt") or "")).strip()
-        first_prompt = " ".join(first_prompt.split())
-        topic_snippet = (first_prompt[:28].rstrip() + "…") if len(first_prompt) > 29 else first_prompt
+        pc_cid = str(pc["chat_id"])
+        pc_name, pc_sum = _resolve_chat_name_and_summary(
+            pc_cid,
+            explicit_name=str(pc.get("chat_name") or ""),
+            explicit_summary=str(pc.get("chat_goal_summary") or ""),
+            fallback_prompt=first_prompt,
+            chat_metadata_map=chat_metadata_map,
+        )
         lineage_nodes.append(
             {
                 "node_type": "prior_chat",
-                "chat_id": str(pc["chat_id"]),
+                "chat_id": pc_cid,
+                "chat_name": pc_name,
+                "chat_goal_summary": pc_sum,
                 "turn_index": int(pt[-1].get("turn_index", 1)),
-                "label": topic_snippet or f"Chat {str(pc['chat_id'])[:8]}",
-                "short_id": str(pc["chat_id"])[:8],
-                "topic": topic_snippet,
+                "label": pc_name,
+                "topic": pc_name,
                 "turn_count": len(pt),
                 "mean_drift_pct": mean_d,
                 "end_state": end_st,
-                "carry_over": bool(cross_chat_origin and cross_chat_origin["chat_id"] == str(pc["chat_id"])),
+                "carry_over": bool(cross_chat_origin and cross_chat_origin["chat_id"] == pc_cid),
             }
         )
     if archived_turns:
+        echo_cid = memory_echo["matched_chat_id"] or str(archived_turns[-1].get("chat_id") or "")
+        echo_name, echo_sum = _resolve_chat_name_and_summary(
+            echo_cid,
+            explicit_name=str(memory_echo.get("matched_chat_name") or ""),
+            explicit_summary=str(memory_echo.get("matched_chat_goal_summary") or ""),
+            fallback_prompt=str(archived_turns[-1].get("task_prompt") or ""),
+            chat_metadata_map=chat_metadata_map,
+        )
         lineage_nodes.append(
             {
                 "node_type": "old_memory",
-                "chat_id": memory_echo["matched_chat_id"] or str(archived_turns[-1].get("chat_id") or ""),
+                "chat_id": echo_cid,
+                "chat_name": echo_name,
+                "chat_goal_summary": echo_sum,
                 "turn_index": memory_echo["matched_turn_index"] or int(archived_turns[-1].get("turn_index") or 1),
-                "label": f"Old Memory ({len(archived_turns)}t)",
+                "label": f"Archived: {echo_name[:22]} ({len(archived_turns)}t)",
                 "turn_count": len(archived_turns),
                 "mean_drift_pct": int(memory_echo["similarity_pct"]) if memory_echo["detected"] else 0,
                 "end_state": "ECHO" if memory_echo["detected"] else "ARCHIVE",
                 "carry_over": bool(memory_echo["detected"]),
             }
         )
+    active_first_p = str(upto[0].get("task_prompt") or "") if upto else ""
+    eff_active_name, eff_active_sum = _resolve_chat_name_and_summary(
+        active_chat_id_hint,
+        explicit_name=active_chat_name,
+        fallback_prompt=active_first_p,
+        chat_metadata_map=chat_metadata_map,
+    )
     lineage_nodes.append(
         {
             "node_type": "active_chat",
             "chat_id": active_chat_id_hint,
+            "chat_name": eff_active_name,
+            "chat_goal_summary": eff_active_sum,
             "turn_index": onset_turn,
-            "label": "This Chat",
+            "label": eff_active_name,
             "turn_count": len(upto),
             "mean_drift_pct": int(round(100.0 * float(np.mean([th for th, _, _ in tri_scores])))),
             "end_state": active_states[-1],

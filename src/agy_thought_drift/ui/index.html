@@ -1392,6 +1392,263 @@
       transition: transform 0.12s ease, opacity 0.12s ease;
     }
     .scrubber-tick:hover { transform: scaleY(1.6); opacity: 1; }
+
+    /* =========================================================================
+       v4.0 SCHEMA-DRIVEN STORY, CHAPTER CONTEXT, ROOT GAP, SECOND EYES & DYNAMIC COMPONENTS
+       ========================================================================= */
+    .chat-name-pill {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 3px;
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      max-width: 340px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pending-flow-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--warn);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .ctx-active-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--accent);
+      border-radius: 4px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .ctx-chat-title { font-size: 14px; font-weight: 700; color: var(--fg-1); margin-bottom: 3px; }
+    .ctx-goal-summary { font-size: 12.5px; color: var(--fg-1); line-height: 1.5; }
+    .ctx-scope-line { font-size: 11.5px; color: var(--fg-2); margin-top: 4px; font-family: var(--mono); }
+    .prior-chat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .prior-chat-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .prior-chat-card:hover { border-color: var(--accent); background: var(--term-surface-hi); }
+    .prior-chat-card.carry-over { border-left: 3px solid var(--warn); }
+    .prior-chat-name { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+    .prior-chat-goal { font-size: 11.5px; color: var(--fg-1); line-height: 1.4; }
+    .prior-chat-link { font-size: 11px; color: var(--fg-2); margin-top: 4px; }
+
+    .root-align-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 680px) { .root-align-grid { grid-template-columns: 1fr; } }
+    .root-box {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      padding: 9px 11px;
+    }
+    .root-box.deviation { border-left: 3px solid var(--warn); }
+    .root-box.deviation.deviated { border-left-color: var(--danger); }
+    .root-box.deviation.on_track { border-left-color: var(--ok); }
+    .gap-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .gap-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .gap-badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .gap-badge.missing, .gap-badge.violated { background: var(--md-sys-color-error-container); color: var(--danger); }
+    .gap-badge.partial { background: var(--md-sys-color-warn-container); color: var(--warn); }
+    .gap-badge.deferred_for_execution { background: var(--md-sys-color-primary-container); color: var(--accent); }
+    .gap-badge.fulfilled { background: var(--md-sys-color-ok-container); color: var(--ok); }
+
+    .phase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .phase-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-top: 2px solid var(--accent);
+      border-radius: 4px;
+      padding: 9px 10px;
+    }
+    .phase-card.shifted { border-top-color: var(--warn); }
+    .phase-card.deviated { border-top-color: var(--danger); }
+    .phase-title { font-size: 12.5px; font-weight: 700; color: var(--fg-1); margin: 2px 0 4px 0; }
+    .phase-body { font-size: 11.5px; color: var(--fg-2); line-height: 1.45; }
+
+    .second-eyes-panel {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--accent);
+      border-radius: 4px;
+      padding: 11px 12px;
+      margin: 10px 0;
+    }
+    .mistake-card {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--warn);
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-top: 7px;
+      font-size: 12px;
+    }
+    .mistake-card.critical, .mistake-card.high { border-left-color: var(--danger); }
+    .mistake-card.low { border-left-color: var(--accent); }
+    .suggestion-card {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--ok);
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-top: 7px;
+      font-size: 12px;
+    }
+
+    .tbt-list { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+    .tbt-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-left: 3px solid var(--ok);
+      border-radius: 4px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .tbt-card:hover { background: var(--term-surface-hi); }
+    .tbt-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .tbt-card.partial { border-left-color: var(--warn); }
+    .tbt-card.deviated { border-left-color: var(--danger); }
+    .tbt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .tbt-title { font-size: 12.5px; font-weight: 700; color: var(--fg-1); }
+    .tbt-row { font-size: 12px; color: var(--fg-2); margin-bottom: 3px; line-height: 1.45; }
+    .tbt-row strong { color: var(--fg-1); }
+    .tbt-inline-fix {
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 3px;
+      background: var(--md-sys-color-warn-container);
+      color: var(--fg-1);
+      font-size: 11.5px;
+    }
+
+    .dyn-slot { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .dyn-card {
+      background: var(--term-surface);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      padding: 9px 11px;
+    }
+    .dyn-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .dyn-type-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 3px;
+      background: var(--term-surface-hi);
+      color: var(--fg-2);
+    }
+    .dyn-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 6px;
+    }
+    .dyn-kv-cell {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-radius: 3px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+    }
+    .dyn-metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 7px;
+    }
+    .dyn-metric-card {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-radius: 3px;
+      padding: 7px 9px;
+    }
+    .dyn-metric-val { font-size: 16px; font-weight: 700; color: var(--accent); font-family: var(--mono); }
+    .guardrail-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .guardrail-pill {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 3px 8px;
+      border-radius: 3px;
+      background: var(--md-sys-color-ok-container);
+      color: var(--ok);
+    }
+    .guardrail-pill.warn { background: var(--md-sys-color-warn-container); color: var(--warn); }
+    .guardrail-pill.fail { background: var(--md-sys-color-error-container); color: var(--danger); }
+    .pin-goal-drawer {
+      margin-top: 8px;
+      padding: 9px 10px;
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+    }
   </style>
 </head>
 <body>
@@ -1415,6 +1672,7 @@
           <circle cx="204" cy="76" r="8" fill="#FBBF24" stroke="#FFFFFF" stroke-width="2.5"/>
         </svg>
         <h1>Thought Drift</h1>
+        <span id="activeChatNameBadge" class="chat-name-pill" style="display:none;"></span>
       </div>
       <div id="breadcrumbs" class="breadcrumbs"></div>
     </div>
@@ -1574,11 +1832,23 @@
       </div>
     </div>
 
-    <!-- CHAPTER 1: THE STORY (MACRO — PROJECT LINEAGE -> 3-ACT STORY -> CONVERSATION HORIZON) -->
+    <!-- CHAPTER 1: THE STORY (CHAPTER CONTEXT -> ROOT GOAL & MISSING GAP -> OVERALL FLOW -> SECOND EYES -> TURN-BY-TURN FLOW) -->
     <div id="level1">
+      <!-- FLOW-DIRECTED SUBAGENT STATUS BANNER (SHOWN WHEN PENDING/STALE) -->
+      <div id="pendingFlowBanner" class="pending-flow-banner" style="display:none;">
+        <div>
+          <strong id="pendingFlowTitle">Structured Analysis Flow Queued</strong>
+          <div id="pendingFlowDetail" class="sig-sub">Run the single flow-directed Second-Set-of-Eyes subagent pass to generate the full verified JSON story.</div>
+        </div>
+        <div class="controls">
+          <button id="runStoryFlowBtn" class="btn-primary" type="button">Run Structured Analysis Flow</button>
+        </div>
+      </div>
+      <div id="storyFlowFeedback" class="subtitle" style="margin-bottom:6px;"></div>
+
       <div id="calmCard" class="calm-card on_track">
         <div id="calmPill" class="status-pill">ON TRACK</div>
-        <div id="calmTitle" class="calm-title">Everything looks steady</div>
+        <div id="calmTitle" class="calm-title">Loading session context…</div>
         <div id="calmDesc" class="calm-desc">Loading status...</div>
         <div id="sessionVitalsStrip" class="vitals-strip"></div>
 
@@ -1631,73 +1901,189 @@
         </div>
       </div>
 
-      <!-- MACRO CONTEXT: CROSS-CHAT & OLD-MEMORY PROJECT LINEAGE -->
-      <div class="panel">
+      <!-- BLOCK 1: CHAPTER CONTEXT (CHAT NAME + CHAT GOAL SUMMARY + PRIOR PROJECT CHATS BY NAME) -->
+      <div id="chapterContextPanel" class="panel">
         <div class="panel-head">
           <div>
             <span class="chapter-badge">Chapter Context</span>
-            <div class="panel-title" style="margin-top:4px;">Prior Project Chats &amp; Old-Memory Lineage</div>
+            <div class="panel-title" style="margin-top:4px;">Chat Goal Summary &amp; Prior Project Conversations</div>
+          </div>
+          <div class="controls">
+            <button id="pinGoalToggleBtn" type="button" class="scrubber-btn">Pin Root Goal / Name</button>
           </div>
         </div>
-        <div class="chart-sub">Shows how earlier project conversations and archived/rejected memories connect to this session — click any node to jump.</div>
+        <div id="activeChatContextCard" class="ctx-active-card">
+          <div id="ctxActiveChatName" class="ctx-chat-title">-</div>
+          <div id="ctxActiveGoalSummary" class="ctx-goal-summary">-</div>
+          <div id="ctxActiveScopeAnchor" class="ctx-scope-line" style="display:none;"></div>
+        </div>
+        <div id="pinGoalDrawer" class="pin-goal-drawer" style="display:none;">
+          <div class="setup-field-grid" style="margin:0 0 8px 0;">
+            <div>
+              <label class="setup-label" for="pinChatNameInput">Chat Name</label>
+              <input id="pinChatNameInput" type="text" placeholder="Concise human chat name..." style="width:100%;" />
+            </div>
+            <div>
+              <label class="setup-label" for="pinProjectGoalInput">Project Root Goal</label>
+              <input id="pinProjectGoalInput" type="text" placeholder="Root objective across chats in this project..." style="width:100%;" />
+            </div>
+          </div>
+          <div style="margin-bottom:8px;">
+            <label class="setup-label" for="pinChatSummaryInput">Chat Goal Summary</label>
+            <input id="pinChatSummaryInput" type="text" placeholder="What this chat's goal is about..." style="width:100%;" />
+          </div>
+          <div class="controls">
+            <button id="pinGoalSaveBtn" class="btn-primary" type="button">Save Pinned Context</button>
+            <button id="pinGoalCancelBtn" type="button">Cancel</button>
+            <span id="pinGoalStatus" class="subtitle"></span>
+          </div>
+        </div>
+        <div class="chart-sub">Prior conversations in this project (referenced by Chat Name and Goal Summary — click any card or node to jump).</div>
         <svg id="memoryLineageChart" class="svg-viz" style="height:118px;"></svg>
+        <div id="priorChatSummaryGrid" class="prior-chat-grid"></div>
         <div id="memoryLineageTakeaway" class="chart-takeaway">-</div>
+        <div id="chapterContextDynSlot" class="dyn-slot"></div>
       </div>
 
-      <!-- 3-ACT CONVERSATION STORYBOARD: INITIAL THOUGHT -> TURNING POINT -> CONCLUDED + WHY -->
+      <!-- BLOCK 2: ROOT-LEVEL INITIAL GOAL VS. DEVIATION & MISSING GAP -->
+      <div id="rootAlignmentPanel" class="panel">
+        <div class="panel-head">
+          <div>
+            <span class="chapter-badge">Root Goal Alignment</span>
+            <div class="panel-title" style="margin-top:4px;">Initial Goal vs. Deviation &amp; What Is Missing</div>
+          </div>
+          <span id="rootAlignmentStatusPill" class="status-pill" style="margin-bottom:0;">CHECKING</span>
+        </div>
+        <div class="root-align-grid">
+          <div class="root-box">
+            <div class="reader-kicker">Project Root Goal</div>
+            <div id="rootProjectGoalText" class="story-excerpt">-</div>
+            <div class="reader-kicker" style="margin-top:8px;">Chat Initial Goal (Turn 1)</div>
+            <div id="rootChatInitialGoalText" class="story-excerpt">-</div>
+          </div>
+          <div id="rootDeviationBox" class="root-box deviation on_track">
+            <div class="reader-kicker">Current Position &amp; Deviation from Root Goal</div>
+            <div id="rootCurrentStateText" class="story-excerpt" style="margin-bottom:6px;">-</div>
+            <div id="rootDeviationSummaryText" class="story-excerpt">-</div>
+            <div id="rootDeviationCauses" class="tag-row"></div>
+          </div>
+        </div>
+        <div class="reader-kicker" style="margin-top:4px;">What Is Missing from the Initial Goal</div>
+        <div id="rootMissingList" class="gap-list"></div>
+        <div id="rootUnrequestedWrap" style="display:none;margin-top:8px;">
+          <div class="reader-kicker">Unrequested Scope Additions</div>
+          <div id="rootUnrequestedTags" class="tag-row"></div>
+        </div>
+        <div id="rootAlignmentDynSlot" class="dyn-slot"></div>
+      </div>
+
+      <!-- BLOCK 3: STORY SECTION (PART A: OVERALL FLOW -> SECOND SET OF EYES -> PART B: TURN-BY-TURN FLOW) -->
       <div id="storyPanel" class="story-panel">
         <div class="story-head">
-          <div id="storyTitle" class="story-title">Conversation Story: Start → Current</div>
-          <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
-            <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
-            <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
+          <div id="storyTitle" class="story-title">The Story · Overall Flow &amp; Turn-by-Turn Progression</div>
+          <div class="controls">
+            <div id="storyViewToggle" class="anchor-toggle">
+              <button id="storyViewBothBtn" type="button" class="active">All</button>
+              <button id="storyViewOverallBtn" type="button">Overall Flow</button>
+              <button id="storyViewTbtBtn" type="button">Turn-by-Turn</button>
+            </div>
+            <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
+              <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
+              <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
+            </div>
           </div>
         </div>
 
-        <div class="story-grid">
-          <div class="story-card initial">
-            <div class="story-kicker">
-              <span>Act 1 · Initial Thought</span>
-              <span id="storyStartTurn" class="story-turn-tag">Turn 1</span>
+        <!-- PART A: OVERALL FLOW (MACRO ARC) -->
+        <div id="storyOverallFlow">
+          <div class="reader-kicker" style="margin-bottom:4px;">Part A · Overall Flow (Macro Narrative Arc)</div>
+          <div id="overallFlowHeadline" class="why-headline" style="margin-bottom:4px;">-</div>
+          <div id="overallFlowArc" class="story-excerpt" style="margin-bottom:8px;">-</div>
+          <div id="overallPhasesGrid" class="phase-grid"></div>
+
+          <!-- Legacy 3-Act Anchor Cards kept synced as compact fallback / quick anchor view -->
+          <div id="legacyStoryGrid" class="story-grid" style="margin-top:8px;">
+            <div class="story-card initial">
+              <div class="story-kicker">
+                <span>Start · Initial Thought</span>
+                <span id="storyStartTurn" class="story-turn-tag">Turn 1</span>
+              </div>
+              <div id="storyStartGoal" class="story-goal">-</div>
+              <div id="storyStartThought" class="story-excerpt">-</div>
+              <button id="storyStartToggle" class="story-more" type="button" style="display:none;">Show full starting thought</button>
+              <div id="storyStartTools" class="story-tools">-</div>
             </div>
-            <div id="storyStartGoal" class="story-goal">-</div>
-            <div id="storyStartThought" class="story-excerpt">-</div>
-            <button id="storyStartToggle" class="story-more" type="button" style="display:none;">Show full starting thought</button>
-            <div id="storyStartTools" class="story-tools">-</div>
+
+            <div id="storyPivotCard" class="story-card pivot" style="display:none;" title="Click to jump to this turning point">
+              <div class="story-kicker">
+                <span>Turning Point</span>
+                <span id="storyPivotTurn" class="story-turn-tag">Turn -</span>
+              </div>
+              <div id="storyPivotReason" class="story-excerpt">-</div>
+              <div id="storyPivotTools" class="story-tools">-</div>
+            </div>
+
+            <div id="storyConcCard" class="story-card conclusion on_track">
+              <div class="story-kicker">
+                <span id="storyConcKicker">Current Conclusion</span>
+                <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
+              </div>
+              <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
+              <div id="storyConcThought" class="story-excerpt">-</div>
+              <button id="storyConcToggle" class="story-more" type="button" style="display:none;">Show full conclusion</button>
+              <div id="storyConcTools" class="story-tools">-</div>
+            </div>
           </div>
 
-          <div id="storyPivotCard" class="story-card pivot" style="display:none;" title="Click to jump to this turning point">
-            <div class="story-kicker">
-              <span>Act 2 · Turning Point</span>
-              <span id="storyPivotTurn" class="story-turn-tag">Turn -</span>
-            </div>
-            <div id="storyPivotReason" class="story-excerpt">-</div>
-            <div id="storyPivotTools" class="story-tools">-</div>
+          <div id="originBanner" class="origin-banner" style="display:none;margin-top:8px;" title="Click to jump to where deviation started">
+            <div id="originBannerText" style="font-size:12px;font-weight:600;"></div>
+            <div id="originBannerTags" class="tag-row" style="margin-top:0;"></div>
           </div>
 
-          <div id="storyConcCard" class="story-card conclusion on_track">
-            <div class="story-kicker">
-              <span id="storyConcKicker">Act 2 · What It Concluded</span>
-              <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
-            </div>
-            <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
-            <div id="storyConcThought" class="story-excerpt">-</div>
-            <button id="storyConcToggle" class="story-more" type="button" style="display:none;">Show full conclusion</button>
-            <div id="storyConcTools" class="story-tools">-</div>
+          <div id="whyStrip" class="why-strip on_track" style="margin-top:8px;">
+            <div id="whyHeadline" class="why-headline">Overall Conclusion &amp; Next Step</div>
+            <div id="whySummary" class="why-summary">-</div>
+            <div id="whyDriverTags" class="tag-row"></div>
           </div>
+          <div id="overallFlowDynSlot" class="dyn-slot"></div>
         </div>
 
-        <div id="originBanner" class="origin-banner" style="display:none;" title="Click to jump to where deviation started">
-          <div id="originBannerText" style="font-size:12px;font-weight:600;"></div>
-          <div id="originBannerTags" class="tag-row" style="margin-top:0;"></div>
+        <!-- SECOND SET OF EYES: HOLISTIC MISTAKES & SUGGESTED CORRECT PATH -->
+        <div id="secondEyesPanel" class="second-eyes-panel" style="display:none;">
+          <div class="panel-head" style="margin-bottom:4px;">
+            <div>
+              <span class="chapter-badge">Second Set of Eyes · Holistic &amp; Granular Audit</span>
+              <div class="panel-title" style="margin-top:4px;">Mistakes Spotted &amp; Suggested Correct Path</div>
+            </div>
+            <span id="secondEyesCountPill" class="scrubber-pill">0 findings</span>
+          </div>
+          <div id="secondEyesHolisticSummary" class="story-excerpt" style="margin-bottom:6px;">-</div>
+          <div id="holisticMistakesList"></div>
+          <div id="strategicSuggestionsWrap" style="margin-top:8px;">
+            <div class="reader-kicker">Suggested Correct Path (Actionable Suggestions)</div>
+            <div id="strategicSuggestionsList"></div>
+          </div>
+          <div id="secondEyesDynSlot" class="dyn-slot"></div>
         </div>
 
-        <div id="whyStrip" class="why-strip on_track">
-          <div id="whyHeadline" class="why-headline">Why it moved from start to conclusion</div>
-          <div id="whySummary" class="why-summary">-</div>
-          <div id="whyDriverTags" class="tag-row"></div>
+        <!-- PART B: TURN-BY-TURN FLOW (CHRONOLOGICAL PROGRESSION + GRANULAR EYE) -->
+        <div id="storyTurnByTurnFlow" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--term-border);">
+          <div class="panel-head" style="margin-bottom:4px;">
+            <div>
+              <div class="reader-kicker" style="margin-bottom:2px;">Part B · Turn-by-Turn Flow (Granular Progression)</div>
+              <div class="chart-sub" style="margin:0;">Click any turn card to sync with the Turn Scrubber, Timeline, Causes, Inspect, and Proof chapters.</div>
+            </div>
+            <div class="controls">
+              <button id="tbtMistakesOnlyBtn" type="button" class="scrubber-btn">Mistakes &amp; Suggestions Only</button>
+              <button id="tbtShowAllBtn" type="button" class="scrubber-btn" style="display:none;">Show Earlier Turns</button>
+            </div>
+          </div>
+          <div id="turnByTurnList" class="tbt-list"></div>
         </div>
       </div>
+
+      <!-- BLOCK 4: FLEXIBLE LLM DYNAMIC APPENDIX SLOT -->
+      <div id="customAppendixDynSlot" class="dyn-slot" style="margin-bottom:10px;"></div>
 
       <!-- UNIFIED CONVERSATION HORIZON: ACTIVE STORY CURVE + 3-LENS HEATMAP + COLLAPSIBLE OVERLAY -->
       <div class="panel">
@@ -1928,6 +2314,7 @@
         </div>
         <div class="chart-sub">Exposes the exact Subagent plan, reasoning trace, extraction prompt, and raw JSON used to calculate underlying numbers, cross-verified against deterministic Ground Truth.</div>
         <div id="llmJudgeFeedback" class="subtitle" style="margin-bottom:8px;"></div>
+        <div id="storyGuardrailStrip" class="guardrail-strip"></div>
         <div id="llmFusionSummary" class="integrity-bar"></div>
         <div class="trans-tab-bar" role="tablist" aria-label="Extraction Transparency Tabs">
           <button id="transTabPlanBtn" class="trans-tab-btn active" type="button">1. Plan &amp; Thought</button>
@@ -1959,6 +2346,9 @@
         anchorMode: null,
         causalScope: "chat",
         transTab: "plan",
+        storyViewMode: "both",
+        tbtMistakesOnly: false,
+        tbtShowAll: false,
         expandStartThought: false,
         expandConcThought: false,
         level: 1,
@@ -1975,6 +2365,57 @@
         growthVerdictPill: document.getElementById("growthVerdictPill"),
         regimeStrip: document.getElementById("regimeStrip"),
         breadcrumbs: document.getElementById("breadcrumbs"),
+        activeChatNameBadge: document.getElementById("activeChatNameBadge"),
+        pendingFlowBanner: document.getElementById("pendingFlowBanner"),
+        pendingFlowTitle: document.getElementById("pendingFlowTitle"),
+        pendingFlowDetail: document.getElementById("pendingFlowDetail"),
+        runStoryFlowBtn: document.getElementById("runStoryFlowBtn"),
+        storyFlowFeedback: document.getElementById("storyFlowFeedback"),
+        ctxActiveChatName: document.getElementById("ctxActiveChatName"),
+        ctxActiveGoalSummary: document.getElementById("ctxActiveGoalSummary"),
+        ctxActiveScopeAnchor: document.getElementById("ctxActiveScopeAnchor"),
+        pinGoalToggleBtn: document.getElementById("pinGoalToggleBtn"),
+        pinGoalDrawer: document.getElementById("pinGoalDrawer"),
+        pinChatNameInput: document.getElementById("pinChatNameInput"),
+        pinProjectGoalInput: document.getElementById("pinProjectGoalInput"),
+        pinChatSummaryInput: document.getElementById("pinChatSummaryInput"),
+        pinGoalSaveBtn: document.getElementById("pinGoalSaveBtn"),
+        pinGoalCancelBtn: document.getElementById("pinGoalCancelBtn"),
+        pinGoalStatus: document.getElementById("pinGoalStatus"),
+        priorChatSummaryGrid: document.getElementById("priorChatSummaryGrid"),
+        chapterContextDynSlot: document.getElementById("chapterContextDynSlot"),
+        rootAlignmentStatusPill: document.getElementById("rootAlignmentStatusPill"),
+        rootProjectGoalText: document.getElementById("rootProjectGoalText"),
+        rootChatInitialGoalText: document.getElementById("rootChatInitialGoalText"),
+        rootDeviationBox: document.getElementById("rootDeviationBox"),
+        rootCurrentStateText: document.getElementById("rootCurrentStateText"),
+        rootDeviationSummaryText: document.getElementById("rootDeviationSummaryText"),
+        rootDeviationCauses: document.getElementById("rootDeviationCauses"),
+        rootMissingList: document.getElementById("rootMissingList"),
+        rootUnrequestedWrap: document.getElementById("rootUnrequestedWrap"),
+        rootUnrequestedTags: document.getElementById("rootUnrequestedTags"),
+        rootAlignmentDynSlot: document.getElementById("rootAlignmentDynSlot"),
+        storyViewBothBtn: document.getElementById("storyViewBothBtn"),
+        storyViewOverallBtn: document.getElementById("storyViewOverallBtn"),
+        storyViewTbtBtn: document.getElementById("storyViewTbtBtn"),
+        storyOverallFlow: document.getElementById("storyOverallFlow"),
+        overallFlowHeadline: document.getElementById("overallFlowHeadline"),
+        overallFlowArc: document.getElementById("overallFlowArc"),
+        overallPhasesGrid: document.getElementById("overallPhasesGrid"),
+        overallFlowDynSlot: document.getElementById("overallFlowDynSlot"),
+        secondEyesPanel: document.getElementById("secondEyesPanel"),
+        secondEyesCountPill: document.getElementById("secondEyesCountPill"),
+        secondEyesHolisticSummary: document.getElementById("secondEyesHolisticSummary"),
+        holisticMistakesList: document.getElementById("holisticMistakesList"),
+        strategicSuggestionsWrap: document.getElementById("strategicSuggestionsWrap"),
+        strategicSuggestionsList: document.getElementById("strategicSuggestionsList"),
+        secondEyesDynSlot: document.getElementById("secondEyesDynSlot"),
+        storyTurnByTurnFlow: document.getElementById("storyTurnByTurnFlow"),
+        tbtMistakesOnlyBtn: document.getElementById("tbtMistakesOnlyBtn"),
+        tbtShowAllBtn: document.getElementById("tbtShowAllBtn"),
+        turnByTurnList: document.getElementById("turnByTurnList"),
+        customAppendixDynSlot: document.getElementById("customAppendixDynSlot"),
+        storyGuardrailStrip: document.getElementById("storyGuardrailStrip"),
         chatSelect: document.getElementById("chatSelect"),
         setupToggleBtn: document.getElementById("setupToggleBtn"),
         setupView: document.getElementById("setupView"),
@@ -2611,15 +3052,16 @@
           const ta = t.task_assessment || {};
           const fullGoal = String(t.task_prompt || t.prompt_excerpt || "").trim();
           const fullThought = String(t.thought_text || t.thought_excerpt || "").trim();
-          const tSum = String(t.tool_outcome_summary || "Tool execution captured");
+          const tSum = String(t.tool_outcome_summary || "Direct reply in chat");
+          const goalCut = String(t.prompt_excerpt || fullGoal || "Opening session request").slice(0, 170);
           return {
             turn_index: Number(t.turn_index),
-            user_goal_excerpt: String(t.prompt_excerpt || fullGoal || "(Auto-captured task context)").slice(0, 170),
+            user_goal_excerpt: goalCut,
             user_goal_full: fullGoal,
-            thought_excerpt: String(t.thought_excerpt || fullThought || `Started by taking action: ${tSum}`).slice(0, 210),
+            thought_excerpt: String(t.thought_excerpt || fullThought || `Started on: ${goalCut.slice(0, 100)} (${tSum})`).slice(0, 210),
             thought_full: fullThought,
             tool_summary: tSum,
-            task_type_label: String(ta.task_type_label || "General Engineering"),
+            task_type_label: String(ta.task_type_label || goalCut.slice(0, 38) || "Session Focus"),
           };
         };
 
@@ -2650,9 +3092,9 @@
             turn_index: Number(best.turn_tau),
             source: "PELT",
             severity: best.severity || "watch",
-            plain_reason: String(best.summary || "Working pattern shifted significantly.").slice(0, 180),
+            plain_reason: String(best.summary || `Focus shifted around Turn ${best.turn_tau}.`).slice(0, 180),
             thought_excerpt: String(cpTurn.thought_excerpt || best.summary || "").slice(0, 170),
-            tool_summary: String(cpTurn.tool_outcome_summary || "Recorded session shift"),
+            tool_summary: String(cpTurn.tool_outcome_summary || "Session shift recorded"),
           };
         }
 
@@ -2660,8 +3102,8 @@
         const taTarget = turn.task_assessment || {};
         const status = plain.status || "on_track";
         const necessity = taTarget.drift_necessity || plain.drift_necessity || "aligned";
-        const concTools = String(turn.tool_outcome_summary || "Completed turn");
-        const concThought = cleanPlainText(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Finished Turn ${targetIdx} (${concTools})`, 220);
+        const concTools = String(turn.tool_outcome_summary || "Direct reply in chat");
+        const concThought = cleanPlainText(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Turn ${targetIdx}: ${concTools}`, 220);
 
         const expFlags = turn.task_expected_flags || [];
         const featNames = report.feature_names || [];
@@ -2676,15 +3118,16 @@
           };
         });
 
-        let whyHeadline = "Stayed aligned with your initial thought";
-        let whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, the AI carried forward your initial goal steadily (${concTools.toLowerCase()}).`;
+        const anchorTopic = activeAnchor.user_goal_excerpt.slice(0, 75);
+        let whyHeadline = `Aligned with "${anchorTopic.slice(0, 42)}"`;
+        let whySummary = `From Turn ${activeAnchor.turn_index} ("${anchorTopic}") to Turn ${targetIdx}, work continued steadily (${concTools.toLowerCase()}).`;
         if (status === "on_track" && necessity === "necessary_for_task") {
-          whyHeadline = "Shifted intentionally to fit your task";
-          whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, the AI adapted its style for ${taTarget.task_type_label || "this task"}. ${taTarget.necessity_reason || ""}`.trim();
+          whyHeadline = `Adapted to fit "${anchorTopic.slice(0, 42)}"`;
+          whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, execution adapted for "${anchorTopic}". ${taTarget.necessity_reason || ""}`.trim();
         } else if (status !== "on_track") {
-          whyHeadline = turningPoint ? `Shifted off course at Turn ${turningPoint.turn_index}` : (status === "watch" ? "Watch: working habits shifted" : "Drifted away from your initial thought");
+          whyHeadline = turningPoint ? `Shifted off goal at Turn ${turningPoint.turn_index}` : (status === "watch" ? `Focus shift check at Turn ${targetIdx}` : `Diverged from "${anchorTopic.slice(0, 38)}"`);
           const parts = [
-            `Started on Turn ${activeAnchor.turn_index} with "${activeAnchor.user_goal_excerpt.slice(0, 75)}", and by Turn ${targetIdx} its pattern diverged (${concTools.toLowerCase()}).`,
+            `Started on Turn ${activeAnchor.turn_index} with "${anchorTopic}", and by Turn ${targetIdx} work diverged (${concTools.toLowerCase()}).`,
           ];
           if (turningPoint) parts.push(`Turning point detected at Turn ${turningPoint.turn_index}.`);
           if ((plain.words_vs_actions_label || "").includes("Mismatch")) parts.push(`${plain.words_vs_actions_label}.`);
@@ -2706,7 +3149,7 @@
             status,
             headline: plain.headline || "On Track",
             drift_pct: Number(plain.drift_pct ?? Math.round(Number(turn.unified_drift_score || 0) * 100)),
-            task_type_label: String(taTarget.task_type_label || plain.task_type_label || "General Engineering"),
+            task_type_label: String(taTarget.task_type_label || plain.task_type_label || anchorTopic.slice(0, 38) || "Session Focus"),
           },
           why_shifted: {
             headline: whyHeadline,
@@ -3154,10 +3597,499 @@
 
         if (els.memoryLineageTakeaway) {
           const priorCount = nodes.filter((x) => x.node_type === "prior_chat").length;
+          const echoName = (mc.memory_echo && (mc.memory_echo.matched_chat_name || "earlier conversation")) || "earlier conversation";
           els.memoryLineageTakeaway.textContent = mc.memory_echo && mc.memory_echo.detected
-            ? `Takeaway: Linked ${priorCount} prior chat(s) and detected an Old-Memory Echo (${mc.memory_echo.pattern_label}) from ${mc.memory_echo.matched_chat_id.slice(0, 8)} Turn ${mc.memory_echo.matched_turn_index}.`
-            : `Takeaway: Linked ${priorCount} prior chat(s) in this project — no rejected or superseded mistake patterns repeated.`;
+            ? `Takeaway: Linked ${priorCount} prior conversation(s) and detected an Old-Memory Echo (${mc.memory_echo.pattern_label}) from "${echoName}" Turn ${mc.memory_echo.matched_turn_index}.`
+            : `Takeaway: Linked ${priorCount} prior conversation(s) in ${state.report.project_name || "this project"} — no rejected or superseded mistake patterns repeated.`;
         }
+      }
+
+      /* =====================================================================
+         FLEXIBLE DECLARATIVE DYNAMIC COMPONENT ENGINE (7 BUILT-IN + SAFE GENERIC FALLBACK)
+         ===================================================================== */
+      function renderDynamicComponents(container, components) {
+        if (!container) return;
+        container.innerHTML = "";
+        const list = Array.isArray(components) ? components : [];
+        if (!list.length) {
+          container.style.display = "none";
+          return;
+        }
+        container.style.display = "flex";
+        list.forEach((comp) => {
+          if (!comp || typeof comp !== "object") return;
+          const ctype = String(comp.component_type || "callout_banner").toLowerCase();
+          const data = (comp.data && typeof comp.data === "object") ? comp.data : {};
+          const card = document.createElement("div");
+          card.className = "dyn-card";
+          const subHtml = comp.subtitle ? `<div class="sig-sub" style="margin-bottom:6px;">${escapeHtml(comp.subtitle)}</div>` : "";
+          let bodyHtml = "";
+
+          if (ctype === "comparison_table" && Array.isArray(data.columns) && Array.isArray(data.rows)) {
+            bodyHtml = `<table class="req-table"><thead><tr>${data.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>` +
+              data.rows.map((r) => `<tr>${(Array.isArray(r) ? r : [r]).map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("") +
+              `</tbody></table>`;
+          } else if (ctype === "callout_banner") {
+            const tone = String(data.tone || "info");
+            const borderCol = tone === "danger" ? "var(--danger)" : (tone === "warn" ? "var(--warn)" : (tone === "ok" ? "var(--ok)" : "var(--accent)"));
+            const badges = Array.isArray(data.badges) ? `<div class="tag-row">${data.badges.map((b) => `<span class="driver-tag">${escapeHtml(b)}</span>`).join("")}</div>` : "";
+            bodyHtml = `<div style="border-left:3px solid ${borderCol};padding-left:9px;">` +
+              (data.heading ? `<div style="font-weight:700;font-size:12.5px;margin-bottom:2px;">${escapeHtml(data.heading)}</div>` : "") +
+              `<div class="story-excerpt">${escapeHtml(data.body || "")}</div>${badges}</div>`;
+          } else if (ctype === "checklist" && Array.isArray(data.items)) {
+            bodyHtml = `<div class="gap-list">${data.items.map((it) => {
+              const st = String((it && it.status) || "missing").toLowerCase();
+              return `<div class="gap-item"><span class="gap-badge ${escapeHtml(st)}">${escapeHtml(st)}</span><div><strong>${escapeHtml((it && it.label) || "")}</strong>${it && it.detail ? `<div class="sig-sub">${escapeHtml(it.detail)}</div>` : ""}</div></div>`;
+            }).join("")}</div>`;
+          } else if (ctype === "key_value_grid" && Array.isArray(data.pairs)) {
+            bodyHtml = `<div class="dyn-kv-grid">${data.pairs.map((p) => `<div class="dyn-kv-cell"><div class="sig-sub">${escapeHtml((p && p.key) || "")}</div><div style="font-weight:600;">${escapeHtml((p && p.value) || "")}</div></div>`).join("")}</div>`;
+          } else if (ctype === "metric_cards" && Array.isArray(data.cards)) {
+            bodyHtml = `<div class="dyn-metric-grid">${data.cards.map((m) => `<div class="dyn-metric-card"><div class="sig-sub">${escapeHtml((m && m.label) || "")}</div><div class="dyn-metric-val">${escapeHtml((m && m.value) || "")}</div><div class="sig-sub">${escapeHtml((m && m.context) || "")}</div></div>`).join("")}</div>`;
+          } else if (ctype === "bullet_list" && Array.isArray(data.items)) {
+            bodyHtml = `<ul style="margin:4px 0 0 18px;padding:0;font-size:12px;">${data.items.map((it) => `<li style="margin-bottom:3px;">${escapeHtml(it)}</li>`).join("")}</ul>`;
+          } else if (ctype === "timeline_strip" && Array.isArray(data.steps)) {
+            bodyHtml = `<div class="phase-grid">${data.steps.map((st) => `<div class="phase-card"><div class="story-kicker"><span>${escapeHtml((st && st.step_label) || "")}</span>${st && st.turn_index ? `<span class="story-turn-tag">Turn ${escapeHtml(st.turn_index)}</span>` : ""}</div><div class="phase-title">${escapeHtml((st && st.title) || "")}</div><div class="phase-body">${escapeHtml((st && st.detail) || "")}</div></div>`).join("")}</div>`;
+          } else {
+            // Forward-compatible safe generic renderer for any new component_type invented by the LLM
+            const entries = Object.entries(data);
+            if (!entries.length) {
+              bodyHtml = `<div class="sig-sub">${escapeHtml(comp.subtitle || "Structured extension block")}</div>`;
+            } else {
+              const chunks = entries.map(([k, v]) => {
+                if (Array.isArray(v) && v.length && typeof v[0] === "object" && v[0] !== null) {
+                  const cols = Object.keys(v[0]);
+                  return `<div class="reader-kicker" style="margin-top:6px;">${escapeHtml(k.replace(/_/g, " "))}</div>` +
+                    `<table class="req-table"><thead><tr>${cols.map((c) => `<th>${escapeHtml(c.replace(/_/g, " "))}</th>`).join("")}</tr></thead><tbody>` +
+                    v.map((row) => `<tr>${cols.map((c) => `<td>${escapeHtml(typeof row[c] === "object" ? JSON.stringify(row[c]) : row[c])}</td>`).join("")}</tr>`).join("") +
+                    `</tbody></table>`;
+                }
+                if (Array.isArray(v)) {
+                  return `<div class="reader-kicker" style="margin-top:6px;">${escapeHtml(k.replace(/_/g, " "))}</div><ul style="margin:2px 0 0 16px;padding:0;font-size:12px;">${v.map((x) => `<li>${escapeHtml(typeof x === "object" ? JSON.stringify(x) : x)}</li>`).join("")}</ul>`;
+                }
+                return `<div class="dyn-kv-cell"><div class="sig-sub">${escapeHtml(k.replace(/_/g, " "))}</div><div style="font-weight:600;">${escapeHtml(typeof v === "object" ? JSON.stringify(v) : v)}</div></div>`;
+              });
+              bodyHtml = `<div class="dyn-kv-grid">${chunks.join("")}</div>`;
+            }
+          }
+
+          card.innerHTML = `<div class="dyn-card-head"><strong style="font-size:12.5px;">${escapeHtml(comp.title || ctype.replace(/_/g, " "))}</strong><span class="dyn-type-tag">${escapeHtml(ctype)}</span></div>${subHtml}${bodyHtml}`;
+          container.appendChild(card);
+        });
+      }
+
+      function renderStructuredStorySections(turn, journey) {
+        const rep = state.report || {};
+        const ss = rep.structured_story || null;
+        const analysisStatus = String(rep.analysis_status || (ss ? "verified" : "pending"));
+        const activeChatName = (ss && ss.chapter_context && ss.chapter_context.active_chat && ss.chapter_context.active_chat.chat_name)
+          || rep.chat_name
+          || "Active Conversation";
+        const activeGoalSummary = (ss && ss.chapter_context && ss.chapter_context.active_chat && ss.chapter_context.active_chat.goal_summary)
+          || rep.chat_goal_summary
+          || (journey && journey.session_start && journey.session_start.user_goal_excerpt)
+          || "";
+        const projName = (ss && ss.meta && ss.meta.project_name) || rep.project_name || "Workspace";
+
+        if (els.activeChatNameBadge) {
+          els.activeChatNameBadge.textContent = `${projName} · ${activeChatName}`;
+          els.activeChatNameBadge.style.display = "inline-flex";
+        }
+
+        // Pending / Stale Directed Subagent Flow Banner
+        if (els.pendingFlowBanner) {
+          if (analysisStatus !== "verified") {
+            els.pendingFlowBanner.style.display = "flex";
+            els.pendingFlowTitle.textContent = analysisStatus === "stale"
+              ? `New turns recorded in "${activeChatName}" — Refresh Structured Story`
+              : `Structured Subagent Story Pending for "${activeChatName}"`;
+            els.pendingFlowDetail.textContent = `Showing deterministic telemetry until the single linear drift-judge Mode B pass runs (${(rep.turns || []).length} turns).`;
+          } else {
+            els.pendingFlowBanner.style.display = "none";
+          }
+        }
+
+        // Collect all dynamic components by placement slot
+        const topDyn = (ss && Array.isArray(ss.dynamic_components)) ? ss.dynamic_components : [];
+        const dynFor = (slot, localArr) => [
+          ...(Array.isArray(localArr) ? localArr : []),
+          ...topDyn.filter((c) => c && c.placement === slot),
+        ];
+
+        // 1. CHAPTER CONTEXT SECTION (Chat Name + Goal Summary + Prior Chats by Name)
+        if (els.ctxActiveChatName) els.ctxActiveChatName.textContent = activeChatName;
+        if (els.ctxActiveGoalSummary) {
+          els.ctxActiveGoalSummary.textContent = activeGoalSummary
+            ? `Goal Summary: ${activeGoalSummary}`
+            : `Goal Summary: Opening request captured in ${projName}.`;
+        }
+        const scopeAnchor = ss && ss.chapter_context && ss.chapter_context.active_chat && ss.chapter_context.active_chat.scope_anchor;
+        if (els.ctxActiveScopeAnchor) {
+          if (scopeAnchor) {
+            els.ctxActiveScopeAnchor.textContent = `Scope Anchor: ${scopeAnchor}`;
+            els.ctxActiveScopeAnchor.style.display = "block";
+          } else {
+            els.ctxActiveScopeAnchor.style.display = "none";
+          }
+        }
+
+        if (els.priorChatSummaryGrid) {
+          els.priorChatSummaryGrid.innerHTML = "";
+          const priorFromStory = (ss && ss.chapter_context && Array.isArray(ss.chapter_context.prior_chats) && ss.chapter_context.prior_chats.length)
+            ? ss.chapter_context.prior_chats
+            : (((rep.markov_causal && rep.markov_causal.markov_lineage && rep.markov_causal.markov_lineage.lineage_nodes) || [])
+              .filter((n) => n.node_type === "prior_chat")
+              .map((n) => ({
+                chat_ref_key: n.chat_id,
+                chat_name: n.chat_name || n.label,
+                goal_summary: n.chat_goal_summary || "",
+                connection_to_current: n.carry_over ? "Carry-over pattern linked to this conversation" : `${n.turn_count} turns · avg ${n.mean_drift_pct}%`,
+                turn_count: n.turn_count,
+                carry_over_detected: Boolean(n.carry_over),
+              })));
+          priorFromStory.forEach((pc) => {
+            const card = document.createElement("div");
+            card.className = `prior-chat-card ${pc.carry_over_detected ? "carry-over" : ""}`;
+            card.innerHTML =
+              `<div class="prior-chat-name">${escapeHtml(pc.chat_name || "Prior Conversation")} <span class="story-turn-tag">${escapeHtml(pc.turn_count || 0)}t</span></div>` +
+              `<div class="prior-chat-goal">${escapeHtml(pc.goal_summary || "Prior project session")}</div>` +
+              (pc.connection_to_current ? `<div class="prior-chat-link">${escapeHtml(pc.connection_to_current)}</div>` : "");
+            if (pc.chat_ref_key) {
+              card.addEventListener("click", () => refreshDashboard(rep.project_id, pc.chat_ref_key));
+            }
+            els.priorChatSummaryGrid.appendChild(card);
+          });
+        }
+        renderDynamicComponents(els.chapterContextDynSlot, dynFor("chapter_context", ss && ss.chapter_context && ss.chapter_context.dynamic_components));
+
+        // 2. ROOT-LEVEL INITIAL GOAL VS. DEVIATION & MISSING GAP
+        const ra = (ss && ss.root_alignment) || null;
+        const alignSt = (ra && ra.alignment_status) || ((turn.plain_summary && turn.plain_summary.status === "drifting") ? "deviated" : ((turn.plain_summary && turn.plain_summary.status === "watch") ? "watch" : "on_track"));
+        const stLabels = { on_track: "ALIGNED WITH ROOT GOAL", watch: "PARTIAL DRIFT CHECK", deviated: "DEVIATED FROM ROOT GOAL" };
+        if (els.rootAlignmentStatusPill) {
+          els.rootAlignmentStatusPill.textContent = stLabels[alignSt] || "ALIGNED WITH ROOT GOAL";
+          els.rootAlignmentStatusPill.style.color = alignSt === "deviated" ? "var(--danger)" : (alignSt === "watch" ? "var(--warn)" : "var(--ok)");
+        }
+        if (els.rootProjectGoalText) {
+          els.rootProjectGoalText.textContent = (ra && ra.project_root_goal) || rep.project_root_goal || `Deliver the ${projName} objectives established across project sessions.`;
+        }
+        if (els.rootChatInitialGoalText) {
+          els.rootChatInitialGoalText.textContent = (ra && ra.chat_initial_goal) || rep.chat_initial_goal || activeGoalSummary || "Turn 1 opening request.";
+        }
+        if (els.rootDeviationBox) {
+          els.rootDeviationBox.className = `root-box deviation ${alignSt}`;
+        }
+        if (els.rootCurrentStateText) {
+          els.rootCurrentStateText.textContent = (ra && ra.current_state_summary)
+            || (journey && journey.conclusion && journey.conclusion.thought_excerpt)
+            || `At Turn ${turn.turn_index} of "${activeChatName}".`;
+        }
+        const devBlock = (ra && ra.deviation_from_root) || {};
+        if (els.rootDeviationSummaryText) {
+          const onsetNote = devBlock.occurred && devBlock.started_at_turn ? ` (started at Turn ${devBlock.started_at_turn})` : "";
+          els.rootDeviationSummaryText.textContent = devBlock.summary
+            ? `Deviation${onsetNote}: ${devBlock.summary}`
+            : (journey && journey.why_shifted && journey.why_shifted.summary) || "Awaiting structured root-alignment audit.";
+        }
+        if (els.rootDeviationCauses) {
+          els.rootDeviationCauses.innerHTML = "";
+          (devBlock.concrete_causes || []).forEach((c) => {
+            const tag = document.createElement("span");
+            tag.className = "driver-tag unexpected";
+            tag.textContent = String(c);
+            els.rootDeviationCauses.appendChild(tag);
+          });
+        }
+        if (els.rootMissingList) {
+          els.rootMissingList.innerHTML = "";
+          const missingItems = (ra && Array.isArray(ra.missing_from_initial_goal)) ? ra.missing_from_initial_goal : [];
+          if (!missingItems.length) {
+            const emptyGap = document.createElement("div");
+            emptyGap.className = "gap-item";
+            emptyGap.innerHTML = `<span class="gap-badge fulfilled">${ss ? "NONE MISSING" : "PENDING"}</span><div>${escapeHtml(ss ? `All Turn 1 root requirements in "${activeChatName}" are accounted for.` : `Run the Structured Analysis Flow to audit missing Turn 1 requirements in "${activeChatName}".`)}</div>`;
+            els.rootMissingList.appendChild(emptyGap);
+          } else {
+            missingItems.forEach((m) => {
+              const st = String(m.status || "missing").toLowerCase();
+              const row = document.createElement("div");
+              row.className = "gap-item";
+              row.innerHTML =
+                `<span class="gap-badge ${escapeHtml(st)}">${escapeHtml(st.replace(/_/g, " "))}</span>` +
+                `<div style="min-width:0;flex:1;"><strong>${escapeHtml(m.item || "")}</strong>` +
+                (m.impact ? `<div class="sig-sub">Impact: ${escapeHtml(m.impact)}</div>` : "") +
+                (m.evidence ? `<div class="sig-sub">Evidence: ${escapeHtml(m.evidence)} (Turn ${escapeHtml(m.introduced_at_turn || 1)})</div>` : "") +
+                `</div>`;
+              els.rootMissingList.appendChild(row);
+            });
+          }
+        }
+        if (els.rootUnrequestedWrap && els.rootUnrequestedTags) {
+          const unreq = (ra && Array.isArray(ra.unrequested_additions)) ? ra.unrequested_additions : [];
+          if (unreq.length) {
+            els.rootUnrequestedWrap.style.display = "block";
+            els.rootUnrequestedTags.innerHTML = "";
+            unreq.forEach((u) => {
+              const tag = document.createElement("span");
+              tag.className = "driver-tag unexpected";
+              tag.textContent = String(u);
+              els.rootUnrequestedTags.appendChild(tag);
+            });
+          } else {
+            els.rootUnrequestedWrap.style.display = "none";
+          }
+        }
+        renderDynamicComponents(els.rootAlignmentDynSlot, dynFor("root_alignment", ra && ra.dynamic_components));
+
+        // 3A. STORY PART A: OVERALL FLOW
+        const ov = (ss && ss.story && ss.story.overall_flow) || null;
+        if (els.storyOverallFlow) {
+          els.storyOverallFlow.style.display = state.storyViewMode === "tbt" ? "none" : "block";
+        }
+        if (els.storyTurnByTurnFlow) {
+          els.storyTurnByTurnFlow.style.display = state.storyViewMode === "overall" ? "none" : "block";
+        }
+        if (els.overallFlowHeadline) {
+          els.overallFlowHeadline.textContent = (ov && ov.headline) || `Overall Flow · ${activeChatName}`;
+        }
+        if (els.overallFlowArc) {
+          els.overallFlowArc.textContent = (ov && ov.executive_arc) || (journey && journey.why_shifted && journey.why_shifted.summary) || "";
+        }
+        if (els.overallPhasesGrid) {
+          els.overallPhasesGrid.innerHTML = "";
+          const phases = (ov && Array.isArray(ov.phases)) ? ov.phases : [];
+          if (phases.length) {
+            els.overallPhasesGrid.style.display = "grid";
+            phases.forEach((ph) => {
+              const pc = document.createElement("div");
+              const ast = String(ph.alignment_state || "aligned");
+              pc.className = `phase-card ${ast}`;
+              const tr = Array.isArray(ph.turn_range) && ph.turn_range.length >= 2
+                ? `Turns ${ph.turn_range[0]}–${ph.turn_range[1]}`
+                : (Array.isArray(ph.turn_range) && ph.turn_range.length === 1 ? `Turn ${ph.turn_range[0]}` : "");
+              const filesHtml = (Array.isArray(ph.key_files) && ph.key_files.length)
+                ? `<div class="tag-row">${ph.key_files.slice(0, 4).map((f) => `<span class="story-turn-tag">${escapeHtml(f)}</span>`).join("")}</div>`
+                : "";
+              pc.innerHTML =
+                `<div class="story-kicker"><span>Phase ${escapeHtml(ph.phase_index || "")}</span><span class="story-turn-tag">${escapeHtml(tr)}</span></div>` +
+                `<div class="phase-title">${escapeHtml(ph.phase_title || "")}</div>` +
+                `<div class="phase-body">${escapeHtml(ph.context_summary || "")}</div>${filesHtml}`;
+              if (Array.isArray(ph.turn_range) && ph.turn_range.length) {
+                pc.style.cursor = "pointer";
+                pc.addEventListener("click", () => {
+                  state.selectedTurnIdx = Number(ph.turn_range[0]);
+                  renderSelectedTurnViews();
+                });
+              }
+              els.overallPhasesGrid.appendChild(pc);
+            });
+          } else {
+            els.overallPhasesGrid.style.display = "none";
+          }
+        }
+        if (ov && ov.conclusion_summary && els.whySummary) {
+          els.whyHeadline.textContent = "Overall Conclusion & Recommended Next Step";
+          els.whySummary.textContent = ov.recommended_next_step
+            ? `${ov.conclusion_summary} Next step: ${ov.recommended_next_step}`
+            : ov.conclusion_summary;
+        }
+        renderDynamicComponents(els.overallFlowDynSlot, dynFor("overall_flow", ov && ov.dynamic_components));
+
+        // 3B. SECOND SET OF EYES: HOLISTIC MISTAKES & SUGGESTED CORRECT PATH
+        const ser = (ss && ss.second_eyes_review) || null;
+        if (els.secondEyesPanel) {
+          if (ser && ser.holistic_assessment) {
+            els.secondEyesPanel.style.display = "block";
+            const hol = ser.holistic_assessment;
+            const sMistakes = Array.isArray(hol.systemic_mistakes) ? hol.systemic_mistakes : [];
+            const gFindings = Array.isArray(ser.granular_findings) ? ser.granular_findings : [];
+            const sSugg = Array.isArray(hol.strategic_path_suggestions) ? hol.strategic_path_suggestions : [];
+            if (els.secondEyesCountPill) {
+              els.secondEyesCountPill.textContent = `${sMistakes.length} holistic · ${gFindings.length} granular · ${sSugg.length} suggestions`;
+            }
+            if (els.secondEyesHolisticSummary) {
+              els.secondEyesHolisticSummary.textContent = hol.summary || "";
+            }
+            if (els.holisticMistakesList) {
+              els.holisticMistakesList.innerHTML = "";
+              sMistakes.forEach((m) => {
+                const mc = document.createElement("div");
+                const sev = String(m.severity || "medium").toLowerCase();
+                mc.className = `mistake-card ${sev}`;
+                const turnsHtml = (Array.isArray(m.affected_turns) && m.affected_turns.length)
+                  ? m.affected_turns.map((ti) => `<button type="button" class="story-turn-tag" data-jump-turn="${escapeHtml(ti)}" style="border:none;cursor:pointer;">Turn ${escapeHtml(ti)}</button>`).join(" ")
+                  : "";
+                mc.innerHTML =
+                  `<div class="tbt-head"><strong>[${escapeHtml(sev.toUpperCase())}] ${escapeHtml(m.title || "")}</strong><div>${turnsHtml}</div></div>` +
+                  `<div class="tbt-row"><strong>Mistake spotted:</strong> ${escapeHtml(m.what_went_wrong || "")}</div>` +
+                  `<div class="tbt-row" style="color:var(--ok);"><strong>Suggested path:</strong> ${escapeHtml(m.suggested_correct_path || "")}</div>` +
+                  (m.expected_impact ? `<div class="sig-sub">Expected impact: ${escapeHtml(m.expected_impact)}</div>` : "");
+                mc.querySelectorAll("[data-jump-turn]").forEach((btn) => {
+                  btn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    state.selectedTurnIdx = Number(btn.getAttribute("data-jump-turn"));
+                    renderSelectedTurnViews();
+                  });
+                });
+                els.holisticMistakesList.appendChild(mc);
+              });
+            }
+            if (els.strategicSuggestionsList && els.strategicSuggestionsWrap) {
+              els.strategicSuggestionsList.innerHTML = "";
+              els.strategicSuggestionsWrap.style.display = sSugg.length ? "block" : "none";
+              sSugg.forEach((sg) => {
+                const sc = document.createElement("div");
+                sc.className = "suggestion-card";
+                sc.innerHTML =
+                  `<div class="tbt-head"><strong>P${escapeHtml(sg.priority || 1)} · ${escapeHtml(sg.suggestion_title || "")}</strong><button type="button" class="scrubber-btn copy-sugg-btn">Copy Suggestion</button></div>` +
+                  `<div class="tbt-row">${escapeHtml(sg.rationale || "")}</div>` +
+                  (Array.isArray(sg.target_turn_or_files) && sg.target_turn_or_files.length
+                    ? `<div class="tag-row">${sg.target_turn_or_files.map((t) => `<span class="story-turn-tag">${escapeHtml(t)}</span>`).join("")}</div>`
+                    : "");
+                const cBtn = sc.querySelector(".copy-sugg-btn");
+                if (cBtn) {
+                  cBtn.addEventListener("click", async () => {
+                    try {
+                      await navigator.clipboard.writeText(`${sg.suggestion_title}: ${sg.rationale}`);
+                      cBtn.textContent = "Copied!";
+                      setTimeout(() => { cBtn.textContent = "Copy Suggestion"; }, 1400);
+                    } catch (_) {}
+                  });
+                }
+                els.strategicSuggestionsList.appendChild(sc);
+              });
+            }
+            renderDynamicComponents(els.secondEyesDynSlot, dynFor("second_eyes_review", ser.dynamic_components));
+          } else {
+            els.secondEyesPanel.style.display = "none";
+          }
+        }
+
+        // 3C. STORY PART B: TURN-BY-TURN FLOW (CHRONOLOGICAL PROGRESSION + GRANULAR EYE)
+        if (els.turnByTurnList) {
+          els.turnByTurnList.innerHTML = "";
+          const rawTurns = rep.turns || [];
+          const tbtSource = (ss && ss.story && Array.isArray(ss.story.turn_by_turn_flow) && ss.story.turn_by_turn_flow.length)
+            ? ss.story.turn_by_turn_flow
+            : rawTurns.map((t) => ({
+                turn_index: Number(t.turn_index),
+                turn_title: cleanPlainText(t.prompt_excerpt || t.task_prompt || `Turn ${t.turn_index}`, 64),
+                user_ask_context: cleanPlainText(t.prompt_excerpt || t.task_prompt || "(Continued from prior request)", 220),
+                ai_action_context: cleanPlainText(t.thought_excerpt || t.thought_text || t.tool_outcome_summary || "", 240),
+                alignment_vs_root: (t.plain_summary && t.plain_summary.status === "drifting") ? "deviated" : ((t.plain_summary && t.plain_summary.status === "watch") ? "partial" : "aligned"),
+                delta_from_previous: t.tool_outcome_summary || "",
+                deviation_or_missing_note: (t.plain_summary && t.plain_summary.verdict_sentence) || "",
+                files_touched: [],
+                tools_used: (t.tool_events || []).map((ev) => ev.tool_name).filter(Boolean).slice(0, 4),
+                mistakes_spotted: [],
+                path_suggestion: null,
+                dynamic_components: [],
+              }));
+
+          const granularByTurn = new Map();
+          if (ser && Array.isArray(ser.granular_findings)) {
+            ser.granular_findings.forEach((gf) => {
+              const ti = Number(gf.turn_index || 0);
+              if (!granularByTurn.has(ti)) granularByTurn.set(ti, []);
+              granularByTurn.get(ti).push(gf);
+            });
+          }
+
+          let items = tbtSource.map((item) => {
+            const ti = Number(item.turn_index);
+            const inlineM = Array.isArray(item.mistakes_spotted) ? item.mistakes_spotted : [];
+            const mergedM = inlineM.length ? inlineM : (granularByTurn.get(ti) || []);
+            return { ...item, _mistakes: mergedM };
+          });
+
+          if (state.tbtMistakesOnly) {
+            items = items.filter((it) => it._mistakes.length > 0 || Boolean(it.path_suggestion) || it.alignment_vs_root !== "aligned");
+          }
+
+          // Accordion windowing for long sessions (>24 turns)
+          let hiddenCount = 0;
+          if (!state.tbtShowAll && items.length > 24) {
+            const tail = items.slice(-20);
+            const tailSet = new Set(tail.map((x) => Number(x.turn_index)));
+            const notableEarly = items.slice(0, -20).filter((x) => x._mistakes.length > 0 || x.alignment_vs_root !== "aligned");
+            hiddenCount = items.length - (notableEarly.length + tail.length);
+            items = [...notableEarly, ...tail.filter((x) => !notableEarly.some((e) => Number(e.turn_index) === Number(x.turn_index)))];
+          }
+          if (els.tbtShowAllBtn) {
+            if (hiddenCount > 0) {
+              els.tbtShowAllBtn.style.display = "inline-block";
+              els.tbtShowAllBtn.textContent = `Show ${hiddenCount} Earlier Turn(s)`;
+            } else if (state.tbtShowAll && tbtSource.length > 24) {
+              els.tbtShowAllBtn.style.display = "inline-block";
+              els.tbtShowAllBtn.textContent = "Collapse Earlier Turns";
+            } else {
+              els.tbtShowAllBtn.style.display = "none";
+            }
+          }
+
+          if (!items.length) {
+            els.turnByTurnList.innerHTML = '<div class="subtitle">No turns match the active filter.</div>';
+          } else {
+            items.forEach((it) => {
+              const ti = Number(it.turn_index);
+              const isSel = ti === Number(state.selectedTurnIdx);
+              const al = String(it.alignment_vs_root || "aligned");
+              const card = document.createElement("div");
+              card.className = `tbt-card ${al} ${isSel ? "active" : ""}`;
+              const mistakesHtml = it._mistakes.map((m) =>
+                `<div class="tbt-inline-fix"><strong>[${escapeHtml(String(m.severity || "medium").toUpperCase())} · ${escapeHtml(String(m.mistake_type || "finding").replace(/_/g, " "))}]</strong> ${escapeHtml(m.what_was_missed_or_wrong || "")}` +
+                (m.observed_evidence ? ` <span class="sig-sub">(${escapeHtml(m.observed_evidence)})</span>` : "") +
+                (m.suggested_fix ? `<div style="margin-top:3px;color:var(--ok);"><strong>Suggested fix:</strong> ${escapeHtml(m.suggested_fix)}</div>` : "") +
+                `</div>`
+              ).join("");
+              const suggHtml = it.path_suggestion
+                ? `<div class="tbt-row" style="margin-top:4px;color:var(--ok);"><strong>Path suggestion:</strong> ${escapeHtml(it.path_suggestion)}</div>`
+                : "";
+              const chips = [
+                ...(Array.isArray(it.files_touched) ? it.files_touched.slice(0, 4) : []),
+                ...(Array.isArray(it.tools_used) ? it.tools_used.slice(0, 4) : []),
+              ];
+              const chipsHtml = chips.length
+                ? `<div class="tag-row">${chips.map((c) => `<span class="story-turn-tag">${escapeHtml(c)}</span>`).join("")}</div>`
+                : "";
+              card.innerHTML =
+                `<div class="tbt-head"><span class="tbt-title">Turn ${escapeHtml(ti)} — ${escapeHtml(it.turn_title || "")}</span><span class="gap-badge ${al === "aligned" ? "fulfilled" : (al === "partial" ? "partial" : "missing")}">${escapeHtml(al)}</span></div>` +
+                `<div class="tbt-row"><strong>Asked:</strong> ${escapeHtml(it.user_ask_context || "")}</div>` +
+                `<div class="tbt-row"><strong>AI Did:</strong> ${escapeHtml(it.ai_action_context || "")}</div>` +
+                (it.deviation_or_missing_note ? `<div class="tbt-row"><strong>Vs. Root Goal:</strong> ${escapeHtml(it.deviation_or_missing_note)}</div>` : "") +
+                mistakesHtml + suggHtml + chipsHtml;
+              if (Array.isArray(it.dynamic_components) && it.dynamic_components.length) {
+                const subSlot = document.createElement("div");
+                subSlot.className = "dyn-slot";
+                renderDynamicComponents(subSlot, it.dynamic_components);
+                card.appendChild(subSlot);
+              }
+              card.addEventListener("click", () => {
+                state.selectedTurnIdx = ti;
+                renderSelectedTurnViews();
+              });
+              els.turnByTurnList.appendChild(card);
+            });
+          }
+        }
+
+        // 4. CUSTOM APPENDIX DYNAMIC COMPONENTS
+        renderDynamicComponents(els.customAppendixDynSlot, dynFor("custom_appendix", []));
+      }
+
+      function renderGuardrailAuditStrip() {
+        if (!els.storyGuardrailStrip) return;
+        const ga = state.report && state.report.story_guardrail_audit;
+        if (!ga || !ga.layers) {
+          els.storyGuardrailStrip.innerHTML = "";
+          return;
+        }
+        const layers = ga.layers;
+        const pill = (label, ok, extra) => `<span class="guardrail-pill ${ok ? "" : "warn"}">${escapeHtml(label)}: ${ok ? "PASS" : "CHECK"}${extra ? ` (${escapeHtml(extra)})` : ""}</span>`;
+        const gPct = Math.round(Number(ga.context_grounding_score ?? 1) * 100);
+        els.storyGuardrailStrip.innerHTML =
+          pill("A·Schema & Safe UI", Boolean(layers.A_schema_component_safety && layers.A_schema_component_safety.passed), `${ga.dynamic_component_count || 0} dynamic`) +
+          pill("B·Ground-Truth Citations", Boolean(layers.B_ground_truth_citation && layers.B_ground_truth_citation.passed), `${(layers.B_ground_truth_citation && layers.B_ground_truth_citation.violation_count) || 0} flags`) +
+          pill("C·Zero Generic Terms", Boolean(layers.C_zero_generic_terms && layers.C_zero_generic_terms.passed), `${gPct}% grounded`) +
+          pill("D·Zero Chat-IDs", Boolean(layers.D_zero_chat_id_leak && layers.D_zero_chat_id_leak.passed), `${(layers.D_zero_chat_id_leak && layers.D_zero_chat_id_leak.violation_count) || 0} scrubbed`);
       }
 
       function renderMarkovFlowChart() {
@@ -3908,6 +4840,7 @@
             `<span>Click "Run drift-judge Subagent" (zero API key) or "Run Local AI Reviewer" to extract &amp; verify JSON.</span>`;
         }
 
+        renderGuardrailAuditStrip();
         // 3-Tab Transparency Drawer: Plan & Thought | Extraction Prompt | Extracted JSON
         if (els.transTabPlanBtn) els.transTabPlanBtn.classList.toggle("active", state.transTab === "plan");
         if (els.transTabPromptBtn) els.transTabPromptBtn.classList.toggle("active", state.transTab === "prompt");
@@ -3919,7 +4852,7 @@
             const usrP = String(jTrace.user_prompt || "Select this turn via Refresh to load full prompt preview.");
             els.transparencyTabContent.textContent = `[SYSTEM PROMPT]\n${sysP}\n\n[USER EXTRACTION PROMPT]\n${usrP}`;
           } else if (state.transTab === "json") {
-            const rawJ = jTrace.raw_extracted_json || activeLlm.judge_output || null;
+            const rawJ = (state.report && state.report.structured_story) || jTrace.raw_extracted_json || activeLlm.judge_output || null;
             els.transparencyTabContent.textContent = rawJ
               ? JSON.stringify(rawJ, null, 2)
               : JSON.stringify(
@@ -4327,6 +5260,7 @@
         }
 
         renderStoryPanel(turn, journey);
+        renderStructuredStorySections(turn, journey);
         renderOriginBanner();
         renderMemoryLineageChart();
         renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
@@ -4487,14 +5421,14 @@
         if (!catalog.length && report.project_id) {
           const opt = document.createElement("option");
           opt.value = encodeChatOption(report.project_id, report.chat_id);
-          opt.textContent = `${report.project_id} / ${report.chat_id}`;
+          opt.textContent = `${report.project_name || "Workspace"} · ${report.chat_name || "Active Conversation"}`;
           els.chatSelect.appendChild(opt);
         } else {
           catalog.forEach((item) => {
             const opt = document.createElement("option");
             opt.value = encodeChatOption(item.project_id, item.chat_id);
-            const pLbl = item.project_label || item.project_id;
-            const cLbl = item.chat_title || item.chat_id;
+            const pLbl = item.project_name || item.project_label || "Workspace";
+            const cLbl = item.chat_name || item.chat_title || "Conversation";
             opt.textContent = `${pLbl} · ${cLbl} (${item.turn_count}t)`;
             if (item.project_id === report.project_id && item.chat_id === report.chat_id) opt.selected = true;
             els.chatSelect.appendChild(opt);
@@ -4540,14 +5474,14 @@
 
       async function askSubagentInChat(mode, feedbackEl) {
         if (!state.report || state.selectedTurnIdx === null) return;
-        const pid = state.report.project_id;
-        const cid = state.report.chat_id;
+        const pName = state.report.project_name || "this project";
+        const cName = state.report.chat_name || "this conversation";
         const tIdx = state.selectedTurnIdx;
         const promptText = mode === "judge"
-          ? `Use the drift-judge subagent to extract transparent Tri-Modal JSON underlying numbers (with explicit judge_plan and judge_thought) and cross-verify against ground truth for Turn ${tIdx} (and any unjudged turns) of project ${pid}, chat ${cid}.`
+          ? `Run the single flow-directed drift-judge Mode B pipeline (get_analysis_flow_packet -> submit_structured_analysis) as a Second Set of Eyes for "${cName}" in ${pName}, producing guardrailed StructuredStoryReport v4.0 JSON with zero chat IDs and zero generic terms.`
           : (mode === "math"
-            ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the exact equations and live numbers for Turn ${tIdx} of project ${pid}, chat ${cid}.`
-            : `Use the drift-explainer subagent to explain Turn ${tIdx} of project ${pid}, chat ${cid} step-by-step in plain English (zero jargon), starting from Initial Thought -> What It Concluded -> Why.`);
+            ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the live equations for Turn ${tIdx} of "${cName}" (${pName}).`
+            : `Use the drift-explainer subagent to explain Turn ${tIdx} of "${cName}" (${pName}) in context, covering Root Goal vs. Missing Gap, Overall Flow, and Second-Eyes suggestions.`);
 
         try {
           if (state.hostCapabilities && state.hostCapabilities.message) {
@@ -4678,6 +5612,72 @@
 
       if (els.runSubagentJudgeBtn) {
         els.runSubagentJudgeBtn.addEventListener("click", () => askSubagentInChat("judge", els.llmJudgeFeedback));
+      }
+      if (els.runStoryFlowBtn) {
+        els.runStoryFlowBtn.addEventListener("click", () => askSubagentInChat("judge", els.storyFlowFeedback));
+      }
+      function setStoryViewMode(nextMode) {
+        state.storyViewMode = nextMode;
+        if (els.storyViewBothBtn) els.storyViewBothBtn.classList.toggle("active", nextMode === "both");
+        if (els.storyViewOverallBtn) els.storyViewOverallBtn.classList.toggle("active", nextMode === "overall");
+        if (els.storyViewTbtBtn) els.storyViewTbtBtn.classList.toggle("active", nextMode === "tbt");
+        if (state.report) renderSelectedTurnViews();
+      }
+      if (els.storyViewBothBtn) els.storyViewBothBtn.addEventListener("click", () => setStoryViewMode("both"));
+      if (els.storyViewOverallBtn) els.storyViewOverallBtn.addEventListener("click", () => setStoryViewMode("overall"));
+      if (els.storyViewTbtBtn) els.storyViewTbtBtn.addEventListener("click", () => setStoryViewMode("tbt"));
+      if (els.tbtMistakesOnlyBtn) {
+        els.tbtMistakesOnlyBtn.addEventListener("click", () => {
+          state.tbtMistakesOnly = !state.tbtMistakesOnly;
+          els.tbtMistakesOnlyBtn.classList.toggle("btn-primary", state.tbtMistakesOnly);
+          if (state.report) renderSelectedTurnViews();
+        });
+      }
+      if (els.tbtShowAllBtn) {
+        els.tbtShowAllBtn.addEventListener("click", () => {
+          state.tbtShowAll = !state.tbtShowAll;
+          if (state.report) renderSelectedTurnViews();
+        });
+      }
+      if (els.pinGoalToggleBtn && els.pinGoalDrawer) {
+        els.pinGoalToggleBtn.addEventListener("click", () => {
+          const open = els.pinGoalDrawer.style.display === "none";
+          els.pinGoalDrawer.style.display = open ? "block" : "none";
+          if (open && state.report) {
+            if (els.pinChatNameInput) els.pinChatNameInput.value = state.report.chat_name || "";
+            if (els.pinProjectGoalInput) els.pinProjectGoalInput.value = state.report.project_root_goal || "";
+            if (els.pinChatSummaryInput) els.pinChatSummaryInput.value = state.report.chat_goal_summary || "";
+          }
+        });
+      }
+      if (els.pinGoalCancelBtn && els.pinGoalDrawer) {
+        els.pinGoalCancelBtn.addEventListener("click", () => { els.pinGoalDrawer.style.display = "none"; });
+      }
+      if (els.pinGoalSaveBtn) {
+        els.pinGoalSaveBtn.addEventListener("click", async () => {
+          if (!state.report) return;
+          try {
+            els.pinGoalSaveBtn.disabled = true;
+            if (els.pinGoalStatus) els.pinGoalStatus.textContent = "Saving…";
+            await rpcRequest("tools/call", {
+              name: "set_root_goal",
+              arguments: {
+                project_id: state.report.project_id,
+                chat_id: state.report.chat_id,
+                chat_name: (els.pinChatNameInput && els.pinChatNameInput.value) || "",
+                project_root_goal: (els.pinProjectGoalInput && els.pinProjectGoalInput.value) || "",
+                chat_goal_summary: (els.pinChatSummaryInput && els.pinChatSummaryInput.value) || "",
+              },
+            });
+            if (els.pinGoalDrawer) els.pinGoalDrawer.style.display = "none";
+            if (els.pinGoalStatus) els.pinGoalStatus.textContent = "";
+            await refreshDashboard(state.report.project_id, state.report.chat_id, state.selectedTurnIdx);
+          } catch (err) {
+            if (els.pinGoalStatus) els.pinGoalStatus.textContent = `Save error: ${err.message}`;
+          } finally {
+            els.pinGoalSaveBtn.disabled = false;
+          }
+        });
       }
       function setTransTab(tabName) {
         state.transTab = tabName;

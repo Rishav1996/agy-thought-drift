@@ -104,8 +104,26 @@ def test_walkthroughs_and_html_contain_zero_hardcoded_toy_traces() -> None:
     assert "/inspect-drift" in all_text
 
     html = Path("src/agy_thought_drift/ui/index.html").read_text(encoding="utf-8")
-    for forbidden in ("Quick Trace (", "fitness tracker", "car has drifted", "billing.py"):
-        assert forbidden not in html, f"Found ungrounded toy text in index.html: {forbidden}"
+    for forbidden in (
+        "Quick Trace (",
+        "fitness tracker",
+        "car has drifted",
+        "billing.py",
+        "Everything looks steady",
+        "matched_chat_id.slice",
+        "${report.project_id} / ${report.chat_id}",
+    ):
+        assert forbidden not in html, f"Found ungrounded or raw-ID text in index.html: {forbidden}"
+    for required_id in (
+        "chapterContextPanel",
+        "rootAlignmentPanel",
+        "storyOverallFlow",
+        "secondEyesPanel",
+        "storyTurnByTurnFlow",
+        "renderDynamicComponents",
+        "storyGuardrailStrip",
+    ):
+        assert required_id in html, f"Missing expected v4.0 schema-driven UI container/function: {required_id}"
 
 
 def test_task_profile_classifies_inspect_drift() -> None:

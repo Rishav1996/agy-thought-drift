@@ -640,11 +640,15 @@ def build_plain_summary(
     """Translate numerical scores into an end-user traffic-light verdict and recovery options."""
     ta = task_assessment or {}
     necessity = str(ta.get("drift_necessity") or "")
-    task_label = str(ta.get("task_type_label") or "General Engineering")
-    necessity_label = str(ta.get("necessity_label") or "")
-    necessity_reason = str(ta.get("necessity_reason") or "")
     ctx = conversation_context or {}
     focus_phrase = str(ctx.get("focus_phrase") or "")
+    raw_task_label = str(ta.get("task_type_label") or "").strip()
+    if not raw_task_label or raw_task_label in ("General Engineering", "Direct Q&A / Chat"):
+        task_label = f"Focus: {focus_phrase}" if focus_phrase else "Session Investigation"
+    else:
+        task_label = raw_task_label
+    necessity_label = str(ta.get("necessity_label") or "")
+    necessity_reason = str(ta.get("necessity_reason") or "")
     ctx_tools = list(ctx.get("tools") or [])
     goal_terms = list(ctx.get("goal_terms") or [])
     tools_str = ", ".join(f"`{t}`" for t in ctx_tools[:3])
@@ -1083,7 +1087,7 @@ def _format_anchor_block(turn: dict[str, Any]) -> dict[str, Any]:
         "thought_excerpt": thought_excerpt,
         "thought_full": _clean_excerpt(raw_thought, max_chars=750, prefer_end=False),
         "tool_summary": tool_sum,
-        "task_type_label": str(ta.get("task_type_label") or "General Engineering"),
+        "task_type_label": str(ta.get("task_type_label") or (f"Focus: {goal_excerpt[:42]}" if goal_excerpt else "Session Focus")),
     }
 
 
@@ -1091,6 +1095,7 @@ def build_thought_journey(
     turns: list[dict[str, Any]],
     selected_turn: dict[str, Any] | None = None,
     change_points: list[dict[str, Any]] | None = None,
+    structured_story: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Build the 'Initial Thought -> Turning Point -> Conclusion + Why' narrative."""
     if not turns:
@@ -1210,6 +1215,12 @@ def build_thought_journey(
         else f"worked via {conc_tools.lower()}"
     )
     sub_why = str((target.get("ui_narratives") or {}).get("journey_why") or "").strip()
+    if not sub_why and isinstance(structured_story, dict):
+        sub_why = str(
+            ((structured_story.get("root_alignment") or {}).get("deviation_from_root") or {}).get("summary")
+            or ((structured_story.get("story") or {}).get("overall_flow") or {}).get("executive_arc")
+            or ""
+        ).strip()
 
     if status == "on_track" and necessity == "necessary_for_task":
         why_headline = f"Adapted cleanly{focus_tag}" if focus_tag else "Adapted cleanly to fit your request"

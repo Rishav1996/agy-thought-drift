@@ -20,7 +20,10 @@ from pathlib import Path
 from .common import (
     DEFAULT_DATA_DIR,
     IGNORED_TOOL_NAMES,
+    derive_contextual_chat_name,
     derive_project_id,
+    format_project_display_name,
+    is_raw_chat_id_like,
     normalize_workspace_arg,
     strip_prompt_wrappers,
     utf8_clean,
@@ -235,6 +238,22 @@ def _summarize_args(args) -> str:
     return _truncate(repr(args), _MAX_ARGS_LEN)
 
 
+def _extract_chat_title_from_payload(payload: dict) -> str:
+    """Extract an optional host-provided human conversation title from hook payload."""
+    for key in ("conversationTitle", "chatTitle", "title", "chatName", "sessionTitle"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip() and not is_raw_chat_id_like(val):
+            return _truncate(val.strip(), 120)
+    for container_key in ("conversation", "metadata", "session"):
+        nested = payload.get(container_key)
+        if isinstance(nested, dict):
+            for key in ("title", "name", "chatTitle", "conversationTitle"):
+                val = nested.get(key)
+                if isinstance(val, str) and val.strip() and not is_raw_chat_id_like(val):
+                    return _truncate(val.strip(), 120)
+    return ""
+
+
 def _record_event(payload: dict) -> str | None:
     hook_event = str(payload.get("hookEventName") or "PostToolUse")
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
@@ -267,8 +286,10 @@ def _record_event(payload: dict) -> str | None:
                 return None
 
     chat_id = str(payload.get("conversationId") or "default-chat")
+    chat_title = _extract_chat_title_from_payload(payload)
     workspace_root = _resolve_workspace_root(payload)
     project_id = str(payload.get("projectId") or derive_project_id(workspace_root))
+    project_label = format_project_display_name(project_id)
     task_prompt = _clean_user_prompt(payload.get("lastUserInput") or payload.get("prompt") or "")
 
     thought = ""
@@ -319,6 +340,50 @@ def _record_event(payload: dict) -> str | None:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS chat_metadata (
+                    project_id TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    chat_name TEXT NOT NULL DEFAULT '',
+                    chat_goal_summary TEXT NOT NULL DEFAULT '',
+                    chat_initial_goal TEXT NOT NULL DEFAULT '',
+                    name_source TEXT NOT NULL DEFAULT 'derived',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (project_id, chat_id)
+                )
+                """
+            )
+            existing_meta = conn.execute(
+                "SELECT chat_name, name_source FROM chat_metadata WHERE project_id = ? AND chat_id = ?",
+                (project_id, chat_id),
+            ).fetchone()
+            resolved_chat_name = str(existing_meta[0]).strip() if existing_meta else ""
+            existing_src = str(existing_meta[1]).strip() if existing_meta else ""
+            cand_name = chat_title or (derive_contextual_chat_name(task_prompt, project_label) if task_prompt else "")
+            cand_src = "host" if chat_title else "derived"
+            src_rank = {"derived": 1, "host": 2, "subagent": 3, "user": 4}
+            if cand_name and (
+                not resolved_chat_name
+                or is_raw_chat_id_like(resolved_chat_name)
+                or src_rank.get(cand_src, 1) > src_rank.get(existing_src, 0)
+            ):
+                resolved_chat_name = cand_name
+                conn.execute(
+                    """
+                    INSERT INTO chat_metadata (project_id, chat_id, chat_name, chat_goal_summary, chat_initial_goal, name_source, updated_at)
+                    VALUES (?, ?, ?, '', ?, ?, ?)
+                    ON CONFLICT(project_id, chat_id) DO UPDATE SET
+                        chat_name = excluded.chat_name,
+                        chat_initial_goal = CASE WHEN TRIM(chat_metadata.chat_initial_goal) = '' THEN excluded.chat_initial_goal ELSE chat_metadata.chat_initial_goal END,
+                        name_source = excluded.name_source,
+                        updated_at = excluded.updated_at
+                    """,
+                    (project_id, chat_id, resolved_chat_name, _truncate(task_prompt, 500), cand_src, ts),
+                )
+            elif not resolved_chat_name or is_raw_chat_id_like(resolved_chat_name):
+                resolved_chat_name = derive_contextual_chat_name(task_prompt, project_label)
+
             if task_prompt:
                 last_row = conn.execute(
                     "SELECT task_prompt FROM prompt_ingests WHERE project_id = ? AND chat_id = ? ORDER BY id DESC LIMIT 1",
@@ -382,6 +447,7 @@ def _record_event(payload: dict) -> str | None:
                             unjudged_cnt = int(u_row[1])
 
                 inject_steps: list[dict[str, Any]] = []
+                notice_parts: list[str] = []
                 if raw_max > 0 or unjudged_max > 0:
                     marker = f"raw:{raw_max}|turn:{unjudged_max}|n:{unjudged_cnt}"
                     prev_notice = conn.execute(
@@ -399,16 +465,9 @@ def _record_event(payload: dict) -> str | None:
                             """,
                             (project_id, chat_id, marker, ts),
                         )
-                        inject_steps.append(
-                            {
-                                "systemMessage": {
-                                    "systemMessage": (
-                                        f"[Thought Drift Tracker] Unjudged turn telemetry is queued for "
-                                        f"{project_id}/{chat_id}. Invoke subagent `drift-judge` in the background "
-                                        "to extract transparent JSON scores and cross-verify with ground truth."
-                                    )
-                                }
-                            }
+                        notice_parts.append(
+                            f"New unanalyzed turns queued for \"{resolved_chat_name}\" ({project_label}). "
+                            "Run the single linear `drift-judge` Mode B flow (`get_analysis_flow_packet` -> `submit_structured_analysis`) once — skip if cached."
                         )
                 if task_prompt:
                     p_cnt_row = conn.execute(
@@ -416,17 +475,17 @@ def _record_event(payload: dict) -> str | None:
                         (project_id, chat_id),
                     ).fetchone()
                     if p_cnt_row and int(p_cnt_row[0]) > 1:
-                        inject_steps.append(
-                            {
-                                "systemMessage": {
-                                    "systemMessage": (
-                                        f"[Thought Drift Guardrail] Follow-up prompt detected for {project_id}/{chat_id}. "
-                                        "Run Check 1 (`check_prompt_guardrail`) before planning/executing and Check 2 "
-                                        "(`check_thought_guardrail`) before full plan execution (max 2 checks; no 3rd check)."
-                                    )
-                                }
-                            }
+                        notice_parts.append(
+                            f"Follow-up prompt detected in \"{resolved_chat_name}\": run Pre-Execution Guardrail Check 1 (`check_prompt_guardrail`) and Check 2 (`check_thought_guardrail`) before full plan execution (max 2 checks)."
                         )
+                if notice_parts:
+                    inject_steps.append(
+                        {
+                            "systemMessage": {
+                                "systemMessage": "[Thought Drift Flow] " + " ".join(notice_parts)
+                            }
+                        }
+                    )
                 if inject_steps:
                     notice_json = json.dumps(
                         {
@@ -487,13 +546,15 @@ def _record_event(payload: dict) -> str | None:
         raw_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(raw_hook_events)").fetchall()}
         if "deliverable_text" not in raw_cols:
             conn.execute("ALTER TABLE raw_hook_events ADD COLUMN deliverable_text TEXT NOT NULL DEFAULT ''")
+        if "chat_title" not in raw_cols:
+            conn.execute("ALTER TABLE raw_hook_events ADD COLUMN chat_title TEXT NOT NULL DEFAULT ''")
         conn.execute(
             """
             INSERT INTO raw_hook_events (
                 project_id, chat_id, step_idx, hook_event, timestamp,
                 task_prompt, thought, deliverable_text, tool_name, tool_args_summary,
-                tool_status, error, workspace_root, processed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                tool_status, error, workspace_root, chat_title, processed
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 project_id,
@@ -509,6 +570,7 @@ def _record_event(payload: dict) -> str | None:
                 tool_status,
                 error_str if error_str else None,
                 workspace_root,
+                chat_title,
             ),
         )
         conn.commit()

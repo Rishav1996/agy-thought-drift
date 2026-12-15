@@ -559,3 +559,62 @@ def cross_verify_judgment(
         "observable_facts": facts,
         "all_feature_names": list(ALL_FEATURE_NAMES),
     }
+
+
+def build_session_ground_truth_index(turns: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build per-turn and session-wide ground-truth sets of valid turn indices, files, tools, and errors.
+
+    Used by Guardrail B (`story_guardrails.py`) to cross-verify citations inside `turn_by_turn_flow`,
+    `overall_flow.phases`, and `second_eyes_review` so no file, tool, or turn mistake can be fabricated.
+    """
+    valid_turn_indices: list[int] = []
+    all_file_basenames: set[str] = set()
+    all_tool_names: set[str] = set()
+    by_turn: dict[int, dict[str, Any]] = {}
+
+    for t in turns or []:
+        t_idx = int(t.get("turn_index") or 0)
+        if t_idx > 0:
+            valid_turn_indices.append(t_idx)
+        t_tools: set[str] = set()
+        t_files: set[str] = set()
+        t_errors: list[str] = []
+
+        for blob in (
+            str(t.get("task_prompt") or ""),
+            str(t.get("thought_text") or ""),
+            str(t.get("deliverable_text") or ""),
+        ):
+            for f in extract_file_targets(blob):
+                base = str(f).lower().replace("\\", "/").rsplit("/", 1)[-1]
+                if base:
+                    t_files.add(base)
+                    all_file_basenames.add(base)
+
+        for ev in (t.get("tool_events") or []):
+            if not isinstance(ev, dict):
+                continue
+            tname = str(ev.get("tool_name") or "").strip().lower()
+            if tname:
+                t_tools.add(tname)
+                all_tool_names.add(tname)
+            if str(ev.get("status") or "").lower() in ("error", "fail", "failed", "nonzero"):
+                t_errors.append(tname or "tool")
+            for f in extract_file_targets(str(ev.get("args_summary") or "") + " " + str(ev.get("file_path") or "")):
+                base = str(f).lower().replace("\\", "/").rsplit("/", 1)[-1]
+                if base:
+                    t_files.add(base)
+                    all_file_basenames.add(base)
+
+        by_turn[t_idx] = {
+            "tool_names": sorted(t_tools),
+            "file_basenames": sorted(t_files),
+            "error_tools": t_errors,
+        }
+
+    return {
+        "valid_turn_indices": sorted(set(valid_turn_indices)),
+        "all_file_basenames": sorted(all_file_basenames),
+        "all_tool_names": sorted(all_tool_names),
+        "by_turn": by_turn,
+    }

@@ -25,6 +25,11 @@ from .alignment_drift import (
 )
 from .anchors import ContrastiveAnchorScorer
 from .changepoint import OfflinePELTSegmenter, analyze_cumulative_growth_series
+from .common import (
+    derive_contextual_chat_name,
+    format_project_display_name,
+    is_raw_chat_id_like,
+)
 from .db import TelemetryStore, derive_project_id, utc_now_iso
 from .explainer import (
     ALIGNMENT_SIGNAL_EXPLANATIONS,
@@ -60,8 +65,12 @@ from .ground_truth import compute_turn_ground_truth, cross_verify_judgment
 from .markov_causal import analyze_markov_and_causality
 from .llm_eval import (
     AtomicRequirementEval,
+    LLMDriftEvalPayload,
     LLM_JUDGE_SYSTEM_PROMPT,
+    STRUCTURED_STORY_SYSTEM_PROMPT,
+    TransparencyMeta,
     build_llm_judge_user_prompt,
+    build_structured_story_user_prompt,
     expand_judge_payload_to_vectors,
     fuse_statistical_and_llm_scores,
     load_reviewer_config,
@@ -72,6 +81,7 @@ from .llm_eval import (
     save_reviewer_config,
     score_llm_eval_payload,
 )
+from .story_guardrails import validate_structured_story_with_guardrails
 from .models import (
     DriftMetrics,
     FeedbackResult,
@@ -204,13 +214,17 @@ def _build_rewind_prompt(
     clean_turns: list[dict[str, Any]],
     rewind_to: int,
     fallback_prompt: str = "",
+    project_name: str = "",
+    chat_name: str = "",
 ) -> str:
+    p_lbl = project_name or format_project_display_name(project_id)
+    c_lbl = chat_name or derive_contextual_chat_name(fallback_prompt, p_lbl)
     if not clean_turns:
         clean_fb = strip_prompt_wrappers(fallback_prompt)
         lines = [
             "# Clean Pre-Drift Rewind Context",
             "",
-            f"- **Project:** `{project_id}` | **Chat:** `{chat_id}`",
+            f"- **Project:** `{p_lbl}` | **Chat:** `{c_lbl}`",
             "- **Verified Cutoff:** Before Turn `1` (Turn `1` itself was rejected as drifted)",
             "",
         ]
@@ -231,7 +245,7 @@ def _build_rewind_prompt(
     lines = [
         "# Clean Pre-Drift Rewind Context",
         "",
-        f"- **Project:** `{project_id}` | **Chat:** `{chat_id}`",
+        f"- **Project:** `{p_lbl}` | **Chat:** `{c_lbl}`",
         f"- **Verified Cutoff:** Turns `1` through `{rewind_to}` (discard all drifted steps after Turn `{rewind_to}`)",
         "",
         "## Original User Thought / Request",
@@ -703,6 +717,12 @@ def flush_pending_hook_events(
         head = batch[0]
         proj = str(head["project_id"])
         cid = str(head["chat_id"])
+        batch_title = next(
+            (str(item.get("chat_title") or "").strip() for item in batch if str(item.get("chat_title") or "").strip()),
+            "",
+        )
+        if batch_title and not is_raw_chat_id_like(batch_title):
+            store.upsert_chat_metadata(proj, cid, chat_name=batch_title, name_source="host")
 
         # Combine distinct non-empty thoughts in batch (e.g. initial tool reasoning + final Stop conclusion)
         distinct_thoughts: list[str] = []
@@ -1355,23 +1375,83 @@ def backfill_secondary_streams_if_needed(
     return updated
 
 
-def _enrich_catalog_titles(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Attach concise human-readable `chat_title` and `project_label` to catalog items."""
-    import re as _re
+def _compute_analysis_fingerprint(
+    project_id: str,
+    chat_id: str,
+    turns: list[dict[str, Any]],
+) -> str:
+    """Stable content fingerprint of a chat's turn history (invariant across vector/Merkle re-scoring)."""
+    if not turns:
+        raw = f"{project_id}|{chat_id}|empty|v4.0"
+        return hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:24]
+    parts = [f"{project_id}|{chat_id}|{len(turns)}|v4.0"]
+    for t in turns:
+        t_idx = int(t.get("turn_index") or 0)
+        ts = str(t.get("timestamp") or "")
+        pr = str(t.get("task_prompt") or "")[:300]
+        th = str(t.get("thought_text") or "")[:300]
+        n_tools = len(t.get("tool_events") or [])
+        parts.append(f"{t_idx}:{ts}:{n_tools}:{len(pr)}:{pr[:80]}:{len(th)}:{th[:80]}")
+    return hashlib.sha256("|".join(parts).encode("utf-8", errors="replace")).hexdigest()[:24]
 
+
+def _resolve_chat_display_info(
+    store: TelemetryStore,
+    project_id: str,
+    chat_id: str,
+    turns: list[dict[str, Any]] | None = None,
+) -> dict[str, str]:
+    """Resolve human-readable project_name, project_root_goal, chat_name, and chat_goal_summary (zero raw IDs)."""
+    proj_meta = store.get_project_metadata(project_id)
+    chat_meta = store.get_chat_metadata(project_id, chat_id)
+    project_name = str(proj_meta.get("project_name") or "").strip() or format_project_display_name(project_id)
+    project_root_goal = str(proj_meta.get("project_root_goal") or "").strip()
+
+    first_prompt = ""
+    for t in (turns or []):
+        p = strip_prompt_wrappers(str(t.get("task_prompt") or ""))
+        if p:
+            first_prompt = p
+            break
+    if not first_prompt:
+        ing = store.get_latest_prompt_ingest(project_id, chat_id)
+        if ing and ing.get("task_prompt"):
+            first_prompt = strip_prompt_wrappers(str(ing["task_prompt"]))
+
+    chat_name = str(chat_meta.get("chat_name") or "").strip()
+    if not chat_name or is_raw_chat_id_like(chat_name):
+        chat_name = derive_contextual_chat_name(first_prompt, project_name)
+    chat_initial_goal = str(chat_meta.get("chat_initial_goal") or "").strip() or _clean_excerpt(first_prompt, max_chars=260)
+    chat_goal_summary = str(chat_meta.get("chat_goal_summary") or "").strip() or _clean_excerpt(first_prompt, max_chars=220)
+    return {
+        "project_name": project_name,
+        "project_root_goal": project_root_goal,
+        "chat_name": chat_name,
+        "chat_goal_summary": chat_goal_summary,
+        "chat_initial_goal": chat_initial_goal,
+    }
+
+
+def _enrich_catalog_titles(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach concise human-readable `chat_title`, `chat_name`, `chat_goal_summary`, and `project_label` (never raw IDs)."""
     out: list[dict[str, Any]] = []
     for item in catalog:
         row = dict(item)
         pid = str(row.get("project_id") or "")
-        cid = str(row.get("chat_id") or "")
-        proj_lbl = _re.sub(r"-[0-9a-f]{6,12}$", "", pid) or pid
+        proj_lbl = format_project_display_name(pid)
         raw_p = strip_prompt_wrappers(str(row.pop("first_prompt", "") or row.pop("latest_prompt", "") or ""))
         row.pop("latest_prompt", None)
-        title = _clean_excerpt(raw_p, max_chars=48) if raw_p else ""
-        if not title:
-            title = f"Session {cid[:8]}" if cid else "Session"
+        stored_name = str(row.get("chat_name") or "").strip()
+        if stored_name and not is_raw_chat_id_like(stored_name):
+            title = stored_name
+        else:
+            title = derive_contextual_chat_name(raw_p, proj_lbl)
+        goal_sum = str(row.get("chat_goal_summary") or "").strip() or _clean_excerpt(raw_p, max_chars=180)
+        row["chat_name"] = title
         row["chat_title"] = title
+        row["chat_goal_summary"] = goal_sum
         row["project_label"] = proj_lbl
+        row["project_name"] = proj_lbl
         out.append(row)
     return out
 
@@ -1394,16 +1474,25 @@ def build_dashboard_payload(
             catalog = [active_cat] + catalog[:59]
     catalog = _enrich_catalog_titles(catalog)
     turns = store.get_chat_turns(eff_proj, eff_chat)
+    display_info = _resolve_chat_display_info(store, eff_proj, eff_chat, turns)
 
     if not turns:
         return {
             "status": "empty",
             "message": (
-                f"No turns recorded yet for {eff_proj}/{eff_chat}. "
+                f"No turns recorded yet for \"{display_info['chat_name']}\" ({display_info['project_name']}). "
                 "Send tool turns (auto-captured via hooks) or call log_thought_turn."
             ),
             "project_id": eff_proj,
             "chat_id": eff_chat,
+            "project_name": display_info["project_name"],
+            "project_root_goal": display_info["project_root_goal"],
+            "chat_name": display_info["chat_name"],
+            "chat_goal_summary": display_info["chat_goal_summary"],
+            "structured_story": None,
+            "story_guardrail_audit": None,
+            "analysis_status": "empty",
+            "analysis_fingerprint": "",
             "catalog": catalog,
             "turns": [],
             "change_points": [],
@@ -1567,10 +1656,22 @@ def build_dashboard_payload(
         target_for_wt, align_baseline_count=align_base["n_samples"], merkle_valid=cp_report.merkle_valid
     )
 
+    analysis_fingerprint = _compute_analysis_fingerprint(eff_proj, eff_chat, turns)
+    stored_story_row = store.get_latest_story_report(eff_proj, eff_chat)
+    structured_story = stored_story_row["story"] if stored_story_row else None
+    story_guardrail_audit = stored_story_row["guardrail_audit"] if stored_story_row else None
+    if stored_story_row and stored_story_row.get("analysis_fingerprint") == analysis_fingerprint:
+        analysis_status = "verified"
+    elif stored_story_row:
+        analysis_status = "stale"
+    else:
+        analysis_status = "pending"
+
     thought_journey = build_thought_journey(
         compact_turns,
         selected_turn=target_turn,
         change_points=pelt_dict["change_points"],
+        structured_story=structured_story,
     )
 
     # Strip UI-unused / duplicated per-turn fields so large /goal sessions stay safely under 1 MiB
@@ -1633,11 +1734,14 @@ def build_dashboard_payload(
 
     # Compute Markov & Causal Root-Cause report before >80-turn payload compaction so tool_events are intact
     memory_chain = store.get_project_memory_chain(eff_proj, eff_chat)
+    chat_meta_map = store.get_project_chat_metadata_map(eff_proj)
     markov_causal = analyze_markov_and_causality(
         compact_turns,
         memory_chain=memory_chain,
         selected_turn_index=int(target_turn["turn_index"]),
         change_points=combined_cps,
+        chat_metadata_map=chat_meta_map,
+        active_chat_name=display_info["chat_name"],
     )
     active_walkthrough.append(markov_causal["quick_trace_step"])
     active_prompt_walkthrough.append(markov_causal["quick_trace_step"])
@@ -1740,9 +1844,21 @@ def build_dashboard_payload(
             "evaluate_turn_with_llm": True,
             "get_unjudged_turns": True,
             "submit_turn_judgment": True,
+            "get_analysis_flow_packet": True,
+            "submit_structured_analysis": True,
+            "set_root_goal": True,
             "check_plugin_setup": True,
             "configure_llm_reviewer": True,
         },
+        "project_name": display_info["project_name"],
+        "project_root_goal": display_info["project_root_goal"],
+        "chat_name": display_info["chat_name"],
+        "chat_goal_summary": display_info["chat_goal_summary"],
+        "chat_initial_goal": display_info["chat_initial_goal"],
+        "analysis_fingerprint": analysis_fingerprint,
+        "analysis_status": analysis_status,
+        "structured_story": structured_story,
+        "story_guardrail_audit": story_guardrail_audit,
         "unjudged_turn_indices": unjudged_turn_indices,
         "active_judge_trace": active_judge_trace,
         "active_ground_truth_audit": active_ground_truth_audit,
@@ -1884,6 +2000,7 @@ def check_project_drift(
     flush_pending_hook_events(store)
     eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
     turns = store.get_chat_turns(eff_proj, eff_chat)
+    display_info = _resolve_chat_display_info(store, eff_proj, eff_chat, turns)
     merkle_valid = store.verify_merkle_chain(eff_proj, eff_chat)
     accepted_ling, accepted_act = store.get_accepted_baseline_vectors(eff_proj)
     latest_ingest = store.get_latest_prompt_ingest(eff_proj, eff_chat)
@@ -1893,11 +2010,14 @@ def check_project_drift(
             "status": "empty",
             "project_id": eff_proj,
             "chat_id": eff_chat,
+            "project_name": display_info["project_name"],
+            "chat_name": display_info["chat_name"],
+            "chat_goal_summary": display_info["chat_goal_summary"],
             "turns": [],
             "baseline_sample_count": len(accepted_ling),
             "merkle_valid": merkle_valid,
             "latest_prompt_ingest": latest_ingest,
-            "message": f"No turns found for {eff_proj}/{eff_chat}.",
+            "message": f"No turns found for \"{display_info['chat_name']}\" ({display_info['project_name']}).",
         }
         return CallToolResult(
             content=[TextContent(type="text", text=empty["message"])],
@@ -2019,19 +2139,27 @@ def check_project_drift(
     p_plain = target_enriched["prompt_view"]["plain_summary"]
     a_plain = target_enriched["align_view"]["plain_summary"]
 
+    stored_story_row = store.get_latest_story_report(eff_proj, eff_chat)
+    structured_story = stored_story_row["story"] if stored_story_row else None
+    story_guardrail_audit = stored_story_row["guardrail_audit"] if stored_story_row else None
+
     thought_journey = build_thought_journey(
         journey_turns,
         selected_turn=target_enriched,
         change_points=stored_cps,
+        structured_story=structured_story,
     )
 
     top_contribs = all_sigs[:3] if all_sigs else target_raw["top_signals"]
     memory_chain = store.get_project_memory_chain(eff_proj, eff_chat)
+    chat_meta_map = store.get_project_chat_metadata_map(eff_proj)
     markov_causal = analyze_markov_and_causality(
         journey_turns,
         memory_chain=memory_chain,
         selected_turn_index=int(target_enriched["turn_index"]),
         change_points=stored_cps,
+        chat_metadata_map=chat_meta_map,
+        active_chat_name=display_info["chat_name"],
     )
     walkthrough.append(markov_causal["quick_trace_step"])
     p_walkthrough.append(markov_causal["quick_trace_step"])
@@ -2057,6 +2185,12 @@ def check_project_drift(
         "growth_analysis": growth_analysis,
         "project_id": eff_proj,
         "chat_id": eff_chat,
+        "project_name": display_info["project_name"],
+        "project_root_goal": display_info["project_root_goal"],
+        "chat_name": display_info["chat_name"],
+        "chat_goal_summary": display_info["chat_goal_summary"],
+        "structured_story": structured_story,
+        "story_guardrail_audit": story_guardrail_audit,
         "drift_kind": drift_kind,
         "inspected_turn_index": int(target_enriched["turn_index"]),
         "total_turns": len(turns),
@@ -3158,9 +3292,16 @@ def apply_drift_recovery(
         prior_indices = [int(t["turn_index"]) for t in turns if int(t["turn_index"]) < eff_pivot]
         rewind_to = prior_indices[-1] if prior_indices else 0
         fallback_prompt = str(turns[0].get("task_prompt") or "")
+        disp = _resolve_chat_display_info(store, eff_proj, eff_chat, turns)
         affected, clean_turns = store.recover_to_turn(eff_proj, eff_chat, rewind_to_turn=rewind_to)
         rewind_prompt = _build_rewind_prompt(
-            eff_proj, eff_chat, clean_turns, rewind_to, fallback_prompt=fallback_prompt
+            eff_proj,
+            eff_chat,
+            clean_turns,
+            rewind_to,
+            fallback_prompt=fallback_prompt,
+            project_name=disp["project_name"],
+            chat_name=disp["chat_name"],
         )
         merkle_valid = store.verify_merkle_chain(eff_proj, eff_chat)
         cutoff_label = f"Turn {rewind_to}" if rewind_to > 0 else "initial prompt (before Turn 1)"
@@ -3772,6 +3913,419 @@ def check_thought_guardrail(
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, indent=2))],
         structuredContent=payload,
+    )
+
+
+@mcp.tool(
+    name="get_analysis_flow_packet",
+    title="Get Directed Analysis Flow Packet (Stage 1-2 Gate)",
+    description=(
+        "Idempotent flow-directed entry point for `drift-judge` Mode B. Checks whether the active chat's "
+        "current turn fingerprint already has a verified StructuredStoryReport cached; if not, emits the single "
+        "ordered Second-Set-of-Eyes analysis prompt packet (with Chat Names, Goal Summaries, and Ground-Truth Facts)."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def get_analysis_flow_packet(
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+    force_refresh: bool = False,
+) -> CallToolResult:
+    """Stage 1-2 idempotency & context packet builder for the linear subagent analysis flow."""
+    store = _get_store()
+    flush_pending_hook_events(store)
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    turns = store.get_chat_turns(eff_proj, eff_chat)
+    display_info = _resolve_chat_display_info(store, eff_proj, eff_chat, turns)
+
+    if not turns:
+        empty = {
+            "status": "empty",
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            "project_name": display_info["project_name"],
+            "chat_name": display_info["chat_name"],
+            "message": f"No turns recorded yet for \"{display_info['chat_name']}\" ({display_info['project_name']}).",
+        }
+        return CallToolResult(
+            content=[TextContent(type="text", text=empty["message"])],
+            structuredContent=empty,
+        )
+
+    fingerprint = _compute_analysis_fingerprint(eff_proj, eff_chat, turns)
+    cached_row = store.get_latest_story_report(eff_proj, eff_chat)
+    if (
+        not force_refresh
+        and cached_row is not None
+        and cached_row.get("analysis_fingerprint") == fingerprint
+        and cached_row.get("story")
+    ):
+        cached_payload = {
+            "status": "cached",
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            "project_name": display_info["project_name"],
+            "chat_name": display_info["chat_name"],
+            "analysis_fingerprint": fingerprint,
+            "structured_story": cached_row["story"],
+            "guardrail_audit": cached_row["guardrail_audit"],
+        }
+        return CallToolResult(
+            content=[
+                TextContent(
+                    type="text",
+                    text=(
+                        f"Cached verified StructuredStoryReport is already up to date for "
+                        f"\"{display_info['chat_name']}\" ({len(turns)} turns). Skip redundant subagent calls."
+                    ),
+                )
+            ],
+            structuredContent=cached_payload,
+        )
+
+    anchor_scorer = _get_anchor_scorer()
+    # Keep packet size bounded on long sessions: include earliest 3 anchor turns + latest 18 turns
+    if len(turns) > 22:
+        selected_positions = sorted(set(list(range(0, 3)) + list(range(len(turns) - 18, len(turns)))))
+    else:
+        selected_positions = list(range(len(turns)))
+
+    turn_packets: list[dict[str, Any]] = []
+    for pos in selected_positions:
+        ctx = _build_turn_judge_context(turns, pos, anchor_scorer=anchor_scorer)
+        turn_packets.append(
+            {
+                "turn_index": ctx["turn_index"],
+                "curr_prompt": ctx["curr_prompt"],
+                "thought_text": ctx["thought_text"],
+                "deliverable_eff": ctx["deliverable_eff"],
+                "tool_events": ctx["tool_events"],
+                "ground_truth_facts": ctx["ground_truth"]["observable_facts"],
+            }
+        )
+
+    memory_chain = store.get_project_memory_chain(eff_proj, eff_chat)
+    chat_meta_map = store.get_project_chat_metadata_map(eff_proj)
+    mc = analyze_markov_and_causality(
+        turns,
+        memory_chain=memory_chain,
+        selected_turn_index=int(turns[-1]["turn_index"]),
+        chat_metadata_map=chat_meta_map,
+        active_chat_name=display_info["chat_name"],
+    )
+    markov_brief = {
+        "status": mc.get("status"),
+        "onset_turn": mc.get("onset_turn"),
+        "visible_break_turn": mc.get("visible_break_turn"),
+        "primary_cause_label": mc.get("primary_cause_label"),
+        "cross_chat_origin": mc.get("cross_chat_origin"),
+        "memory_echo": mc.get("memory_echo"),
+        "loop_risk_pct": (mc.get("markov_chat") or {}).get("loop_risk_pct", 0),
+    }
+
+    user_prompt = build_structured_story_user_prompt(
+        project_name=display_info["project_name"],
+        project_root_goal=display_info["project_root_goal"],
+        active_chat_name=display_info["chat_name"],
+        prior_chats=memory_chain.get("prior_chats") or [],
+        turn_packets=turn_packets,
+        markov_summary=markov_brief,
+    )
+    unjudged_indices = [
+        int(t["turn_index"])
+        for t in turns
+        if str(t.get("extraction_source") or "ground_truth_seed") == "ground_truth_seed"
+        and not (isinstance(t.get("llm_eval"), dict) and t["llm_eval"].get("scores"))
+    ]
+
+    packet = {
+        "status": "analysis_required",
+        "project_id": eff_proj,
+        "chat_id": eff_chat,
+        "project_name": display_info["project_name"],
+        "project_root_goal": display_info["project_root_goal"],
+        "chat_name": display_info["chat_name"],
+        "analysis_fingerprint": fingerprint,
+        "total_turns": len(turns),
+        "unjudged_turn_indices": unjudged_indices,
+        "system_prompt": STRUCTURED_STORY_SYSTEM_PROMPT,
+        "user_prompt": user_prompt,
+    }
+    summary_msg = (
+        f"Analysis flow packet ready for \"{display_info['chat_name']}\" ({display_info['project_name']}, "
+        f"{len(turns)} turns, {len(unjudged_indices)} unjudged). Follow the 5-step Second-Set-of-Eyes flow "
+        f"and submit ONE JSON object to `submit_structured_analysis` with analysis_fingerprint=\"{fingerprint}\"."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=f"{summary_msg}\n\n{json.dumps(packet, ensure_ascii=False)}")],
+        structuredContent=packet,
+    )
+
+
+@mcp.tool(
+    name="submit_structured_analysis",
+    title="Submit Guardrailed Structured Story & Second-Eyes Analysis (Stage 4-5)",
+    description=(
+        "Validate subagent-authored StructuredStoryReport JSON through all 4 Guardrails "
+        "(Schema/XSS, Ground-Truth & Citation Verification, Zero Generic Terms, Zero Chat-ID Leakage), "
+        "apply 34D/16D/14D turn judgments with Merkle re-linking, persist Chat Name + Goal Summary + Story JSON, "
+        "or request at most 1 targeted repair retry if hard guardrail violations occur."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def submit_structured_analysis(
+    analysis_json: str,
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+    analysis_fingerprint: str = "",
+    attempt: int = 1,
+    extractor_id: str = "subagent:drift-judge",
+) -> CallToolResult:
+    """Stage 4-5 guardrail validation, ground-truth cross-verification, and atomic persistence."""
+    store = _get_store()
+    flush_pending_hook_events(store)
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    turns = store.get_chat_turns(eff_proj, eff_chat)
+    display_info = _resolve_chat_display_info(store, eff_proj, eff_chat, turns)
+
+    if not turns:
+        msg = f"No turns found for \"{display_info['chat_name']}\" ({display_info['project_name']})."
+        return CallToolResult(
+            isError=True,
+            content=[TextContent(type="text", text=msg)],
+            structuredContent={"status": "error", "message": msg},
+        )
+
+    chat_meta_map = store.get_project_chat_metadata_map(eff_proj)
+    try:
+        checked = validate_structured_story_with_guardrails(
+            analysis_json,
+            turns=turns,
+            active_chat_id=eff_chat,
+            project_name=display_info["project_name"],
+            chat_metadata_map=chat_meta_map,
+        )
+    except Exception as exc:
+        msg = f"Invalid structured analysis JSON schema: {exc}"
+        return CallToolResult(
+            isError=True,
+            content=[TextContent(type="text", text=msg)],
+            structuredContent={"status": "error", "message": msg},
+        )
+
+    eff_attempt = max(1, int(attempt or 1))
+    if checked["needs_repair"] and eff_attempt < 2:
+        repair_sc = {
+            "status": "repair_required",
+            "attempt": eff_attempt,
+            "max_attempts": 2,
+            "project_id": eff_proj,
+            "chat_id": eff_chat,
+            "chat_name": display_info["chat_name"],
+            "guardrail_audit": checked["guardrail_audit"],
+            "repair_instructions": checked["repair_instructions"],
+        }
+        return CallToolResult(
+            content=[
+                TextContent(
+                    type="text",
+                    text=(
+                        f"Guardrail repair required (attempt {eff_attempt}/2) for \"{display_info['chat_name']}\":\n"
+                        + "\n".join(f"- {r}" for r in checked["repair_instructions"])
+                    ),
+                )
+            ],
+            structuredContent=repair_sc,
+        )
+
+    sanitized = checked["sanitized_report"]
+    guardrail_audit = checked["guardrail_audit"]
+    meta_block = sanitized.get("meta") or {}
+    cc_active = (sanitized.get("chapter_context") or {}).get("active_chat") or {}
+    root_align = sanitized.get("root_alignment") or {}
+    story_block = sanitized.get("story") or {}
+    turn_flow_by_idx = {
+        int(tf.get("turn_index") or 0): tf
+        for tf in (story_block.get("turn_by_turn_flow") or [])
+        if isinstance(tf, dict)
+    }
+
+    # Apply per-turn 34D/16D/14D judgments with ground-truth cross-verification & Merkle re-linking
+    anchor_scorer = _get_anchor_scorer()
+    judged_turns_summary: list[dict[str, Any]] = []
+    for tj in (sanitized.get("turn_judgments") or []):
+        if not isinstance(tj, dict):
+            continue
+        t_idx = int(tj.get("turn_index") or 0)
+        matched_pos = next((idx for idx, t in enumerate(turns) if int(t["turn_index"]) == t_idx), None)
+        if matched_pos is None:
+            continue
+        tf_item = turn_flow_by_idx.get(t_idx) or {}
+        narr_map = {
+            "thought_summary": str(tf_item.get("ai_action_context") or "").strip(),
+            "prompt_summary": str(tf_item.get("user_ask_context") or "").strip(),
+            "task_summary": str(tf_item.get("deviation_or_missing_note") or "").strip(),
+            "journey_why": str((root_align.get("deviation_from_root") or {}).get("summary") or (story_block.get("overall_flow") or {}).get("executive_arc") or "").strip(),
+        }
+        narr_map = {k: v for k, v in narr_map.items() if v}
+        eval_payload = LLMDriftEvalPayload.model_validate(
+            {
+                "transparency": TransparencyMeta(
+                    extractor_id=str(meta_block.get("extractor_id") or extractor_id),
+                    judge_plan=list(meta_block.get("judge_plan") or []),
+                    judge_thought=str(meta_block.get("judge_thought") or ""),
+                ).model_dump(),
+                "thought_eval": tj.get("thought_eval"),
+                "prompt_eval": tj.get("prompt_eval") or {},
+                "task_alignment_eval": tj.get("task_alignment_eval") or {},
+                "ui_narratives": narr_map,
+            }
+        )
+        ctx = _build_turn_judge_context(turns, matched_pos, anchor_scorer=anchor_scorer)
+        applied = _persist_cross_verified_judgment(
+            store=store,
+            eff_proj=eff_proj,
+            eff_chat=eff_chat,
+            turns=turns,
+            ctx=ctx,
+            parsed_payload=eval_payload,
+            backend_name=str(meta_block.get("extractor_id") or extractor_id),
+            extraction_source="subagent_judge_verified",
+        )
+        judged_turns_summary.append(
+            {
+                "turn_index": applied["turn_index"],
+                "ground_truth_agreement": applied["ground_truth_agreement"],
+                "unified_drift_score": applied["unified_drift_score"],
+                "fused_prompt_drift": applied["fused_prompt_drift"],
+                "fused_alignment_drift": applied["fused_alignment_drift"],
+            }
+        )
+        # Reload turns so subsequent turns see updated baseline/Merkle state cleanly
+        turns = store.get_chat_turns(eff_proj, eff_chat)
+
+    # Persist Chat Name, Chat Goal Summary, Project Root Goal, and StructuredStoryReport
+    final_chat_name = str(cc_active.get("chat_name") or meta_block.get("chat_name") or display_info["chat_name"]).strip()
+    final_goal_sum = str(cc_active.get("goal_summary") or display_info["chat_goal_summary"]).strip()
+    final_init_goal = str(root_align.get("chat_initial_goal") or display_info["chat_initial_goal"]).strip()
+    final_proj_goal = str(root_align.get("project_root_goal") or display_info["project_root_goal"]).strip()
+
+    store.upsert_chat_metadata(
+        eff_proj,
+        eff_chat,
+        chat_name=final_chat_name,
+        chat_goal_summary=final_goal_sum,
+        chat_initial_goal=final_init_goal,
+        name_source="subagent",
+    )
+    if final_proj_goal:
+        store.upsert_project_metadata(
+            eff_proj,
+            project_name=display_info["project_name"],
+            project_root_goal=final_proj_goal,
+            root_goal_source="subagent",
+        )
+
+    eff_fp = analysis_fingerprint.strip() or _compute_analysis_fingerprint(eff_proj, eff_chat, turns)
+    store.save_story_report(
+        eff_proj,
+        eff_chat,
+        analysis_fingerprint=eff_fp,
+        story_payload=sanitized,
+        guardrail_audit=guardrail_audit,
+        extractor_id=str(meta_block.get("extractor_id") or extractor_id),
+        schema_version=str(sanitized.get("schema_version") or "4.0"),
+    )
+    merkle_valid = store.verify_merkle_chain(eff_proj, eff_chat)
+    holistic_mistakes = len(((sanitized.get("second_eyes_review") or {}).get("holistic_assessment") or {}).get("systemic_mistakes") or [])
+    granular_mistakes = len((sanitized.get("second_eyes_review") or {}).get("granular_findings") or [])
+    missing_cnt = len(root_align.get("missing_from_initial_goal") or [])
+
+    result_sc = {
+        "status": "verified",
+        "project_id": eff_proj,
+        "chat_id": eff_chat,
+        "project_name": display_info["project_name"],
+        "chat_name": final_chat_name,
+        "chat_goal_summary": final_goal_sum,
+        "analysis_fingerprint": eff_fp,
+        "judged_turns": judged_turns_summary,
+        "missing_from_initial_goal_count": missing_cnt,
+        "holistic_mistakes_count": holistic_mistakes,
+        "granular_findings_count": granular_mistakes,
+        "guardrail_audit": guardrail_audit,
+        "merkle_valid": merkle_valid,
+    }
+    msg = (
+        f"Verified StructuredStoryReport saved for \"{final_chat_name}\" ({display_info['project_name']}): "
+        f"{len(judged_turns_summary)} turn(s) cross-verified, {missing_cnt} missing root-goal item(s), "
+        f"{holistic_mistakes} holistic & {granular_mistakes} granular Second-Eyes finding(s), "
+        f"context grounding {round(guardrail_audit['context_grounding_score'] * 100)}%, Merkle valid={merkle_valid}."
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=msg)],
+        structuredContent=result_sc,
+    )
+
+
+@mcp.tool(
+    name="set_root_goal",
+    title="Pin Project Root Goal or Chat Name",
+    description=(
+        "Explicitly pin or update the project-level root goal, chat name, or chat goal summary "
+        "so all future drift checks and Story narratives anchor against your exact stated objective."
+    ),
+    meta=APP_VISIBLE_META,
+)
+def set_root_goal(
+    project_root_goal: str = "",
+    chat_name: str = "",
+    chat_goal_summary: str = "",
+    chat_initial_goal: str = "",
+    project_id: str = "",
+    chat_id: str = "",
+    workspace_path: str = "",
+) -> CallToolResult:
+    """User-authoritative override for project_root_goal and chat_name / chat_goal_summary."""
+    store = _get_store()
+    eff_proj, eff_chat = _resolve_ids(store, project_id, chat_id, workspace_path)
+    proj_name = format_project_display_name(eff_proj)
+    proj_meta = store.upsert_project_metadata(
+        eff_proj,
+        project_name=proj_name,
+        project_root_goal=project_root_goal,
+        root_goal_source="user",
+        force_overwrite=bool(project_root_goal.strip()),
+    )
+    chat_meta = store.upsert_chat_metadata(
+        eff_proj,
+        eff_chat,
+        chat_name=chat_name,
+        chat_goal_summary=chat_goal_summary,
+        chat_initial_goal=chat_initial_goal,
+        name_source="user",
+        force_overwrite=bool(chat_name.strip() or chat_goal_summary.strip() or chat_initial_goal.strip()),
+    )
+    sc = {
+        "status": "updated",
+        "project_id": eff_proj,
+        "chat_id": eff_chat,
+        "project_name": proj_meta["project_name"],
+        "project_root_goal": proj_meta["project_root_goal"],
+        "chat_name": chat_meta["chat_name"],
+        "chat_goal_summary": chat_meta["chat_goal_summary"],
+        "chat_initial_goal": chat_meta["chat_initial_goal"],
+    }
+    return CallToolResult(
+        content=[
+            TextContent(
+                type="text",
+                text=f"Pinned root context for \"{chat_meta['chat_name']}\" ({proj_meta['project_name']}).",
+            )
+        ],
+        structuredContent=sc,
     )
 
 

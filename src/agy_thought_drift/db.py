@@ -18,7 +18,15 @@ from typing import Any, Callable, Iterator
 from urllib.parse import unquote, urlparse
 
 from .alignment_drift import ALIGNMENT_FEATURE_NAMES
-from .common import DEFAULT_DATA_DIR, derive_project_id, normalize_workspace_arg, utf8_clean
+from .common import (
+    DEFAULT_DATA_DIR,
+    derive_contextual_chat_name,
+    derive_project_id,
+    format_project_display_name,
+    is_raw_chat_id_like,
+    normalize_workspace_arg,
+    utf8_clean,
+)
 from .extractors import ALL_FEATURE_NAMES
 from .prompt_drift import PROMPT_FEATURE_NAMES
 
@@ -214,6 +222,37 @@ class TelemetryStore:
                     note TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS chat_metadata (
+                    project_id TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    chat_name TEXT NOT NULL DEFAULT '',
+                    chat_goal_summary TEXT NOT NULL DEFAULT '',
+                    chat_initial_goal TEXT NOT NULL DEFAULT '',
+                    name_source TEXT NOT NULL DEFAULT 'derived',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (project_id, chat_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS project_metadata (
+                    project_id TEXT PRIMARY KEY,
+                    project_name TEXT NOT NULL DEFAULT '',
+                    project_root_goal TEXT NOT NULL DEFAULT '',
+                    root_goal_source TEXT NOT NULL DEFAULT 'derived',
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS chat_story_reports (
+                    project_id TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    analysis_fingerprint TEXT NOT NULL,
+                    schema_version TEXT NOT NULL DEFAULT '4.0',
+                    story_json TEXT NOT NULL,
+                    guardrail_audit_json TEXT NOT NULL DEFAULT '{}',
+                    extractor_id TEXT NOT NULL DEFAULT 'subagent:drift-judge',
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (project_id, chat_id)
+                );
                 """
             )
             cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(turns)").fetchall()}
@@ -246,6 +285,8 @@ class TelemetryStore:
             raw_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(raw_hook_events)").fetchall()}
             if "deliverable_text" not in raw_cols:
                 conn.execute("ALTER TABLE raw_hook_events ADD COLUMN deliverable_text TEXT NOT NULL DEFAULT ''")
+            if "chat_title" not in raw_cols:
+                conn.execute("ALTER TABLE raw_hook_events ADD COLUMN chat_title TEXT NOT NULL DEFAULT ''")
             cp_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(changepoints)").fetchall()}
             if "drift_kind" not in cp_cols:
                 conn.execute("ALTER TABLE changepoints ADD COLUMN drift_kind TEXT NOT NULL DEFAULT 'thought'")
@@ -1041,9 +1082,13 @@ class TelemetryStore:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT project_id, chat_id, COUNT(*) AS turn_count,
-                       MAX(timestamp) AS last_timestamp,
-                       MAX(unified_drift_score) AS peak_drift,
+                SELECT turns.project_id, turns.chat_id, COUNT(*) AS turn_count,
+                       MAX(turns.timestamp) AS last_timestamp,
+                       MAX(turns.unified_drift_score) AS peak_drift,
+                       COALESCE(cm.chat_name, '') AS chat_name,
+                       COALESCE(cm.chat_goal_summary, '') AS chat_goal_summary,
+                       COALESCE(cm.chat_initial_goal, '') AS chat_initial_goal,
+                       COALESCE(cm.name_source, '') AS name_source,
                        (SELECT t1.task_prompt FROM turns t1
                         WHERE t1.project_id = turns.project_id
                           AND t1.chat_id = turns.chat_id
@@ -1055,7 +1100,10 @@ class TelemetryStore:
                           AND TRIM(COALESCE(t2.task_prompt, '')) != ''
                         ORDER BY t2.turn_index DESC LIMIT 1) AS latest_prompt
                 FROM turns
-                GROUP BY project_id, chat_id
+                LEFT JOIN chat_metadata cm
+                  ON cm.project_id = turns.project_id
+                 AND cm.chat_id = turns.chat_id
+                GROUP BY turns.project_id, turns.chat_id
                 ORDER BY last_timestamp DESC
                 """
             ).fetchall()
@@ -1076,6 +1124,10 @@ class TelemetryStore:
                         "turn_count": 0,
                         "last_timestamp": utc_now_iso(),
                         "peak_drift": 0.0,
+                        "chat_name": "",
+                        "chat_goal_summary": "",
+                        "chat_initial_goal": "",
+                        "name_source": "",
                     }
                 )
         return out
@@ -1209,6 +1261,8 @@ class TelemetryStore:
                 conn.execute("DELETE FROM feedback WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM prompt_ingests WHERE project_id = ? AND chat_id != ?", (project_id, chat_id))
                 conn.execute("DELETE FROM raw_hook_events WHERE project_id = ? AND chat_id != ?", (project_id, chat_id))
+                conn.execute("DELETE FROM chat_story_reports WHERE project_id = ?", (project_id,))
+                conn.execute("DELETE FROM chat_metadata WHERE project_id = ? AND chat_id != ?", (project_id, chat_id))
             else:
                 conn.execute("DELETE FROM project_baselines WHERE project_id = ?", (project_id,))
                 conn.execute("DELETE FROM stream_baselines WHERE project_id = ?", (project_id,))
@@ -1218,6 +1272,10 @@ class TelemetryStore:
                 )
                 conn.execute(
                     "DELETE FROM feedback WHERE project_id = ? AND chat_id = ?",
+                    (project_id, chat_id),
+                )
+                conn.execute(
+                    "DELETE FROM chat_story_reports WHERE project_id = ? AND chat_id = ?",
                     (project_id, chat_id),
                 )
             if int(pivot_turn) > 1:
@@ -1492,6 +1550,7 @@ class TelemetryStore:
                 """,
                 (project_id, active_chat_id, int(max_prior_chats)),
             ).fetchall()
+            chat_meta_map = self.get_project_chat_metadata_map(project_id)
             ordered_chats = sorted(chat_meta, key=lambda x: int(x["first_id"]))
             for cm in ordered_chats:
                 cid = str(cm["chat_id"])
@@ -1511,9 +1570,17 @@ class TelemetryStore:
                     prev_raw = c_rows[idx_r - 1]["tool_events_json"] if idx_r > 0 else None
                     c_turns.append(_compact_row(r, prev_raw))
                 if c_turns:
+                    meta_c = chat_meta_map.get(cid, {})
+                    first_p = str(c_turns[0].get("task_prompt") or "")
+                    cname = str(meta_c.get("chat_name") or "").strip()
+                    if not cname or is_raw_chat_id_like(cname):
+                        cname = derive_contextual_chat_name(first_p, project_id)
                     prior_chats.append(
                         {
                             "chat_id": cid,
+                            "chat_name": cname,
+                            "chat_goal_summary": str(meta_c.get("chat_goal_summary") or "").strip(),
+                            "chat_initial_goal": str(meta_c.get("chat_initial_goal") or first_p).strip(),
                             "turn_count": len(c_turns),
                             "turns": c_turns,
                         }
@@ -1877,3 +1944,255 @@ class TelemetryStore:
                     utc_now_iso(),
                 ),
             )
+
+    def upsert_chat_metadata(
+        self,
+        project_id: str,
+        chat_id: str,
+        *,
+        chat_name: str = "",
+        chat_goal_summary: str = "",
+        chat_initial_goal: str = "",
+        name_source: str = "derived",
+        force_overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Persist human-readable chat name & goal summary with source priority (user > subagent > host > derived)."""
+        src_rank = {"derived": 1, "host": 2, "subagent": 3, "user": 4}
+        clean_name = _utf8_clean(chat_name).strip()
+        clean_summary = _utf8_clean(chat_goal_summary).strip()
+        clean_initial = _utf8_clean(chat_initial_goal).strip()
+        clean_src = (name_source or "derived").strip().lower()
+        if clean_src not in src_rank:
+            clean_src = "derived"
+        now = utc_now_iso()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT chat_name, chat_goal_summary, chat_initial_goal, name_source
+                FROM chat_metadata
+                WHERE project_id = ? AND chat_id = ?
+                """,
+                (project_id, chat_id),
+            ).fetchone()
+            cur_name = str(row["chat_name"] or "").strip() if row else ""
+            cur_summary = str(row["chat_goal_summary"] or "").strip() if row else ""
+            cur_initial = str(row["chat_initial_goal"] or "").strip() if row else ""
+            cur_src = str(row["name_source"] or "derived").strip().lower() if row else ""
+
+            use_name = cur_name
+            use_src = cur_src or clean_src
+            if clean_name and not is_raw_chat_id_like(clean_name):
+                if (
+                    force_overwrite
+                    or not cur_name
+                    or is_raw_chat_id_like(cur_name)
+                    or src_rank.get(clean_src, 1) >= src_rank.get(cur_src, 0)
+                ):
+                    use_name = clean_name
+                    use_src = clean_src
+            if not use_name or is_raw_chat_id_like(use_name):
+                use_name = derive_contextual_chat_name(clean_initial or clean_summary, project_id)
+
+            use_summary = clean_summary if (clean_summary and (force_overwrite or not cur_summary or src_rank.get(clean_src, 1) >= src_rank.get(cur_src, 0))) else cur_summary
+            use_initial = clean_initial if (clean_initial and (force_overwrite or not cur_initial or src_rank.get(clean_src, 1) >= src_rank.get(cur_src, 0))) else cur_initial
+
+            conn.execute(
+                """
+                INSERT INTO chat_metadata (
+                    project_id, chat_id, chat_name, chat_goal_summary, chat_initial_goal, name_source, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project_id, chat_id) DO UPDATE SET
+                    chat_name = excluded.chat_name,
+                    chat_goal_summary = excluded.chat_goal_summary,
+                    chat_initial_goal = excluded.chat_initial_goal,
+                    name_source = excluded.name_source,
+                    updated_at = excluded.updated_at
+                """,
+                (project_id, chat_id, use_name, use_summary, use_initial, use_src, now),
+            )
+        return {
+            "project_id": project_id,
+            "chat_id": chat_id,
+            "chat_name": use_name,
+            "chat_goal_summary": use_summary,
+            "chat_initial_goal": use_initial,
+            "name_source": use_src,
+            "updated_at": now,
+        }
+
+    def get_chat_metadata(self, project_id: str, chat_id: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT project_id, chat_id, chat_name, chat_goal_summary, chat_initial_goal, name_source, updated_at
+                FROM chat_metadata
+                WHERE project_id = ? AND chat_id = ?
+                """,
+                (project_id, chat_id),
+            ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "project_id": project_id,
+            "chat_id": chat_id,
+            "chat_name": "",
+            "chat_goal_summary": "",
+            "chat_initial_goal": "",
+            "name_source": "",
+            "updated_at": "",
+        }
+
+    def get_project_chat_metadata_map(self, project_id: str) -> dict[str, dict[str, str]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT chat_id, chat_name, chat_goal_summary, chat_initial_goal, name_source
+                FROM chat_metadata
+                WHERE project_id = ?
+                """,
+                (project_id,),
+            ).fetchall()
+        return {
+            str(r["chat_id"]): {
+                "chat_name": str(r["chat_name"] or ""),
+                "chat_goal_summary": str(r["chat_goal_summary"] or ""),
+                "chat_initial_goal": str(r["chat_initial_goal"] or ""),
+                "name_source": str(r["name_source"] or ""),
+            }
+            for r in rows
+        }
+
+    def upsert_project_metadata(
+        self,
+        project_id: str,
+        *,
+        project_name: str = "",
+        project_root_goal: str = "",
+        root_goal_source: str = "derived",
+        force_overwrite: bool = False,
+    ) -> dict[str, Any]:
+        src_rank = {"derived": 1, "subagent": 2, "user": 3}
+        clean_pname = _utf8_clean(project_name).strip() or format_project_display_name(project_id)
+        clean_goal = _utf8_clean(project_root_goal).strip()
+        clean_src = (root_goal_source or "derived").strip().lower()
+        if clean_src not in src_rank:
+            clean_src = "derived"
+        now = utc_now_iso()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT project_name, project_root_goal, root_goal_source FROM project_metadata WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+            cur_goal = str(row["project_root_goal"] or "").strip() if row else ""
+            cur_src = str(row["root_goal_source"] or "derived").strip().lower() if row else ""
+            use_goal = cur_goal
+            use_src = cur_src or clean_src
+            if clean_goal and (force_overwrite or not cur_goal or src_rank.get(clean_src, 1) >= src_rank.get(cur_src, 0)):
+                use_goal = clean_goal
+                use_src = clean_src
+            conn.execute(
+                """
+                INSERT INTO project_metadata (project_id, project_name, project_root_goal, root_goal_source, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(project_id) DO UPDATE SET
+                    project_name = excluded.project_name,
+                    project_root_goal = excluded.project_root_goal,
+                    root_goal_source = excluded.root_goal_source,
+                    updated_at = excluded.updated_at
+                """,
+                (project_id, clean_pname, use_goal, use_src, now),
+            )
+        return {
+            "project_id": project_id,
+            "project_name": clean_pname,
+            "project_root_goal": use_goal,
+            "root_goal_source": use_src,
+            "updated_at": now,
+        }
+
+    def get_project_metadata(self, project_id: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT project_id, project_name, project_root_goal, root_goal_source, updated_at FROM project_metadata WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "project_id": project_id,
+            "project_name": format_project_display_name(project_id),
+            "project_root_goal": "",
+            "root_goal_source": "",
+            "updated_at": "",
+        }
+
+    def save_story_report(
+        self,
+        project_id: str,
+        chat_id: str,
+        *,
+        analysis_fingerprint: str,
+        story_payload: dict[str, Any],
+        guardrail_audit: dict[str, Any],
+        extractor_id: str = "subagent:drift-judge",
+        schema_version: str = "4.0",
+    ) -> None:
+        now = utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO chat_story_reports (
+                    project_id, chat_id, analysis_fingerprint, schema_version,
+                    story_json, guardrail_audit_json, extractor_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project_id, chat_id) DO UPDATE SET
+                    analysis_fingerprint = excluded.analysis_fingerprint,
+                    schema_version = excluded.schema_version,
+                    story_json = excluded.story_json,
+                    guardrail_audit_json = excluded.guardrail_audit_json,
+                    extractor_id = excluded.extractor_id,
+                    created_at = excluded.created_at
+                """,
+                (
+                    project_id,
+                    chat_id,
+                    _utf8_clean(analysis_fingerprint),
+                    _utf8_clean(schema_version),
+                    _utf8_clean(json.dumps(story_payload, ensure_ascii=False)),
+                    _utf8_clean(json.dumps(guardrail_audit, ensure_ascii=False)),
+                    _utf8_clean(extractor_id),
+                    now,
+                ),
+            )
+
+    def get_latest_story_report(self, project_id: str, chat_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT project_id, chat_id, analysis_fingerprint, schema_version,
+                       story_json, guardrail_audit_json, extractor_id, created_at
+                FROM chat_story_reports
+                WHERE project_id = ? AND chat_id = ?
+                """,
+                (project_id, chat_id),
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            story = json.loads(row["story_json"] or "{}")
+        except Exception:
+            story = {}
+        try:
+            audit = json.loads(row["guardrail_audit_json"] or "{}")
+        except Exception:
+            audit = {}
+        return {
+            "project_id": str(row["project_id"]),
+            "chat_id": str(row["chat_id"]),
+            "analysis_fingerprint": str(row["analysis_fingerprint"]),
+            "schema_version": str(row["schema_version"]),
+            "story": story,
+            "guardrail_audit": audit,
+            "extractor_id": str(row["extractor_id"]),
+            "created_at": str(row["created_at"]),
+        }

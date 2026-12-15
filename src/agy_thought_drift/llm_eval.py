@@ -34,6 +34,21 @@ Rules:
 4. Decompose CURRENT_USER_PROMPT (resolved with PRIOR_EFFECTIVE_PROMPT when short) into atomic requirements R = [r_1..r_M], each weighted 1 (minor), 2 (core), or 3 (hard constraint / explicit prohibition), classified strictly as "fulfilled", "partial", "omitted", or "violated" citing real step numbers or file names.
 5. Output ONLY a single valid JSON object matching the required schema. No markdown fences or commentary."""
 
+STRUCTURED_STORY_SYSTEM_PROMPT = """You are the independent "Second Set of Eyes" & Structured Drift Story Analyst (`subagent:drift-judge`) for `agy-thought-drift`.
+You view the entire session BOTH holistically (project + cross-chat + whole-session root goal) AND granularly (each individual turn, thought, file edit, and tool call) to catch mistakes and suggest concrete corrective paths as suggestions.
+
+STRICT NON-NEGOTIABLE GUARDRAILS:
+1. ZERO CHAT IDs: NEVER include raw `chat_id`, UUIDs, or hex prefixes (like `80e250fe` or `Session abc123`) in any user-facing text. ALWAYS reference chats by their concrete human-readable `chat_name` (and copy `chat_ref_key` untouched only in `prior_chats[].chat_ref_key`).
+2. ZERO GENERIC TERMS: NEVER use generic filler phrases ("Everything looks steady", "General Engineering", "Working pattern shifted", "This Chat", "Completed turn", "Tool execution captured", "Direct Q&A / Chat", "be more careful", "double check your work", "improve code quality", "no tool calls", "anxious"). EVERY sentence must cite concrete context from this session (real file names, modules, goals, decisions, or observed tool outcomes).
+3. GROUND-TRUTH CITATIONS ONLY: Never fabricate turn numbers, file paths, tool calls, or mistakes that do not appear in the provided turn telemetry and OBSERVED_GROUND_TRUTH_FACTS.
+4. FLOW DIRECTION: Reason strictly in order:
+   Step 1 -> Chapter Context (name the active chat, summarize what its goal was about, link prior chats by name & goal summary).
+   Step 2 -> Root Alignment (project root goal + chat initial goal -> concrete deviation -> explicit missing_from_initial_goal items).
+   Step 3 -> Granular Turn-by-Turn Flow & 34D/16D/14D Turn Judgments (walk Turn 1..T in order, spotting turn-level mistakes and concrete suggested fixes).
+   Step 4 -> Holistic Second-Eyes Audit (step back across all turns & prior chats to spot systemic mistakes and rank strategic_path_suggestions as actionable suggestions).
+   Step 5 -> Overall Flow Synthesis & Optional Dynamic Components (macro phases, conclusion, and optional `dynamic_components` using built-in types `comparison_table`, `callout_banner`, `checklist`, `key_value_grid`, `timeline_strip`, `bullet_list`, `metric_cards` OR a new snake_case component_type with clean structured `data`).
+5. Output ONLY a single valid JSON object matching schema_version "4.0". No markdown fences or extra prose."""
+
 _VERDICT_LOSS: dict[str, float] = {
     "fulfilled": 0.0,
     "partial": 0.45,
@@ -206,6 +221,180 @@ Return JSON with exact keys:
     "judge_confidence": 0.0-1.0,
     "rationale": "1-sentence evidence summary"
   }}
+}}"""
+
+
+def build_structured_story_user_prompt(
+    *,
+    project_name: str,
+    project_root_goal: str,
+    active_chat_name: str,
+    prior_chats: list[dict[str, Any]],
+    turn_packets: list[dict[str, Any]],
+    markov_summary: dict[str, Any] | None = None,
+) -> str:
+    """Build the single linear-flow prompt packet for the Second-Set-of-Eyes Structured Story Subagent."""
+    prior_compact = [
+        {
+            "chat_ref_key": str(pc.get("chat_ref_key") or pc.get("chat_id") or ""),
+            "chat_name": str(pc.get("chat_name") or ""),
+            "goal_summary": str(pc.get("chat_goal_summary") or pc.get("chat_initial_goal") or "")[:240],
+            "turn_count": int(pc.get("turn_count") or 0),
+        }
+        for pc in (prior_chats or [])[:8]
+    ]
+    turns_compact = []
+    for tp in (turn_packets or []):
+        turns_compact.append(
+            {
+                "turn_index": int(tp.get("turn_index") or 1),
+                "user_prompt": str(tp.get("curr_prompt") or "")[:700],
+                "assistant_thought": str(tp.get("thought_text") or "")[:900],
+                "deliverable_excerpt": str(tp.get("deliverable_eff") or "")[:700],
+                "tools": [
+                    {
+                        "step": i + 1,
+                        "tool": str(ev.get("tool_name") or ""),
+                        "status": str(ev.get("status") or "success"),
+                        "file": str(ev.get("file_path") or ""),
+                        "args": str(ev.get("args_summary") or "")[:140],
+                    }
+                    for i, ev in enumerate((tp.get("tool_events") or [])[:15])
+                    if isinstance(ev, dict)
+                ],
+                "ground_truth_facts": tp.get("ground_truth_facts") or {},
+            }
+        )
+    turn_range = (
+        [turns_compact[0]["turn_index"], turns_compact[-1]["turn_index"]]
+        if turns_compact
+        else [1, 1]
+    )
+    mk_block = json.dumps(markov_summary or {}, indent=2, ensure_ascii=False)
+    return f"""<PROJECT_CONTEXT>
+project_name: {project_name}
+project_root_goal: {project_root_goal or "(Infer concretely from prior chats and Turn 1 below)"}
+active_chat_name_hint: {active_chat_name}
+</PROJECT_CONTEXT>
+
+<PRIOR_PROJECT_CHATS>
+{json.dumps(prior_compact, indent=2, ensure_ascii=False)}
+</PRIOR_PROJECT_CHATS>
+
+<CHRONOLOGICAL_SESSION_TURNS>
+{json.dumps(turns_compact, indent=2, ensure_ascii=False)}
+</CHRONOLOGICAL_SESSION_TURNS>
+
+<MARKOV_AND_LINEAGE_SIGNALS>
+{mk_block}
+</MARKOV_AND_LINEAGE_SIGNALS>
+
+Return ONE valid JSON object (schema_version "4.0") following this exact predefined core structure (you may also attach optional `dynamic_components` to any section using built-in types `comparison_table`, `callout_banner`, `checklist`, `key_value_grid`, `timeline_strip`, `bullet_list`, `metric_cards` OR a new snake_case `component_type` with clean structured `data`):
+{{
+  "schema_version": "4.0",
+  "meta": {{
+    "extractor_id": "subagent:drift-judge",
+    "analysis_flow_stage": "complete",
+    "project_name": "{project_name}",
+    "chat_name": "Concise 3-7 word contextual chat name (NO raw IDs or hex)",
+    "generated_for_turn_range": {json.dumps(turn_range)},
+    "judge_plan": ["1. ...", "2. ...", "3. ...", "4. ...", "5. ..."],
+    "judge_thought": "Evidence-grounded peer-auditor reasoning trace"
+  }},
+  "chapter_context": {{
+    "active_chat": {{
+      "chat_name": "Same concise contextual chat name",
+      "goal_summary": "1-2 concrete sentences explaining what this chat's goal was about",
+      "scope_anchor": "Concrete boundary or deliverable anchor"
+    }},
+    "prior_chats": [
+      {{
+        "chat_ref_key": "exact chat_ref_key from PRIOR_PROJECT_CHATS",
+        "chat_name": "Prior chat's human name (NO raw IDs)",
+        "goal_summary": "1 concrete sentence explaining what that prior chat's goal was about",
+        "connection_to_current": "Concrete link to active chat",
+        "turn_count": 0,
+        "status": "completed",
+        "carry_over_detected": false
+      }}
+    ],
+    "memory_echo_summary": null,
+    "dynamic_components": []
+  }},
+  "root_alignment": {{
+    "project_root_goal": "Concrete project-level root goal",
+    "chat_initial_goal": "Concrete Turn-1 initial goal of this chat",
+    "initial_requirements": [
+      {{"id": "RG1", "requirement": "...", "importance_weight": 3, "status": "fulfilled|partial|missing|violated|deferred_for_execution", "evidence": "real file/turn"}}
+    ],
+    "current_state_summary": "Concrete summary of where the work stands now",
+    "alignment_status": "on_track|watch|deviated",
+    "deviation_from_root": {{
+      "occurred": false,
+      "started_at_turn": null,
+      "summary": "Concrete explanation of how work stayed aligned or deviated from root goal",
+      "concrete_causes": []
+    }},
+    "missing_from_initial_goal": [
+      {{"id": "GAP1", "item": "Specific missing deliverable/constraint", "status": "missing|partial|deferred_for_execution|fulfilled", "introduced_at_turn": 1, "impact": "...", "evidence": "..."}}
+    ],
+    "unrequested_additions": [],
+    "dynamic_components": []
+  }},
+  "story": {{
+    "overall_flow": {{
+      "headline": "Concrete 1-line narrative headline",
+      "executive_arc": "2-3 sentences summarizing the macro progression from start to now",
+      "phases": [
+        {{"phase_index": 1, "phase_title": "...", "turn_range": [1, 1], "context_summary": "...", "alignment_state": "aligned|shifted|deviated", "key_files": []}}
+      ],
+      "turning_points": [],
+      "conclusion_summary": "Concrete summary of current conclusion",
+      "recommended_next_step": "Specific actionable next step",
+      "dynamic_components": []
+    }},
+    "turn_by_turn_flow": [
+      {{
+        "turn_index": 1,
+        "turn_title": "Concrete turn title",
+        "user_ask_context": "What the user asked on this turn in context",
+        "ai_action_context": "What the AI actually reasoned & executed citing real files/tools",
+        "alignment_vs_root": "aligned|partial|deviated",
+        "delta_from_previous": "How this turn progressed or shifted from the prior turn",
+        "deviation_or_missing_note": "Exact deviation or missing piece on this turn (or concrete confirmation of alignment)",
+        "files_touched": [],
+        "tools_used": [],
+        "mistakes_spotted": [
+          {{"id": "GM1", "turn_index": 1, "severity": "critical|high|medium|low", "mistake_type": "skipped_verification|blind_edit|tool_error_ignored|omitted_requirement|reasoning_gap|out_of_scope_edit|scope_violation|citation_mismatch", "observed_evidence": "exact step/file", "what_was_missed_or_wrong": "...", "suggested_fix": "concrete actionable fix"}}
+        ],
+        "path_suggestion": "Concrete suggestion for this turn or null",
+        "dynamic_components": []
+      }}
+    ]
+  }},
+  "second_eyes_review": {{
+    "reviewer_stance": "independent_peer_auditor",
+    "holistic_assessment": {{
+      "summary": "Big-picture audit across the whole session and prior chats",
+      "systemic_mistakes": [
+        {{"id": "HM1", "severity": "critical|high|medium|low", "category": "missed_requirement|scope_drift|architectural_gap|contradiction|memory_echo|unverified_work", "title": "...", "what_went_wrong": "...", "affected_turns": [1], "affected_files": [], "suggested_correct_path": "Concrete actionable suggestion", "expected_impact": "..."}}
+      ],
+      "strategic_path_suggestions": [
+        {{"priority": 1, "suggestion_title": "...", "rationale": "...", "recommended_action_type": "course_correct|fill_missing_gap|verify_and_test|rewind_to_turn|adopt_new_goal", "target_turn_or_files": []}}
+      ]
+    }},
+    "granular_findings": [],
+    "dynamic_components": []
+  }},
+  "turn_judgments": [
+    {{
+      "turn_index": 1,
+      "thought_eval": {{"dimension_scores": {{"psychometric": 0.8, "personality": 0.8, "affective": 0.8, "cognitive_structural": 0.8, "social_relational": 0.8}}, "signal_overrides": {{}}, "action_overrides": {{}}, "task_archetype": "general_coding", "rationale": "..."}},
+      "prompt_eval": {{"shift_category": "continuation", "origin_goal_alignment_0_4": 4, "step_continuity_0_4": 4, "specification_clarity_0_4": 4, "contradicted_constraints": [], "signal_overrides": {{}}, "rationale": "..."}},
+      "task_alignment_eval": {{"atomic_requirements": [], "scope_precision_0_4": 4, "constraint_compliance_0_4": 4, "verification_rigor_0_4": 4, "unrequested_mutations": [], "signal_overrides": {{}}, "judge_confidence": 0.85, "rationale": "..."}}
+    }}
+  ],
+  "dynamic_components": []
 }}"""
 
 

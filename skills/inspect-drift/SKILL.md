@@ -14,14 +14,14 @@ Flow-directed, context-grounded drift audit and "Second Set of Eyes" review. Run
 ## MCP Tools (`agy-thought-drift`)
 
 - `get_analysis_flow_packet(project_id, chat_id, workspace_path, force_refresh)`: Stage 1–2 idempotent gate (returns `cached` or `analysis_required` packet).
-- `submit_structured_analysis(analysis_json, project_id, chat_id, workspace_path, analysis_fingerprint, attempt)`: Stage 4–5 4-layer guardrail validation + ground-truth cross-verification + persistence.
+- `submit_story_analysis(analysis_json, project_id, chat_id, workspace_path, analysis_fingerprint, attempt)`: Stage 4–5 4-layer guardrail validation + ground-truth cross-verification + persistence.
 - `view_drift_dashboard(project_id, chat_id, workspace_path, selected_turn_index)`: Open the schema-driven side panel.
 - `set_root_goal(project_root_goal, chat_name, chat_goal_summary, chat_initial_goal, project_id, chat_id, workspace_path)`: Pin or update project root goal and chat name.
 - `check_project_drift(project_id, chat_id, workspace_path, turn_index, drift_kind)`: Structured snapshot across all 3 drift lenses.
 - `apply_drift_recovery(project_id, chat_id, mode, pivot_turn, scope, new_goal_note, workspace_path)`: `recover_to_initial`, `adopt_new_baseline`, or `eradicate_old_knowledge`.
 - `get_pretask_briefing(project_id, workspace_path)`: Watch signals from earlier chats.
 - `mark_turn_feedback(project_id, chat_id, turn_index, label, note)`: `tp` = it drifted, `fp` = it was fine.
-- `analyze_session_changepoints(project_id, chat_id, model, penalty, workspace_path, drift_kind)`: Turning points (`ruptures.Pelt`).
+- `analyze_changepoints(project_id, chat_id, model, penalty, workspace_path, drift_kind)`: Turning points (`ruptures.Pelt`).
 - `check_plugin_setup()` / `configure_llm_reviewer(...)`: Setup checks and optional external reviewer config.
 
 ## Linear 3-Step Workflow (No Random Subagent Calls)

@@ -37,6 +37,6 @@ Follow this exact directional pipeline — **never** run scattered or duplicate 
    - **Zero Generic Terms:** Never write `"Everything looks steady"`, `"General Engineering"`, `"Working pattern shifted"`, `"This Chat"`, `"Completed turn"`, `"Tool execution captured"`, `"Direct Q&A / Chat"`, `"be more careful"`, `"double check your work"`, `"improve code quality"`, `"no tool calls"`, or `"anxious"`. Always cite real files, modules, decisions, and user goals.
    - **Ground-Truth Citations Only:** Never fabricate turn numbers, files, tool calls, or mistakes absent from the telemetry packet.
 4. **Stage 4–5 Submit & Bounded Repair:**
-   - Call `submit_structured_analysis(analysis_json=..., analysis_fingerprint=..., attempt=1, project_id=..., chat_id=..., workspace_path=...)`.
+   - Call `submit_story_analysis(analysis_json=..., analysis_fingerprint=..., attempt=1, project_id=..., chat_id=..., workspace_path=...)`.
    - If `status == "repair_required"`, fix **only** the listed `repair_instructions` and re-submit once with `attempt=2` (hard cap: max 1 retry).
 5. Return a short summary using the **Chat Name** (never raw `chat_id`): turns verified, missing root-goal count, holistic/granular Second-Eyes findings, context grounding %, and Merkle status.

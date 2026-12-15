@@ -1845,7 +1845,8 @@ def build_dashboard_payload(
             "get_unjudged_turns": True,
             "submit_turn_judgment": True,
             "get_analysis_flow_packet": True,
-            "submit_structured_analysis": True,
+            "submit_story_analysis": True,
+            "analyze_changepoints": True,
             "set_root_goal": True,
             "check_plugin_setup": True,
             "configure_llm_reviewer": True,
@@ -3026,7 +3027,7 @@ def evaluate_turn_with_llm(
 
 
 @mcp.tool(
-    name="analyze_session_changepoints",
+    name="analyze_changepoints",
     title="Analyze Session Change Points (PELT)",
     description=(
         "Run exact offline PELT multivariate segmentation (ruptures.Pelt) over the 34D trajectory "
@@ -3034,7 +3035,7 @@ def evaluate_turn_with_llm(
     ),
     meta=APP_VISIBLE_META,
 )
-def analyze_session_changepoints(
+def analyze_changepoints(
     project_id: str = "",
     chat_id: str = "",
     model: str = "rbf",
@@ -3088,6 +3089,10 @@ def analyze_session_changepoints(
         content=[TextContent(type="text", text=text)],
         structuredContent=payload,
     )
+
+
+# Backward-compatible Python alias (MCP tool name shortened to <=24 chars for 64-char host limit)
+analyze_session_changepoints = analyze_changepoints
 
 
 @mcp.tool(
@@ -4055,7 +4060,7 @@ def get_analysis_flow_packet(
     summary_msg = (
         f"Analysis flow packet ready for \"{display_info['chat_name']}\" ({display_info['project_name']}, "
         f"{len(turns)} turns, {len(unjudged_indices)} unjudged). Follow the 5-step Second-Set-of-Eyes flow "
-        f"and submit ONE JSON object to `submit_structured_analysis` with analysis_fingerprint=\"{fingerprint}\"."
+        f"and submit ONE JSON object to `submit_story_analysis` with analysis_fingerprint=\"{fingerprint}\"."
     )
     return CallToolResult(
         content=[TextContent(type="text", text=f"{summary_msg}\n\n{json.dumps(packet, ensure_ascii=False)}")],
@@ -4064,7 +4069,7 @@ def get_analysis_flow_packet(
 
 
 @mcp.tool(
-    name="submit_structured_analysis",
+    name="submit_story_analysis",
     title="Submit Guardrailed Structured Story & Second-Eyes Analysis (Stage 4-5)",
     description=(
         "Validate subagent-authored StructuredStoryReport JSON through all 4 Guardrails "
@@ -4074,7 +4079,7 @@ def get_analysis_flow_packet(
     ),
     meta=APP_VISIBLE_META,
 )
-def submit_structured_analysis(
+def submit_story_analysis(
     analysis_json: str,
     project_id: str = "",
     chat_id: str = "",
@@ -4268,6 +4273,10 @@ def submit_structured_analysis(
         content=[TextContent(type="text", text=msg)],
         structuredContent=result_sc,
     )
+
+
+# Backward-compatible Python alias (MCP tool name shortened to <=24 chars for 64-char host limit)
+submit_structured_analysis = submit_story_analysis
 
 
 @mcp.tool(

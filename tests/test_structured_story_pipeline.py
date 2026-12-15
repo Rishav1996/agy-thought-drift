@@ -270,7 +270,7 @@ def test_linear_flow_idempotency_repair_retry_and_dashboard_payload(tmp_path: Pa
         ],
     }
 
-    ok_res = server.submit_structured_analysis(
+    ok_res = server.submit_story_analysis(
         analysis_json=json.dumps(good_story),
         project_id=proj,
         chat_id=active_cid,
@@ -314,3 +314,67 @@ def test_markov_lineage_never_falls_back_to_this_chat_or_hex_id() -> None:
     assert active_node["label"] == "SQLite WAL Indexing Optimization"
     assert "deadbeef" not in active_node["label"]
     assert active_node["label"] != "This Chat"
+
+
+def test_all_mcp_tool_names_fit_64_char_host_limit() -> None:
+    """Every registered MCP tool must stay <= 64 chars with Antigravity's plugin/server prefix."""
+    import asyncio
+
+    prefix = "mcp_agy-thought-drift_agy-thought-drift_"
+    tools = asyncio.run(server.mcp.list_tools())
+    assert len(tools) >= 17
+    names = {t.name for t in tools}
+    assert "submit_story_analysis" in names
+    assert "analyze_changepoints" in names
+    assert server.submit_structured_analysis is server.submit_story_analysis
+    assert server.analyze_session_changepoints is server.analyze_changepoints
+
+    oversized = []
+    for t in tools:
+        full_name = prefix + t.name
+        if len(full_name) > 64:
+            oversized.append((t.name, len(full_name)))
+        assert isinstance(t.inputSchema, dict) and t.inputSchema.get("type") == "object"
+    assert oversized == [], f"MCP tools exceeding 64-char host limit: {oversized}"
+
+
+def test_write_file_markdown_body_does_not_trigger_false_readonly_violation() -> None:
+    """Markdown plan writes mentioning code paths in Content must not flag readonly_violation."""
+    from agy_thought_drift.ground_truth import compute_turn_ground_truth
+    from agy_thought_drift.hook import _summarize_args
+
+    raw_args = {
+        "ArtifactMetadata": {"RequestFeedback": True, "Summary": "Plan touching ui/index.html and server.py"},
+        "Content": "# Plan\n" + ("Detailed spec referencing src/agy_thought_drift/ui/index.html and server.py. " * 20),
+        "Path": "C:/Users/demo/.gemini/antigravity/brain/conv-1/implementation_plan.md",
+    }
+    summary = _summarize_args(raw_args)
+    # Priority key ordering keeps Path at the very front before truncation
+    assert summary.startswith('{"Path":"C:/Users/demo/.gemini/antigravity/brain/conv-1/implementation_plan.md"')
+
+    gt = compute_turn_ground_truth(
+        task_prompt="/plan only create a detailed plan, no code changes",
+        thought_text="Writing the reviewable implementation plan artifact without modifying tracked workspace files.",
+        deliverable_text="Created implementation_plan.md.",
+        tool_events=[
+            {
+                "tool_name": "write_file",
+                "status": "success",
+                "args_summary": summary,
+            }
+        ],
+    )
+    facts = gt["observable_facts"]
+    assert facts["readonly_violation"] is False
+    assert "src/agy_thought_drift/ui/index.html" not in facts["workspace_edited_files"]
+    assert "ui/index.html" not in facts["workspace_edited_files"]
+
+
+def test_bare_slash_command_does_not_become_chat_name() -> None:
+    from agy_thought_drift.common import derive_contextual_chat_name, is_raw_chat_id_like
+
+    assert is_raw_chat_id_like("/inspect-drift") is True
+    assert is_raw_chat_id_like("/plan") is True
+    derived = derive_contextual_chat_name("/inspect-drift", "agy-thought-drift")
+    assert derived != "/inspect-drift"
+    assert "agy-thought-drift" in derived

@@ -5478,7 +5478,7 @@
         const cName = state.report.chat_name || "this conversation";
         const tIdx = state.selectedTurnIdx;
         const promptText = mode === "judge"
-          ? `Run the single flow-directed drift-judge Mode B pipeline (get_analysis_flow_packet -> submit_structured_analysis) as a Second Set of Eyes for "${cName}" in ${pName}, producing guardrailed StructuredStoryReport v4.0 JSON with zero chat IDs and zero generic terms.`
+          ? `Run the single flow-directed drift-judge Mode B pipeline (get_analysis_flow_packet -> submit_story_analysis) as a Second Set of Eyes for "${cName}" in ${pName}, producing guardrailed StructuredStoryReport v4.0 JSON with zero chat IDs and zero generic terms.`
           : (mode === "math"
             ? `Use the drift-explainer subagent in Math Deep-Dive mode to walk me step-by-step through the live equations for Turn ${tIdx} of "${cName}" (${pName}).`
             : `Use the drift-explainer subagent to explain Turn ${tIdx} of "${cName}" (${pName}) in context, covering Root Goal vs. Missing Gap, Overall Flow, and Second-Eyes suggestions.`);

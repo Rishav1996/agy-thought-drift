@@ -182,10 +182,17 @@ _IGNORED_META_TOOLS = frozenset(
         "view_drift_dashboard",
         "check_project_drift",
         "log_thought_turn",
+        "analyze_changepoints",
         "analyze_session_changepoints",
         "get_pretask_briefing",
         "mark_turn_feedback",
         "apply_drift_recovery",
+        "get_analysis_flow_packet",
+        "submit_story_analysis",
+        "submit_structured_analysis",
+        "set_root_goal",
+        "check_prompt_guardrail",
+        "check_thought_guardrail",
     }
 )
 _READONLY_CMD_RE = re.compile(

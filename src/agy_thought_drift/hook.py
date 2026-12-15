@@ -225,14 +225,48 @@ def _extract_context_from_transcript(transcript_path: str | None) -> tuple[str, 
         return "", "", ""
 
 
+_PRIORITY_ARG_KEYS: tuple[str, ...] = (
+    "Path",
+    "TargetFile",
+    "AbsolutePath",
+    "DirectoryPath",
+    "SearchPath",
+    "file_path",
+    "path",
+    "CommandLine",
+    "Overwrite",
+    "Append",
+    "ServerName",
+    "ToolName",
+    "TypeName",
+    "Role",
+)
+
+
 def _summarize_args(args) -> str:
     if args is None:
         return ""
     if isinstance(args, str):
-        return _truncate(args, _MAX_ARGS_LEN)
+        stripped = args.strip()
+        if stripped.startswith("{"):
+            try:
+                maybe = json.loads(stripped)
+                if isinstance(maybe, dict):
+                    args = maybe
+            except Exception:
+                return _truncate(args, _MAX_ARGS_LEN)
+        else:
+            return _truncate(args, _MAX_ARGS_LEN)
     if isinstance(args, dict):
         try:
-            return _truncate(json.dumps(args, separators=(",", ":"), ensure_ascii=False), _MAX_ARGS_LEN)
+            ordered: dict = {}
+            for key in _PRIORITY_ARG_KEYS:
+                if key in args:
+                    ordered[key] = args[key]
+            for key, val in args.items():
+                if key not in ordered:
+                    ordered[key] = val
+            return _truncate(json.dumps(ordered, separators=(",", ":"), ensure_ascii=False), _MAX_ARGS_LEN)
         except Exception:
             return _truncate(repr(args), _MAX_ARGS_LEN)
     return _truncate(repr(args), _MAX_ARGS_LEN)
@@ -360,7 +394,31 @@ def _record_event(payload: dict) -> str | None:
             ).fetchone()
             resolved_chat_name = str(existing_meta[0]).strip() if existing_meta else ""
             existing_src = str(existing_meta[1]).strip() if existing_meta else ""
-            cand_name = chat_title or (derive_contextual_chat_name(task_prompt, project_label) if task_prompt else "")
+            # Prefer the opening substantive prompt of the chat over a bare utility slash command
+            seed_prompt = task_prompt
+            if not seed_prompt or is_raw_chat_id_like(seed_prompt):
+                first_p = conn.execute(
+                    "SELECT task_prompt FROM prompt_ingests WHERE project_id = ? AND chat_id = ? AND TRIM(task_prompt) != '' ORDER BY id ASC LIMIT 5",
+                    (project_id, chat_id),
+                ).fetchall()
+                for fp_row in first_p:
+                    fp_txt = str(fp_row[0]).strip()
+                    if fp_txt and not is_raw_chat_id_like(fp_txt):
+                        seed_prompt = fp_txt
+                        break
+                if (not seed_prompt or is_raw_chat_id_like(seed_prompt)) and conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='turns'"
+                ).fetchone():
+                    first_t = conn.execute(
+                        "SELECT task_prompt FROM turns WHERE project_id = ? AND chat_id = ? AND TRIM(task_prompt) != '' ORDER BY turn_index ASC LIMIT 5",
+                        (project_id, chat_id),
+                    ).fetchall()
+                    for ft_row in first_t:
+                        ft_txt = str(ft_row[0]).strip()
+                        if ft_txt and not is_raw_chat_id_like(ft_txt):
+                            seed_prompt = ft_txt
+                            break
+            cand_name = chat_title or (derive_contextual_chat_name(seed_prompt, project_label) if seed_prompt and not is_raw_chat_id_like(seed_prompt) else "")
             cand_src = "host" if chat_title else "derived"
             src_rank = {"derived": 1, "host": 2, "subagent": 3, "user": 4}
             if cand_name and (
@@ -379,10 +437,10 @@ def _record_event(payload: dict) -> str | None:
                         name_source = excluded.name_source,
                         updated_at = excluded.updated_at
                     """,
-                    (project_id, chat_id, resolved_chat_name, _truncate(task_prompt, 500), cand_src, ts),
+                    (project_id, chat_id, resolved_chat_name, _truncate(seed_prompt, 500), cand_src, ts),
                 )
             elif not resolved_chat_name or is_raw_chat_id_like(resolved_chat_name):
-                resolved_chat_name = derive_contextual_chat_name(task_prompt, project_label)
+                resolved_chat_name = derive_contextual_chat_name(seed_prompt, project_label)
 
             if task_prompt:
                 last_row = conn.execute(
@@ -467,7 +525,7 @@ def _record_event(payload: dict) -> str | None:
                         )
                         notice_parts.append(
                             f"New unanalyzed turns queued for \"{resolved_chat_name}\" ({project_label}). "
-                            "Run the single linear `drift-judge` Mode B flow (`get_analysis_flow_packet` -> `submit_structured_analysis`) once — skip if cached."
+                            "Run the single linear `drift-judge` Mode B flow (`get_analysis_flow_packet` -> `submit_story_analysis`) once — skip if cached."
                         )
                 if task_prompt:
                     p_cnt_row = conn.execute(
@@ -499,7 +557,7 @@ def _record_event(payload: dict) -> str | None:
             conn.close()
         return notice_json
 
-    tool_args_summary = _summarize_args(raw_args)
+    tool_args_summary = _summarize_args(parsed_args)
     error_val = payload.get("error") or tool_call.get("error") or payload.get("toolError")
     error_str = _truncate(error_val, _MAX_TEXT_LEN) if error_val else ""
     if hook_event == "Stop":

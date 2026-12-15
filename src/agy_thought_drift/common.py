@@ -25,6 +25,7 @@ IGNORED_TOOL_NAMES: frozenset[str] = frozenset(
         "view_drift_dashboard",
         "check_project_drift",
         "log_thought_turn",
+        "analyze_changepoints",
         "analyze_session_changepoints",
         "get_pretask_briefing",
         "mark_turn_feedback",
@@ -33,6 +34,7 @@ IGNORED_TOOL_NAMES: frozenset[str] = frozenset(
         "get_unjudged_turns",
         "submit_turn_judgment",
         "get_analysis_flow_packet",
+        "submit_story_analysis",
         "submit_structured_analysis",
         "set_root_goal",
         "check_prompt_guardrail",
@@ -158,6 +160,8 @@ def is_raw_chat_id_like(label: str | None) -> bool:
         return True
     if _UUID_LIKE_RE.match(val) or _SESSION_HEX_RE.match(val):
         return True
+    if _LEADING_SLASH_CMD_RE.fullmatch(val):
+        return True
     if len(val) >= 8 and all(c in "0123456789abcdef-" for c in val.lower()) and any(c.isdigit() for c in val):
         return True
     return False
@@ -173,10 +177,9 @@ def derive_contextual_chat_name(
     clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", clean)
     clean = re.sub(r"[`*_#>]+", " ", clean)
     clean = re.sub(r"\s+", " ", clean).strip(" .,:;-–—")
-    # Strip leading slash command(s) while keeping command context if nothing follows
-    without_cmd = _LEADING_SLASH_CMD_RE.sub("", clean).strip(" .,:;-–—")
-    if without_cmd:
-        clean = without_cmd
+    # Strip leading slash command(s); bare slash commands like "/inspect-drift" fall back to project context
+    if _LEADING_SLASH_CMD_RE.match(clean):
+        clean = _LEADING_SLASH_CMD_RE.sub("", clean).strip(" .,:;-–—")
     for _ in range(2):
         trimmed = _LEADING_FILLER_RE.sub("", clean).strip(" .,:;-–—")
         if trimmed and trimmed != clean:

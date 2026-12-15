@@ -79,12 +79,12 @@ Then enable **Thought Drift Inspector** in Antigravity's Plugins Manager.
 | `check_prompt_guardrail` | Check 1/2: Detect major prompt shifts vs. prior prompts & initial goal before planning |
 | `check_thought_guardrail` | Check 2/2: Detect major thought/plan shifts vs. prior thoughts & initial goal before execution |
 | `get_analysis_flow_packet` | Compute session fingerprint & return consolidated packet for the linear `drift-judge` flow |
-| `submit_structured_analysis` | Validate `StructuredStoryReport v4.0` through 4-Layer Guardrails, persist & re-link Merkle chain |
+| `submit_story_analysis` | Validate `StructuredStoryReport v4.0` through 4-Layer Guardrails, persist & re-link Merkle chain |
 | `set_root_goal` | Pin or update a human Chat Name, Chat Goal Summary, or Project Root Goal |
 | `get_unjudged_turns` | Fetch turns queued for `drift-judge` JSON extraction |
 | `submit_turn_judgment` | Persist cross-verified `drift-judge` JSON & re-link Merkle chain |
 | `evaluate_turn_with_llm` | Optional second opinion via local Ollama, Hugging Face, or pasted JSON |
-| `analyze_session_changepoints` | Run `ruptures.Pelt` segmentation (`thought`, `prompt`, `prompt_vs_task`) |
+| `analyze_changepoints` | Run `ruptures.Pelt` segmentation (`thought`, `prompt`, `prompt_vs_task`) |
 | `apply_drift_recovery` | Execute `recover_to_initial`, `adopt_new_baseline`, or `eradicate_old_knowledge` |
 | `get_pretask_briefing` | Distill recurring risk signals & guardrails from prior project chats |
 | `mark_turn_feedback` | Apply Nautilus Compass `tp` / `fp` signal reweighting |

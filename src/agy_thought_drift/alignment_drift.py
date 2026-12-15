@@ -154,7 +154,23 @@ def _norm_path(raw: str) -> str:
 
 
 def _is_artifact_path(path_norm: str) -> bool:
-    return "/.gemini/antigravity/brain/" in path_norm or "/antigravity/brain/" in path_norm
+    return (
+        "/.gemini/antigravity/brain/" in path_norm
+        or "/antigravity/brain/" in path_norm
+        or "/.agy/plans/" in path_norm
+    )
+
+
+_FILE_MUTATION_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "write_file",
+        "write_to_file",
+        "edit_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "create_file",
+    }
+)
 
 
 def _extract_event_paths(ev: ToolEvent) -> list[str]:
@@ -170,10 +186,14 @@ def _extract_event_paths(ev: ToolEvent) -> list[str]:
             p = _norm_path(m.group(1))
             if p and p not in paths:
                 paths.append(p)
-        for ft in extract_file_targets(args):
-            p = _norm_path(ft)
-            if p and p not in paths:
-                paths.append(p)
+        tool_norm = (ev.tool_name or "").strip().lower()
+        # For file-mutation tools, NEVER scrape file paths out of Content/Replacement Markdown prose;
+        # only rely on explicit file_path or structured Path/TargetFile arguments.
+        if tool_norm not in _FILE_MUTATION_TOOL_NAMES and not paths:
+            for ft in extract_file_targets(args):
+                p = _norm_path(ft)
+                if p and p not in paths:
+                    paths.append(p)
     return paths
 
 

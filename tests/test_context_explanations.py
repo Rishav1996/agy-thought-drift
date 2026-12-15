@@ -47,8 +47,10 @@ def test_summaries_use_project_context_and_avoid_generic_anxious_wording() -> No
     )
     assert "anxious" not in thought_sum["verdict_sentence"].lower()
     assert "anxious" not in thought_sum["words_vs_actions_detail"].lower()
-    assert "ui/index.html" in thought_sum["verdict_sentence"]
-    assert "edit_file" in thought_sum["words_vs_actions_detail"]
+    assert "shifted enough to double-check" not in thought_sum["verdict_sentence"].lower()
+    assert "hit errors or repeats" not in thought_sum["words_vs_actions_detail"].lower()
+    assert "pending drift-judge narrative" in thought_sum["verdict_sentence"].lower()
+    assert "72%" in thought_sum["verdict_sentence"]
 
     prompt_sum = build_prompt_plain_summary(
         prompt_score=0.75,
@@ -57,7 +59,8 @@ def test_summaries_use_project_context_and_avoid_generic_anxious_wording() -> No
         top_signals=[],
         conversation_context=ctx,
     )
-    assert "appInfo" in prompt_sum["verdict_sentence"] or "ui/index.html" in prompt_sum["verdict_sentence"]
+    assert "75%" in prompt_sum["verdict_sentence"]
+    assert "pending drift-judge narrative" in prompt_sum["verdict_sentence"].lower()
 
     align_sum = build_alignment_plain_summary(
         align_score=0.70,
@@ -66,8 +69,8 @@ def test_summaries_use_project_context_and_avoid_generic_anxious_wording() -> No
         readonly_violation=True,
         conversation_context=ctx,
     )
-    assert "ui/index.html" in align_sum["verdict_sentence"]
-    assert "edit_file" in align_sum["verdict_sentence"]
+    assert "70%" in align_sum["verdict_sentence"]
+    assert "read-only lock violated" in align_sum["verdict_sentence"].lower()
 
     # Ensure catalog itself avoids generic 'anxious' phrasing
     for meta in SIGNAL_EXPLANATIONS.values():
@@ -120,9 +123,8 @@ def test_uuid_dedup_thought_journey_and_subagent_ui_narratives() -> None:
     j = build_thought_journey(turns, selected_turn=turns[-1])
     assert j is not None
     why_sum = j["why_shifted"]["summary"]
-    assert "no tool calls" not in why_sum.lower()
-    assert "reasoning / response only" not in why_sum.lower()
-    assert "JWT auth expiration" in why_sum or "auth.py" in why_sum
+    assert why_sum == ""  # Zero synthetic fallback prose when subagent narrative is absent
+    assert "JWT auth expiration" in j["session_start"]["user_goal_excerpt"]
 
     # 4. Subagent ui_narratives override fallback verbatim
     custom_narr = {

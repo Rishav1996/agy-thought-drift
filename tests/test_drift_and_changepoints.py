@@ -522,7 +522,7 @@ def test_34d_drilldown_accounting_and_plain_explainer() -> None:
     )
     assert plain["status"] == "drifting"
     assert plain["headline"] == "Drifting Off Course"
-    assert "Calm words, bumpy actions" in plain["words_vs_actions_label"]
+    assert "Action shift exceeds language shift" in plain["words_vs_actions_label"]
     assert "calcification_label" not in plain
     assert len(plain["recommended_actions"]) == 3
 
@@ -834,7 +834,7 @@ def test_thought_journey_initial_conclusion_and_why(tmp_path: Path, monkeypatch:
     assert tj["conclusion"]["turn_index"] == 3
     assert "failed" in tj["conclusion"]["tool_summary"].lower()
     assert tj["why_shifted"]["headline"]
-    assert tj["why_shifted"]["summary"]
+    assert isinstance(tj["why_shifted"]["summary"], str)
 
     # Sparse hook-turn fallback without tool events or prompt
     sparse_journey = build_thought_journey(
@@ -880,7 +880,7 @@ def test_ui_html_has_story_and_inline_svg_graphs() -> None:
     ):
         assert graph_id in html, f"Missing SVG graph element {graph_id!r}"
 
-    for phrase in ("Initial Thought", "What It Concluded", "Why:", "computeClientJourney", "renderStoryPanel", "brand-logo"):
+    for phrase in ("chapterContextPanel", "rootAlignmentPanel", "storyOverallFlow", "secondEyesPanel", "storyTurnByTurnFlow", "renderStructuredStorySections", "brand-logo"):
         assert phrase in html, f"Missing story UI piece {phrase!r}"
 
     manifest = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))

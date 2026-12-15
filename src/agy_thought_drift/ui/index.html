@@ -1987,10 +1987,6 @@
               <button id="storyViewOverallBtn" type="button">Overall Flow</button>
               <button id="storyViewTbtBtn" type="button">Turn-by-Turn</button>
             </div>
-            <div id="anchorToggleWrap" class="anchor-toggle" style="display:none;">
-              <button id="anchorTaskBtn" type="button" class="active">Current Task Start</button>
-              <button id="anchorSessionBtn" type="button">Session Start (Turn 1)</button>
-            </div>
           </div>
         </div>
 
@@ -2001,46 +1997,12 @@
           <div id="overallFlowArc" class="story-excerpt" style="margin-bottom:8px;">-</div>
           <div id="overallPhasesGrid" class="phase-grid"></div>
 
-          <!-- Legacy 3-Act Anchor Cards kept synced as compact fallback / quick anchor view -->
-          <div id="legacyStoryGrid" class="story-grid" style="margin-top:8px;">
-            <div class="story-card initial">
-              <div class="story-kicker">
-                <span>Start · Initial Thought</span>
-                <span id="storyStartTurn" class="story-turn-tag">Turn 1</span>
-              </div>
-              <div id="storyStartGoal" class="story-goal">-</div>
-              <div id="storyStartThought" class="story-excerpt">-</div>
-              <button id="storyStartToggle" class="story-more" type="button" style="display:none;">Show full starting thought</button>
-              <div id="storyStartTools" class="story-tools">-</div>
-            </div>
-
-            <div id="storyPivotCard" class="story-card pivot" style="display:none;" title="Click to jump to this turning point">
-              <div class="story-kicker">
-                <span>Turning Point</span>
-                <span id="storyPivotTurn" class="story-turn-tag">Turn -</span>
-              </div>
-              <div id="storyPivotReason" class="story-excerpt">-</div>
-              <div id="storyPivotTools" class="story-tools">-</div>
-            </div>
-
-            <div id="storyConcCard" class="story-card conclusion on_track">
-              <div class="story-kicker">
-                <span id="storyConcKicker">Current Conclusion</span>
-                <span id="storyConcTurn" class="story-turn-tag">Turn -</span>
-              </div>
-              <div id="storyConcGoal" class="story-goal" style="display:none;">-</div>
-              <div id="storyConcThought" class="story-excerpt">-</div>
-              <button id="storyConcToggle" class="story-more" type="button" style="display:none;">Show full conclusion</button>
-              <div id="storyConcTools" class="story-tools">-</div>
-            </div>
-          </div>
-
           <div id="originBanner" class="origin-banner" style="display:none;margin-top:8px;" title="Click to jump to where deviation started">
             <div id="originBannerText" style="font-size:12px;font-weight:600;"></div>
             <div id="originBannerTags" class="tag-row" style="margin-top:0;"></div>
           </div>
 
-          <div id="whyStrip" class="why-strip on_track" style="margin-top:8px;">
+          <div id="whyStrip" class="why-strip on_track" style="display:none;margin-top:8px;">
             <div id="whyHeadline" class="why-headline">Overall Conclusion &amp; Next Step</div>
             <div id="whySummary" class="why-summary">-</div>
             <div id="whyDriverTags" class="tag-row"></div>
@@ -2500,24 +2462,6 @@
         readerToolsList: document.getElementById("readerToolsList"),
         auditTrustStrip: document.getElementById("auditTrustStrip"),
         storyPanel: document.getElementById("storyPanel"),
-        anchorToggleWrap: document.getElementById("anchorToggleWrap"),
-        anchorTaskBtn: document.getElementById("anchorTaskBtn"),
-        anchorSessionBtn: document.getElementById("anchorSessionBtn"),
-        storyStartTurn: document.getElementById("storyStartTurn"),
-        storyStartGoal: document.getElementById("storyStartGoal"),
-        storyStartThought: document.getElementById("storyStartThought"),
-        storyStartToggle: document.getElementById("storyStartToggle"),
-        storyStartTools: document.getElementById("storyStartTools"),
-        storyPivotCard: document.getElementById("storyPivotCard"),
-        storyPivotTurn: document.getElementById("storyPivotTurn"),
-        storyPivotReason: document.getElementById("storyPivotReason"),
-        storyPivotTools: document.getElementById("storyPivotTools"),
-        storyConcCard: document.getElementById("storyConcCard"),
-        storyConcTurn: document.getElementById("storyConcTurn"),
-        storyConcGoal: document.getElementById("storyConcGoal"),
-        storyConcThought: document.getElementById("storyConcThought"),
-        storyConcToggle: document.getElementById("storyConcToggle"),
-        storyConcTools: document.getElementById("storyConcTools"),
         originBanner: document.getElementById("originBanner"),
         originBannerText: document.getElementById("originBannerText"),
         originBannerTags: document.getElementById("originBannerTags"),
@@ -3034,261 +2978,7 @@
         return el;
       }
 
-      function computeClientJourney(turn) {
-        const report = state.report || {};
-        const turns = report.turns || [];
-        if (!turns.length || !turn) return null;
-
-        const targetIdx = Number(turn.turn_index);
-        const srv = report.thought_journey;
-        if (srv && srv.conclusion && Number(srv.conclusion.turn_index) === targetIdx) {
-          return srv;
-        }
-
-        const ordered = [...turns].sort((a, b) => Number(a.turn_index) - Number(b.turn_index));
-        const upto = ordered.filter((t) => Number(t.turn_index) <= targetIdx);
-        const isSubstantive = (t) => Boolean((t.prompt_excerpt || t.task_prompt || "").trim() || ((t.thought_excerpt || t.thought_text || "").trim().length >= 24));
-        const fmtAnchor = (t) => {
-          const ta = t.task_assessment || {};
-          const fullGoal = String(t.task_prompt || t.prompt_excerpt || "").trim();
-          const fullThought = String(t.thought_text || t.thought_excerpt || "").trim();
-          const tSum = String(t.tool_outcome_summary || "Direct reply in chat");
-          const goalCut = String(t.prompt_excerpt || fullGoal || "Opening session request").slice(0, 170);
-          return {
-            turn_index: Number(t.turn_index),
-            user_goal_excerpt: goalCut,
-            user_goal_full: fullGoal,
-            thought_excerpt: String(t.thought_excerpt || fullThought || `Started on: ${goalCut.slice(0, 100)} (${tSum})`).slice(0, 210),
-            thought_full: fullThought,
-            tool_summary: tSum,
-            task_type_label: String(ta.task_type_label || goalCut.slice(0, 38) || "Session Focus"),
-          };
-        };
-
-        const sessionTurn = upto.find(isSubstantive) || upto[0];
-        let taskTurn = sessionTurn;
-        for (let i = upto.length - 1; i >= 0; i--) {
-          const ta = upto[i].task_assessment || {};
-          if (ta.user_task_shifted && isSubstantive(upto[i])) {
-            taskTurn = upto[i];
-            break;
-          }
-        }
-        const sessionStart = fmtAnchor(sessionTurn);
-        const taskStart = fmtAnchor(taskTurn);
-        const same = sessionStart.turn_index === taskStart.turn_index;
-        sessionStart.is_same_as_session_start = same;
-        taskStart.is_same_as_session_start = same;
-        const defaultMode = same ? "session_start" : "task_start";
-        const activeMode = state.anchorMode || defaultMode;
-        const activeAnchor = activeMode === "task_start" && !same ? taskStart : sessionStart;
-
-        let turningPoint = null;
-        const cps = (report.change_points || []).filter((c) => Number(c.turn_tau) > activeAnchor.turn_index && Number(c.turn_tau) <= targetIdx);
-        if (cps.length) {
-          const best = [...cps].sort((a, b) => Number(b.severity_score || 0) - Number(a.severity_score || 0))[0];
-          const cpTurn = ordered.find((t) => Number(t.turn_index) === Number(best.turn_tau)) || {};
-          turningPoint = {
-            turn_index: Number(best.turn_tau),
-            source: "PELT",
-            severity: best.severity || "watch",
-            plain_reason: String(best.summary || `Focus shifted around Turn ${best.turn_tau}.`).slice(0, 180),
-            thought_excerpt: String(cpTurn.thought_excerpt || best.summary || "").slice(0, 170),
-            tool_summary: String(cpTurn.tool_outcome_summary || "Session shift recorded"),
-          };
-        }
-
-        const plain = turn.plain_summary || {};
-        const taTarget = turn.task_assessment || {};
-        const status = plain.status || "on_track";
-        const necessity = taTarget.drift_necessity || plain.drift_necessity || "aligned";
-        const concTools = String(turn.tool_outcome_summary || "Direct reply in chat");
-        const concThought = cleanPlainText(turn.conclusion_excerpt || turn.thought_excerpt || turn.thought_text || `Turn ${targetIdx}: ${concTools}`, 220);
-
-        const expFlags = turn.task_expected_flags || [];
-        const featNames = report.feature_names || [];
-        const keyDrivers = (plain.plain_causes || []).slice(0, 3).map((c) => {
-          const fname = String(c.feature_name || "");
-          const fIdx = fname ? featNames.indexOf(fname) : -1;
-          const isExp = c.task_expected !== undefined ? Boolean(c.task_expected) : (fIdx >= 0 ? Boolean(expFlags[fIdx]) : false);
-          return {
-            label: String(c.label || fname || ""),
-            plain_sentence: String(c.plain_sentence || c.sentence || c.label || ""),
-            task_expected: isExp,
-          };
-        });
-
-        const anchorTopic = activeAnchor.user_goal_excerpt.slice(0, 75);
-        let whyHeadline = `Aligned with "${anchorTopic.slice(0, 42)}"`;
-        let whySummary = `From Turn ${activeAnchor.turn_index} ("${anchorTopic}") to Turn ${targetIdx}, work continued steadily (${concTools.toLowerCase()}).`;
-        if (status === "on_track" && necessity === "necessary_for_task") {
-          whyHeadline = `Adapted to fit "${anchorTopic.slice(0, 42)}"`;
-          whySummary = `From Turn ${activeAnchor.turn_index} to Turn ${targetIdx}, execution adapted for "${anchorTopic}". ${taTarget.necessity_reason || ""}`.trim();
-        } else if (status !== "on_track") {
-          whyHeadline = turningPoint ? `Shifted off goal at Turn ${turningPoint.turn_index}` : (status === "watch" ? `Focus shift check at Turn ${targetIdx}` : `Diverged from "${anchorTopic.slice(0, 38)}"`);
-          const parts = [
-            `Started on Turn ${activeAnchor.turn_index} with "${anchorTopic}", and by Turn ${targetIdx} work diverged (${concTools.toLowerCase()}).`,
-          ];
-          if (turningPoint) parts.push(`Turning point detected at Turn ${turningPoint.turn_index}.`);
-          if ((plain.words_vs_actions_label || "").includes("Mismatch")) parts.push(`${plain.words_vs_actions_label}.`);
-          if (keyDrivers.length) parts.push(`Main shifts: ${keyDrivers.slice(0, 2).map((d) => d.label.toLowerCase()).join(", ")}.`);
-          whySummary = parts.join(" ");
-        }
-
-        return {
-          default_anchor_mode: defaultMode,
-          session_start: sessionStart,
-          task_start: taskStart,
-          turning_point: turningPoint,
-          conclusion: {
-            turn_index: targetIdx,
-            user_goal_excerpt: String(turn.prompt_excerpt || ""),
-            thought_excerpt: concThought,
-            thought_full: String(turn.thought_text || concThought),
-            tool_summary: concTools,
-            status,
-            headline: plain.headline || "On Track",
-            drift_pct: Number(plain.drift_pct ?? Math.round(Number(turn.unified_drift_score || 0) * 100)),
-            task_type_label: String(taTarget.task_type_label || plain.task_type_label || anchorTopic.slice(0, 38) || "Session Focus"),
-          },
-          why_shifted: {
-            headline: whyHeadline,
-            summary: whySummary,
-            key_drivers: keyDrivers,
-            words_vs_actions_label: plain.words_vs_actions_label || "Words and actions agree",
-            necessity_label: plain.necessity_label || "Normal",
-          },
-        };
-      }
-
-      function renderStoryPanel(turn, journey) {
-        if (!journey) return;
-        const ss = journey.session_start;
-        const ts = journey.task_start;
-        const same = Boolean(ts.is_same_as_session_start || ss.turn_index === ts.turn_index);
-        const mode = (!same && (state.anchorMode || journey.default_anchor_mode) === "task_start") ? "task_start" : "session_start";
-        state.anchorMode = mode;
-
-        if (same) {
-          els.anchorToggleWrap.style.display = "none";
-        } else {
-          els.anchorToggleWrap.style.display = "inline-flex";
-          els.anchorTaskBtn.textContent = `Current Task (Turn ${ts.turn_index})`;
-          els.anchorSessionBtn.textContent = `Session Start (Turn ${ss.turn_index})`;
-          els.anchorTaskBtn.className = mode === "task_start" ? "active" : "";
-          els.anchorSessionBtn.className = mode === "session_start" ? "active" : "";
-        }
-
-        const anchor = mode === "task_start" ? ts : ss;
-        els.storyStartTurn.textContent = `Turn ${anchor.turn_index}`;
-        els.storyStartGoal.textContent = `Goal: ${anchor.user_goal_excerpt}`;
-        const startFull = String(anchor.thought_full || anchor.thought_excerpt || "");
-        const startShort = String(anchor.thought_excerpt || startFull);
-        if (startFull.length > startShort.length + 10) {
-          els.storyStartToggle.style.display = "inline-block";
-          els.storyStartToggle.textContent = state.expandStartThought ? "Show less" : "Show full starting thought";
-          els.storyStartThought.textContent = state.expandStartThought ? startFull : startShort;
-        } else {
-          els.storyStartToggle.style.display = "none";
-          els.storyStartThought.textContent = startShort;
-        }
-        els.storyStartTools.textContent = `Actions: ${anchor.tool_summary}`;
-
-        const isPrompt = state.lens === "prompt";
-        const isAlign = state.lens === "prompt_vs_task";
-        const pView = turn.prompt_view || {};
-        const aView = turn.align_view || {};
-        const lensScore = isPrompt
-          ? Number(pView.score ?? turn.prompt_drift_score ?? 0)
-          : (isAlign ? Number(aView.score ?? turn.align_drift_score ?? 0) : Number(turn.unified_drift_score ?? 0));
-        const lensPlain = isPrompt ? (pView.plain_summary || {}) : (isAlign ? (aView.plain_summary || {}) : (turn.plain_summary || {}));
-        const lensStatus = lensPlain.status || (lensScore >= 0.65 ? "drifting" : (lensScore >= 0.42 ? "watch" : "on_track"));
-        const lensDriftPct = Math.round(lensScore * 100);
-
-        let tp = journey.turning_point;
-        if (isPrompt || isAlign) {
-          const lensCps = activeChangePoints().filter(
-            (c) => Number(c.turn_tau) > Number(anchor.turn_index) && Number(c.turn_tau) <= Number(journey.conclusion.turn_index)
-          );
-          if (lensCps.length) {
-            const best = [...lensCps].sort((a, b) => Number(b.severity_score || 0) - Number(a.severity_score || 0))[0];
-            tp = {
-              turn_index: Number(best.turn_tau),
-              source: isPrompt ? "Prompt Shift" : "Fidelity Break",
-              plain_reason: String(best.summary || "Shift detected on this turn."),
-              tool_summary: "Click to inspect this turn",
-            };
-          } else {
-            tp = null;
-          }
-        }
-        const storyTitleEl = document.getElementById("storyTitle");
-        const storyConcKickerEl = document.getElementById("storyConcKicker");
-        const hasPivot = Boolean(tp && Number(tp.turn_index) > Number(anchor.turn_index) && Number(tp.turn_index) <= Number(journey.conclusion.turn_index));
-        if (hasPivot) {
-          if (storyTitleEl) storyTitleEl.textContent = "Conversation Story: Act 1 (Start) → Act 2 (Shift) → Act 3 (Conclusion)";
-          if (storyConcKickerEl) storyConcKickerEl.textContent = "Act 3 · What It Concluded";
-          els.storyPivotCard.style.display = "flex";
-          els.storyPivotTurn.textContent = `Turn ${tp.turn_index}`;
-          els.storyPivotReason.textContent = tp.plain_reason || tp.thought_excerpt;
-          els.storyPivotTools.textContent = tp.tool_summary ? `Actions: ${tp.tool_summary}` : "Click to inspect this turn";
-          els.storyPivotCard.onclick = () => {
-            state.selectedTurnIdx = Number(tp.turn_index);
-            renderSelectedTurnViews();
-          };
-        } else {
-          if (storyTitleEl) storyTitleEl.textContent = "Conversation Story: Act 1 (Start) → Act 2 (Conclusion · No Shift)";
-          if (storyConcKickerEl) storyConcKickerEl.textContent = "Act 2 · What It Concluded";
-          els.storyPivotCard.style.display = "none";
-        }
-
-        const conc = journey.conclusion;
-        els.storyConcCard.className = `story-card conclusion ${lensStatus}`;
-        els.storyConcTurn.textContent = `Turn ${conc.turn_index} · ${lensDriftPct}% ${isPrompt ? "prompt shift" : (isAlign ? "task gap" : "drift")}`;
-        if (conc.user_goal_excerpt && conc.user_goal_excerpt !== anchor.user_goal_excerpt) {
-          els.storyConcGoal.style.display = "block";
-          els.storyConcGoal.textContent = `Latest ask: ${conc.user_goal_excerpt}`;
-        } else {
-          els.storyConcGoal.style.display = "none";
-        }
-        const concFull = String(conc.thought_full || conc.thought_excerpt || "");
-        const concShort = String(conc.thought_excerpt || concFull);
-        if (concFull.length > concShort.length + 10) {
-          els.storyConcToggle.style.display = "inline-block";
-          els.storyConcToggle.textContent = state.expandConcThought ? "Show less" : "Show full conclusion";
-          els.storyConcThought.textContent = state.expandConcThought ? concFull : concShort;
-        } else {
-          els.storyConcToggle.style.display = "none";
-          els.storyConcThought.textContent = concShort;
-        }
-        els.storyConcTools.textContent = `Outcome: ${conc.tool_summary}`;
-
-        const why = journey.why_shifted || {};
-        els.whyStrip.className = `why-strip ${lensStatus}`;
-        if (isPrompt || isAlign) {
-          els.whyHeadline.textContent = `Why: ${lensPlain.headline || (isPrompt ? "User Prompt Check" : "Prompt vs Task Check")}`;
-          els.whySummary.textContent = lensPlain.verdict_sentence || (isPrompt ? "Comparing your current prompt against the session's original goal." : "Comparing what your prompt asked against the tools and edits actually performed.");
-          els.whyDriverTags.innerHTML = "";
-          (lensPlain.plain_causes || []).forEach((c) => {
-            const tag = document.createElement("span");
-            tag.className = `driver-tag ${c.task_expected ? "expected" : "unexpected"}`;
-            tag.textContent = c.label || c.feature_name || "";
-            els.whyDriverTags.appendChild(tag);
-          });
-        } else {
-          els.whyHeadline.textContent = `Why: ${why.headline || "Session progression"}`;
-          els.whySummary.textContent = why.summary || "";
-          els.whyDriverTags.innerHTML = "";
-          (why.key_drivers || []).forEach((d) => {
-            const tag = document.createElement("span");
-            tag.className = `driver-tag ${d.task_expected ? "expected" : "unexpected"}`;
-            tag.textContent = `${d.label}${d.task_expected ? " (expected for task)" : ""}`;
-            els.whyDriverTags.appendChild(tag);
-          });
-        }
-      }
-
-      function renderOverviewJourneyChart(turns, journey, changePoints) {
+      function renderOverviewJourneyChart(turns, _unusedJourney, changePoints) {
         const svg = els.overviewJourneyChart;
         if (!svg) return;
         svg.innerHTML = "";
@@ -3313,9 +3003,9 @@
           addSvg(svg, "text", { x: 4, y: y + 4, fill: "var(--fg-2)", "font-size": 10 }, lbl);
         }
 
-        const anchorMode = state.anchorMode || (journey && journey.default_anchor_mode) || "session_start";
-        const anchorTurn = journey ? Number((anchorMode === "task_start" ? journey.task_start : journey.session_start).turn_index) : Number(turns[0].turn_index);
-        const pivotTurn = journey && journey.turning_point ? Number(journey.turning_point.turn_index) : null;
+        const anchorTurn = Number(turns[0].turn_index);
+        const cpList = Array.isArray(changePoints) ? changePoints : [];
+        const pivotTurn = cpList.length ? Number(cpList[0].turn_tau) : null;
 
         const scoreField = (t) => {
           if (state.lens === "prompt") return Number((t.prompt_view && t.prompt_view.score) ?? t.prompt_drift_score ?? 0);
@@ -3720,7 +3410,7 @@
         if (els.ctxActiveGoalSummary) {
           els.ctxActiveGoalSummary.textContent = activeGoalSummary
             ? `Goal Summary: ${activeGoalSummary}`
-            : `Goal Summary: Opening request captured in ${projName}.`;
+            : "Pending drift-judge goal summary.";
         }
         const scopeAnchor = ss && ss.chapter_context && ss.chapter_context.active_chat && ss.chapter_context.active_chat.scope_anchor;
         if (els.ctxActiveScopeAnchor) {
@@ -3751,7 +3441,7 @@
             card.className = `prior-chat-card ${pc.carry_over_detected ? "carry-over" : ""}`;
             card.innerHTML =
               `<div class="prior-chat-name">${escapeHtml(pc.chat_name || "Prior Conversation")} <span class="story-turn-tag">${escapeHtml(pc.turn_count || 0)}t</span></div>` +
-              `<div class="prior-chat-goal">${escapeHtml(pc.goal_summary || "Prior project session")}</div>` +
+              (pc.goal_summary ? `<div class="prior-chat-goal">${escapeHtml(pc.goal_summary)}</div>` : "") +
               (pc.connection_to_current ? `<div class="prior-chat-link">${escapeHtml(pc.connection_to_current)}</div>` : "");
             if (pc.chat_ref_key) {
               card.addEventListener("click", () => refreshDashboard(rep.project_id, pc.chat_ref_key));
@@ -3770,25 +3460,25 @@
           els.rootAlignmentStatusPill.style.color = alignSt === "deviated" ? "var(--danger)" : (alignSt === "watch" ? "var(--warn)" : "var(--ok)");
         }
         if (els.rootProjectGoalText) {
-          els.rootProjectGoalText.textContent = (ra && ra.project_root_goal) || rep.project_root_goal || `Deliver the ${projName} objectives established across project sessions.`;
+          els.rootProjectGoalText.textContent = (ra && ra.project_root_goal) || rep.project_root_goal || "Pending (pin a Project Root Goal or run Structured Analysis Flow).";
         }
         if (els.rootChatInitialGoalText) {
-          els.rootChatInitialGoalText.textContent = (ra && ra.chat_initial_goal) || rep.chat_initial_goal || activeGoalSummary || "Turn 1 opening request.";
+          const firstTurnPrompt = cleanPlainText(((rep.turns || [])[0] && ((rep.turns || [])[0].prompt_excerpt || (rep.turns || [])[0].task_prompt)) || "", 180);
+          els.rootChatInitialGoalText.textContent = (ra && ra.chat_initial_goal) || rep.chat_initial_goal || firstTurnPrompt || "Pending.";
         }
         if (els.rootDeviationBox) {
           els.rootDeviationBox.className = `root-box deviation ${alignSt}`;
         }
         if (els.rootCurrentStateText) {
           els.rootCurrentStateText.textContent = (ra && ra.current_state_summary)
-            || (journey && journey.conclusion && journey.conclusion.thought_excerpt)
-            || `At Turn ${turn.turn_index} of "${activeChatName}".`;
+            || `Turn ${turn.turn_index} of ${(rep.turns || []).length} in "${activeChatName}" (pending drift-judge root alignment).`;
         }
         const devBlock = (ra && ra.deviation_from_root) || {};
         if (els.rootDeviationSummaryText) {
           const onsetNote = devBlock.occurred && devBlock.started_at_turn ? ` (started at Turn ${devBlock.started_at_turn})` : "";
           els.rootDeviationSummaryText.textContent = devBlock.summary
             ? `Deviation${onsetNote}: ${devBlock.summary}`
-            : (journey && journey.why_shifted && journey.why_shifted.summary) || "Awaiting structured root-alignment audit.";
+            : "";
         }
         if (els.rootDeviationCauses) {
           els.rootDeviationCauses.innerHTML = "";
@@ -3848,10 +3538,10 @@
           els.storyTurnByTurnFlow.style.display = state.storyViewMode === "overall" ? "none" : "block";
         }
         if (els.overallFlowHeadline) {
-          els.overallFlowHeadline.textContent = (ov && ov.headline) || `Overall Flow · ${activeChatName}`;
+          els.overallFlowHeadline.textContent = (ov && ov.headline) || `Pending Overall Flow · ${activeChatName}`;
         }
         if (els.overallFlowArc) {
-          els.overallFlowArc.textContent = (ov && ov.executive_arc) || (journey && journey.why_shifted && journey.why_shifted.summary) || "";
+          els.overallFlowArc.textContent = (ov && ov.executive_arc) || "Run the Structured Analysis Flow to generate the verified macro narrative arc.";
         }
         if (els.overallPhasesGrid) {
           els.overallPhasesGrid.innerHTML = "";
@@ -3885,11 +3575,18 @@
             els.overallPhasesGrid.style.display = "none";
           }
         }
-        if (ov && ov.conclusion_summary && els.whySummary) {
-          els.whyHeadline.textContent = "Overall Conclusion & Recommended Next Step";
-          els.whySummary.textContent = ov.recommended_next_step
-            ? `${ov.conclusion_summary} Next step: ${ov.recommended_next_step}`
-            : ov.conclusion_summary;
+        if (els.whyStrip) {
+          if (ov && ov.conclusion_summary && els.whySummary) {
+            els.whyStrip.style.display = "block";
+            els.whyStrip.className = `why-strip ${alignSt === "deviated" ? "drifting" : (alignSt === "watch" ? "watch" : "on_track")}`;
+            els.whyHeadline.textContent = "Overall Conclusion & Recommended Next Step";
+            els.whySummary.textContent = ov.recommended_next_step
+              ? `${ov.conclusion_summary} Next step: ${ov.recommended_next_step}`
+              : ov.conclusion_summary;
+            if (els.whyDriverTags) els.whyDriverTags.innerHTML = "";
+          } else {
+            els.whyStrip.style.display = "none";
+          }
         }
         renderDynamicComponents(els.overallFlowDynSlot, dynFor("overall_flow", ov && ov.dynamic_components));
 
@@ -3966,23 +3663,13 @@
         // 3C. STORY PART B: TURN-BY-TURN FLOW (CHRONOLOGICAL PROGRESSION + GRANULAR EYE)
         if (els.turnByTurnList) {
           els.turnByTurnList.innerHTML = "";
-          const rawTurns = rep.turns || [];
           const tbtSource = (ss && ss.story && Array.isArray(ss.story.turn_by_turn_flow) && ss.story.turn_by_turn_flow.length)
             ? ss.story.turn_by_turn_flow
-            : rawTurns.map((t) => ({
-                turn_index: Number(t.turn_index),
-                turn_title: cleanPlainText(t.prompt_excerpt || t.task_prompt || `Turn ${t.turn_index}`, 64),
-                user_ask_context: cleanPlainText(t.prompt_excerpt || t.task_prompt || "(Continued from prior request)", 220),
-                ai_action_context: cleanPlainText(t.thought_excerpt || t.thought_text || t.tool_outcome_summary || "", 240),
-                alignment_vs_root: (t.plain_summary && t.plain_summary.status === "drifting") ? "deviated" : ((t.plain_summary && t.plain_summary.status === "watch") ? "partial" : "aligned"),
-                delta_from_previous: t.tool_outcome_summary || "",
-                deviation_or_missing_note: (t.plain_summary && t.plain_summary.verdict_sentence) || "",
-                files_touched: [],
-                tools_used: (t.tool_events || []).map((ev) => ev.tool_name).filter(Boolean).slice(0, 4),
-                mistakes_spotted: [],
-                path_suggestion: null,
-                dynamic_components: [],
-              }));
+            : [];
+          if (!tbtSource.length) {
+            if (els.tbtShowAllBtn) els.tbtShowAllBtn.style.display = "none";
+            els.turnByTurnList.innerHTML = '<div class="subtitle">Pending <code>drift-judge</code> Turn-by-Turn Flow — click <strong>Run Structured Analysis Flow</strong> above to generate verified per-turn narratives and mistake checks.</div>';
+          } else {
 
           const granularByTurn = new Map();
           if (ser && Array.isArray(ser.granular_findings)) {
@@ -4068,6 +3755,7 @@
               });
               els.turnByTurnList.appendChild(card);
             });
+          }
           }
         }
 
@@ -5197,34 +4885,41 @@
         }
 
         const plain = state.lens === "prompt"
-          ? (pView.plain_summary || { status: pStatus, headline: "Prompt Drift", verdict_sentence: "Inspect Level 3 for 16D user prompt breakdown." })
+          ? (pView.plain_summary || { status: pStatus, headline: "Prompt Drift", verdict_sentence: "" })
           : (state.lens === "prompt_vs_task"
-            ? (aView.plain_summary || { status: aStatus, headline: "Prompt vs Task Drift", verdict_sentence: "Inspect Level 3 for 14D execution fidelity breakdown." })
+            ? (aView.plain_summary || { status: aStatus, headline: "Prompt vs Task Drift", verdict_sentence: "" })
             : (turn.plain_summary || {}));
         const status = plain.status || "on_track";
-        const journey = computeClientJourney(turn);
+        const ss = report.structured_story || null;
+        const tbtList = (ss && ss.story && Array.isArray(ss.story.turn_by_turn_flow)) ? ss.story.turn_by_turn_flow : [];
+        const ssTurn = tbtList.find((x) => Number(x.turn_index) === Number(turn.turn_index)) || null;
+        const ssOverall = (ss && ss.story && ss.story.overall_flow) || null;
 
-        // Level 1: Calm 3-item card + Story + Overview Journey Graph
+        // Level 1: Schema-Driven Hero Card (Verified LLM Story -> Pure Objective Telemetry when pending)
         els.calmCard.className = `calm-card ${status}`;
         const pillMap = { on_track: "ON TRACK", watch: "NEEDS A CHECK", drifting: "OFF TRACK" };
+        const activeScorePct = Math.round((state.lens === "prompt" ? pScore : (state.lens === "prompt_vs_task" ? aScore : tScore)) * 100);
+        const lensLabel = state.lens === "prompt" ? "User Prompt (16D)" : (state.lens === "prompt_vs_task" ? "Work vs. Ask (14D)" : "AI Reasoning (34D)");
         if (state.lens === "prompt") {
           els.calmPill.textContent = `${pillMap[status] || "STATUS"} · USER PROMPT (16D)${plain.shift_label ? " · " + plain.shift_label.toUpperCase() : ""}`;
-          els.calmTitle.textContent = plain.headline || "Prompt On Track";
         } else if (state.lens === "prompt_vs_task") {
           els.calmPill.textContent = `${pillMap[status] || "STATUS"} · PROMPT VS TASK (14D${turn.llm_eval_active ? " + LLM" : ""})`;
-          els.calmTitle.textContent = plain.headline || "Task Matches Prompt";
         } else {
           const taskTag = plain.task_type_label ? ` · ${plain.task_type_label}` : "";
-          const askHero = cleanPlainText(turn.task_prompt || "", 44);
           els.calmPill.textContent = `${pillMap[status] || "STATUS"}${plain.drift_necessity === "necessary_for_task" ? " (NEEDED FOR TASK)" : ""}${taskTag}`;
-          els.calmTitle.textContent =
-            plain.drift_necessity === "necessary_for_task"
-              ? `Expected shift for '${askHero || "this task"}' — on track`
-              : (status === "on_track"
-                ? (askHero ? `On track on '${askHero}'` : `Turn ${turn.turn_index} is on track`)
-                : (status === "watch" ? `Worth a quick look on Turn ${turn.turn_index}` : `Drifting off course on Turn ${turn.turn_index}`));
         }
-        els.calmDesc.textContent = plain.verdict_sentence || turn.corrective_guidance || "";
+        if (ssTurn || ssOverall) {
+          els.calmTitle.textContent = (ssTurn && ssTurn.turn_title) || (ssOverall && ssOverall.headline) || `Turn ${turn.turn_index} · ${activeScorePct}%`;
+          els.calmDesc.textContent =
+            (ssTurn && (ssTurn.deviation_or_missing_note || ssTurn.ai_action_context))
+            || (ssOverall && ssOverall.executive_arc)
+            || "";
+        } else {
+          const evs = Array.isArray(turn.tool_events) ? turn.tool_events : [];
+          const failCnt = evs.filter((e) => String(e.status || "").toLowerCase() === "error").length;
+          els.calmTitle.textContent = `Turn ${turn.turn_index} · ${activeScorePct}% ${lensLabel}`;
+          els.calmDesc.textContent = `Pending drift-judge structured analysis · ${evs.length} tool call(s), ${failCnt} error(s).`;
+        }
         const allTurns = report.turns || [];
         const tailIdx = allTurns.length ? Number(allTurns[allTurns.length - 1].turn_index) : allTurns.length;
         els.l1TurnHint.textContent =
@@ -5259,11 +4954,10 @@
           }
         }
 
-        renderStoryPanel(turn, journey);
-        renderStructuredStorySections(turn, journey);
+        renderStructuredStorySections(turn, null);
         renderOriginBanner();
         renderMemoryLineageChart();
-        renderOverviewJourneyChart(report.turns || [], journey, report.change_points || []);
+        renderOverviewJourneyChart(report.turns || [], null, report.change_points || []);
         renderHealthHeatmapChart(report.turns || []);
         if (els.triOverlayWrap && els.triOverlayWrap.style.display !== "none") {
           renderTriOverlayChart(report.turns || []);
@@ -5845,23 +5539,6 @@
 
       els.drillFilter.addEventListener("change", () => { if (state.report) renderSelectedTurnViews(); });
       els.drillSearch.addEventListener("input", () => { if (state.report) renderSelectedTurnViews(); });
-
-      els.anchorTaskBtn.addEventListener("click", () => {
-        state.anchorMode = "task_start";
-        if (state.report) renderSelectedTurnViews();
-      });
-      els.anchorSessionBtn.addEventListener("click", () => {
-        state.anchorMode = "session_start";
-        if (state.report) renderSelectedTurnViews();
-      });
-      els.storyStartToggle.addEventListener("click", () => {
-        state.expandStartThought = !state.expandStartThought;
-        if (state.report) renderSelectedTurnViews();
-      });
-      els.storyConcToggle.addEventListener("click", () => {
-        state.expandConcThought = !state.expandConcThought;
-        if (state.report) renderSelectedTurnViews();
-      });
 
       function clearTransientBanners() {
         els.recoveryOutput.style.display = "none";

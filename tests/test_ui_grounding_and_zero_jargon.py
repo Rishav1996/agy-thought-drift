@@ -112,8 +112,23 @@ def test_walkthroughs_and_html_contain_zero_hardcoded_toy_traces() -> None:
         "Everything looks steady",
         "matched_chat_id.slice",
         "${report.project_id} / ${report.chat_id}",
+        "Worth a quick look on Turn",
+        "Drifting off course on Turn",
+        "legacyStoryGrid",
+        "computeClientJourney",
+        "renderStoryPanel",
+        "Awaiting structured root-alignment audit.",
+        "Prior project session",
     ):
-        assert forbidden not in html, f"Found ungrounded or raw-ID text in index.html: {forbidden}"
+        assert forbidden not in html, f"Found ungrounded, legacy, or raw-ID text in index.html: {forbidden}"
+    explainer_src = Path("src/agy_thought_drift/explainer.py").read_text(encoding="utf-8")
+    for forbidden in (
+        "shifted enough to double-check",
+        "reads confident, ",
+        "hit errors or repeats",
+        "diverged from what your prompt asked",
+    ):
+        assert forbidden not in explainer_src, f"Found legacy Mad-Libs template in explainer.py: {forbidden}"
     for required_id in (
         "chapterContextPanel",
         "rootAlignmentPanel",

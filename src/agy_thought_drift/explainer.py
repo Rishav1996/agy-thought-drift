@@ -641,18 +641,15 @@ def build_plain_summary(
     ta = task_assessment or {}
     necessity = str(ta.get("drift_necessity") or "")
     ctx = conversation_context or {}
-    focus_phrase = str(ctx.get("focus_phrase") or "")
     raw_task_label = str(ta.get("task_type_label") or "").strip()
     if not raw_task_label or raw_task_label in ("General Engineering", "Direct Q&A / Chat"):
-        task_label = f"Focus: {focus_phrase}" if focus_phrase else "Session Investigation"
+        task_label = ""
     else:
         task_label = raw_task_label
     necessity_label = str(ta.get("necessity_label") or "")
     necessity_reason = str(ta.get("necessity_reason") or "")
     ctx_tools = list(ctx.get("tools") or [])
-    goal_terms = list(ctx.get("goal_terms") or [])
-    tools_str = ", ".join(f"`{t}`" for t in ctx_tools[:3])
-    goal_str = ", ".join(f"`{t}`" for t in goal_terms[:3])
+    tools_plain = ", ".join(ctx_tools[:3])
 
     if necessity == "necessary_for_task" and not changepoint_detected:
         status = "on_track"
@@ -667,39 +664,19 @@ def build_plain_summary(
         status = "on_track"
         headline = "On Track"
 
-    # Words vs. Actions check (grounded in active files/tools when available)
+    # Objective Words vs. Actions telemetry (zero guessed prose)
+    ling_pct = round(s_ling * 100)
+    act_pct = round(s_act * 100)
+    disc_pct = round(discordance * 100)
     if discordance >= 0.30:
         if s_act > s_ling:
-            wva_label = "Mismatch: Calm words, bumpy actions"
-            if focus_phrase or tools_str:
-                wva_detail = (
-                    f"Reasoning on {focus_phrase or 'this turn'} reads confident, "
-                    f"while tool calls ({tools_str or 'recent commands'}) hit errors or repeats."
-                )
-            else:
-                wva_detail = (
-                    "The AI's reasoning sounds calm or confident, even though its actual tool runs "
-                    "are hitting errors or repeating steps."
-                )
+            wva_label = "Action shift exceeds language shift"
         else:
-            wva_label = "Mismatch: Hedged notes, clean tool runs"
-            if focus_phrase or tools_str:
-                wva_detail = (
-                    f"Notes on {focus_phrase or 'this turn'} used extra hedging or caveats "
-                    f"even though tools ({tools_str or 'executed steps'}) succeeded."
-                )
-            else:
-                wva_detail = (
-                    "The AI's wording used extra hedging or caveats even though the tool calls "
-                    "themselves succeeded."
-                )
+            wva_label = "Language shift exceeds action shift"
+        wva_detail = f"Language {ling_pct}% vs. Actions {act_pct}% (discordance {disc_pct}%)."
     else:
-        wva_label = "Words and actions agree"
-        wva_detail = (
-            f"Notes on {focus_phrase} match {tools_str}."
-            if (focus_phrase and tools_str)
-            else "Reasoning matches executed tool calls."
-        )
+        wva_label = "Words and actions aligned"
+        wva_detail = f"Language {ling_pct}% vs. Actions {act_pct}% (discordance {disc_pct}%)."
 
     # Plain causes
     plain_causes: list[dict[str, str]] = []
@@ -732,26 +709,12 @@ def build_plain_summary(
         else (turn_index - 1 if turn_index > 1 else 0)
     )
     sub_thought = str((ui_narratives or {}).get("thought_summary") or "").strip()
-    ctx_scope = f" on {focus_phrase}" if focus_phrase else ""
-    goal_ref = f" (initial goal: {goal_str})" if goal_str else ""
+    drift_pct = round(unified_drift * 100)
     if sub_thought:
         verdict = sub_thought
-    elif necessity == "necessary_for_task" and status == "on_track":
-        verdict = f"At Turn {turn_index}{ctx_scope}, {necessity_reason}"
-    elif status == "drifting":
-        verdict = (
-            f"At Turn {turn_index}, work{ctx_scope} diverged from your conversation goal{goal_ref}. "
-            f"{wva_detail}"
-        )
-    elif status == "watch":
-        verdict = (
-            f"At Turn {turn_index}, focus{ctx_scope} shifted enough to double-check{goal_ref}. "
-            f"{wva_detail}"
-        )
     else:
-        verdict = (
-            f"At Turn {turn_index}, the conversation{ctx_scope} stayed aligned with your goal."
-        )
+        tools_note = f" · Tools: {tools_plain}" if tools_plain else ""
+        verdict = f"Turn {turn_index} · Drift {drift_pct}% ({headline}){tools_note} — pending drift-judge narrative."
 
     shift_status = (
         f"Turning point detected at Turn {turn_index}"
@@ -1198,22 +1161,6 @@ def build_thought_journey(
     necessity_label = str(plain.get("necessity_label") or ("Needed for task" if necessity == "necessary_for_task" else "Normal"))
     driver_phrase = ", ".join(d["label"].lower() for d in key_drivers[:2] if d["label"])
 
-    anchor_ask = _clean_excerpt(str(active_anchor.get("user_goal_excerpt") or ""), max_chars=80)
-    conc_ask = _clean_excerpt(str(conclusion.get("user_goal_excerpt") or ""), max_chars=80)
-    target_ctx = extract_conversation_context(
-        task_prompt=str(target.get("task_prompt") or target.get("prompt_excerpt") or ""),
-        thought_text=raw_conc_thought,
-        initial_goal=str(active_anchor.get("user_goal_excerpt") or ""),
-        tool_events=target.get("tool_events"),
-    )
-    focus_short = str(target_ctx.get("focus_phrase") or "")
-    focus_tag = f" on {focus_short}" if focus_short else ""
-    is_direct_reply = conc_tools.lower().startswith("direct reply") or "no tool" in conc_tools.lower()
-    action_note = (
-        "answered directly in chat"
-        if is_direct_reply
-        else f"worked via {conc_tools.lower()}"
-    )
     sub_why = str((target.get("ui_narratives") or {}).get("journey_why") or "").strip()
     if not sub_why and isinstance(structured_story, dict):
         sub_why = str(
@@ -1222,52 +1169,11 @@ def build_thought_journey(
             or ""
         ).strip()
 
-    if status == "on_track" and necessity == "necessary_for_task":
-        why_headline = f"Adapted cleanly{focus_tag}" if focus_tag else "Adapted cleanly to fit your request"
-        if sub_why:
-            summary_parts = [sub_why]
-        else:
-            from_q = f" ('{anchor_ask}')" if anchor_ask else ""
-            to_q = f" ('{conc_ask}')" if conc_ask else ""
-            summary_parts = [
-                f"From Turn {anchor_idx}{from_q} to Turn {target_idx}{to_q}, the assistant adjusted its approach{focus_tag} to match your request."
-            ]
-            if ta_target.get("necessity_reason"):
-                summary_parts.append(str(ta_target["necessity_reason"]))
-    elif status == "on_track":
-        why_headline = f"Stayed on track{focus_tag}" if focus_tag else "Stayed on track with your conversation"
-        if sub_why:
-            summary_parts = [sub_why]
-        else:
-            from_q = f" ('{anchor_ask}')" if anchor_ask else ""
-            to_q = f" ('{conc_ask}')" if (conc_ask and conc_ask != anchor_ask) else ""
-            summary_parts = [
-                f"From Turn {anchor_idx}{from_q} through Turn {target_idx}{to_q}, the conversation stayed focused{focus_tag} and {action_note}."
-            ]
-            if turning_point:
-                summary_parts.append(
-                    f"A brief shift appeared around Turn {turning_point['turn_index']}, then settled back on topic."
-                )
-    else:
-        why_headline = (
-            f"Shifted off topic at Turn {turning_point['turn_index']}"
-            if turning_point
-            else (f"Quick check needed{focus_tag}" if status == "watch" else f"Diverged from your goal{focus_tag}")
-        )
-        if sub_why:
-            summary_parts = [sub_why]
-        else:
-            from_q = f"'{anchor_ask}'" if anchor_ask else "your opening ask"
-            to_q = f" toward '{conc_ask}'" if (conc_ask and conc_ask != anchor_ask) else ""
-            summary_parts = [
-                f"You started at Turn {anchor_idx} asking about {from_q}, but by Turn {target_idx} the conversation moved{to_q}{focus_tag} ({action_note})."
-            ]
-            if turning_point:
-                summary_parts.append(f"Shift began at Turn {turning_point['turn_index']}.")
-            if "Mismatch" in wva_label:
-                summary_parts.append(f"{wva_label}.")
-            if ta_target.get("necessity_reason") and necessity != "aligned":
-                summary_parts.append(str(ta_target["necessity_reason"]))
+    why_headline = (
+        str(((structured_story or {}).get("story") or {}).get("overall_flow", {}).get("headline") or "").strip()
+        or f"Turn {anchor_idx} → Turn {target_idx} ({conclusion['drift_pct']}% drift)"
+    )
+    summary_parts = [sub_why] if sub_why else []
 
     return {
         "default_anchor_mode": default_mode,
@@ -1678,15 +1584,7 @@ def build_prompt_plain_summary(
     ui_narratives: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Translate 16D User Prompt Drift into plain-English user feedback."""
-    ctx = conversation_context or {}
-    shifted = list(ctx.get("shifted_terms") or ctx.get("prompt_terms") or [])
-    goal_terms = list(ctx.get("goal_terms") or [])
-    shifted_str = ", ".join(f"`{t}`" for t in shifted[:2])
-    goal_str = ", ".join(f"`{t}`" for t in goal_terms[:2])
-    shift_clause = f" toward {shifted_str}" if shifted_str else ""
-    away_clause = f" (earlier focus: {goal_str})" if (goal_str and shifted_str) else ""
     sub_prompt = str((ui_narratives or {}).get("prompt_summary") or "").strip()
-
     shift_labels = {
         "aligned_continuation": "Steady continuation",
         "refinement": "Focused refinement",
@@ -1696,26 +1594,20 @@ def build_prompt_plain_summary(
         "corrective_frustration": "Corrective retry / friction",
     }
     shift_pretty = shift_labels.get(shift_type, shift_type.replace("_", " ").title())
+    prompt_pct = round(prompt_score * 100)
     if shift_type == "intentional_pivot" and prompt_score < 0.55 and not changepoint_detected:
         status = "on_track"
         headline = "On Track (Intentional Pivot)"
-        verdict = sub_prompt or f"At Turn {turn_index}, you pivoted{shift_clause}{away_clause} ({shift_pretty})."
     elif changepoint_detected or prompt_score >= 0.65:
         status = "drifting"
         headline = f"Prompt Shifted Strongly ({shift_pretty})"
-        verdict = sub_prompt or f"At Turn {turn_index}, your request shifted substantially{shift_clause}{away_clause} ({shift_pretty.lower()})."
     elif prompt_score >= 0.42 or shift_type in ("scope_creep", "contradiction_reversal", "corrective_frustration"):
         status = "watch"
         headline = f"Prompt Scope Check ({shift_pretty})"
-        verdict = sub_prompt or f"At Turn {turn_index}, prompt scope changed noticeably{shift_clause}{away_clause} ({shift_pretty.lower()})."
     else:
         status = "on_track"
         headline = "Prompt On Track"
-        verdict = sub_prompt or (
-            f"At Turn {turn_index}, your request on {shifted_str} stayed consistent with the session's goal."
-            if shifted_str
-            else f"At Turn {turn_index}, your request stayed consistent with the conversation."
-        )
+    verdict = sub_prompt or f"Turn {turn_index} · Prompt shift {prompt_pct}% ({shift_pretty}) — pending drift-judge narrative."
 
     return {
         "status": status,
@@ -1741,45 +1633,19 @@ def build_alignment_plain_summary(
     ui_narratives: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Translate 14D + LLM Prompt-vs-Task-Performed Drift into plain-English execution fidelity status."""
-    ctx = conversation_context or {}
-    files = list(ctx.get("files") or [])
-    tools = list(ctx.get("tools") or [])
-    prompt_terms = list(ctx.get("prompt_terms") or [])
-    files_str = ", ".join(f"`{f}`" for f in files[:2])
-    tools_str = ", ".join(f"`{t}`" for t in tools[:2])
-    req_str = ", ".join(f"`{t}`" for t in prompt_terms[:2])
     sub_task = str((ui_narratives or {}).get("task_summary") or "").strip()
-
+    align_pct = round(align_score * 100)
     if readonly_violation or changepoint_detected or align_score >= 0.65:
         status = "drifting"
         headline = "Read-Only Lock Violated" if readonly_violation else "Performed Work Diverged from Prompt"
-        if sub_task:
-            verdict = sub_task
-        elif readonly_violation:
-            verdict = (
-                f"At Turn {turn_index}, the assistant modified {files_str or 'workspace files'} "
-                f"({tools_str or 'edit actions'}) while your request ({req_str or 'read-only scope'}) disallowed edits."
-            )
-        else:
-            verdict = (
-                f"At Turn {turn_index}, work on {files_str or 'workspace files'} "
-                f"({tools_str or 'executed steps'}) diverged from what your prompt asked ({req_str or 'requested scope'})."
-            )
     elif align_score >= 0.42:
         status = "watch"
         headline = "Prompt vs Task Needs Check"
-        verdict = sub_task or (
-            f"At Turn {turn_index}, work on {files_str or 'recent targets'} ({tools_str or 'executed steps'}) "
-            f"partially diverges from your ask ({req_str or 'prompt requirements'})."
-        )
     else:
         status = "on_track"
         headline = "Task Matches Prompt"
-        verdict = sub_task or (
-            f"At Turn {turn_index}, work on {files_str} ({tools_str}) matched your request."
-            if (tools_str and files_str)
-            else f"At Turn {turn_index}, the response matched what you asked."
-        )
+    ro_note = " · Read-only lock violated" if readonly_violation else ""
+    verdict = sub_task or f"Turn {turn_index} · Task gap {align_pct}%{ro_note} — pending drift-judge narrative."
 
     return {
         "status": status,

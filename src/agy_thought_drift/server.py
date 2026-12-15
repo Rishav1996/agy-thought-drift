@@ -186,26 +186,12 @@ def _build_corrective_guidance(
     top_signals: list[Any],
 ) -> str:
     sig_str = ", ".join(s.formatted for s in top_signals[:3]) if top_signals else "none"
-    if changepoint_detected or unified_drift >= 0.65:
-        notes = [
-            f"DRIFT ALERT at turn {turn_index} (D_proj={unified_drift:.2f}, S_ling={s_ling:.2f}, S_act={s_act:.2f}).",
-            f"Top whitened deviations: {sig_str}.",
-        ]
-        if discordance >= 0.30:
-            notes.append(
-                f"High cross-modal discordance (Δ={discordance:.2f}): reasoning tone diverges from tool outcomes."
-            )
-        notes.append(
-            f"Choose recovery: (A) Rewind back to verified Turn {max(1, turn_index - 1)} if off track, "
-            "or (B) Confirm new thought as the baseline (reset or eradicate old knowledge)."
-        )
-        return " ".join(notes)
-    if unified_drift >= 0.42:
-        return (
-            f"Quick check recommended at turn {turn_index} (D_proj={unified_drift:.2f}; top signals: {sig_str}). "
-            "Verify tool assumptions against the original task prompt before editing further."
-        )
-    return f"On track at turn {turn_index} (D_proj={unified_drift:.2f}; top signals: {sig_str})."
+    tag = "DRIFT ALERT" if (changepoint_detected or unified_drift >= 0.65) else ("WATCH" if unified_drift >= 0.42 else "ON TRACK")
+    return (
+        f"{tag} at Turn {turn_index} "
+        f"(D_proj={unified_drift:.2f}, S_ling={s_ling:.2f}, S_act={s_act:.2f}, Δ={discordance:.2f}; "
+        f"top signals: {sig_str})."
+    )
 
 
 def _build_rewind_prompt(
@@ -2248,21 +2234,24 @@ def check_project_drift(
         },
     }
 
-    plain_causes_txt = "; ".join(
-        c.get("plain_sentence", c.get("sentence", "")) for c in plain.get("plain_causes", [])[:2]
-    )
-    next_hint = (
-        "Choose a path: bring AI back to the original goal, or confirm your new direction in the Thought Drift panel."
-        if plain.get("status") != "on_track"
-        else "Open the Thought Drift panel and click 'Explain why step-by-step' if you want details."
-    )
-    text = (
-        f"Status: {plain.get('headline')} (Turn {target_enriched['turn_index']}, {len(turns)} total). "
-        f"{plain.get('verdict_sentence')} "
-        f"User prompt: {p_plain.get('headline')}. Prompt vs task: {a_plain.get('headline')}. "
-        f"{'Main shifts: ' + plain_causes_txt + '. ' if plain_causes_txt else ''}"
-        f"{next_hint}"
-    )
+    ss = payload.get("structured_story") if isinstance(payload.get("structured_story"), dict) else None
+    if ss:
+        ss_ov = (ss.get("story") or {}).get("overall_flow") or {}
+        ss_ra = ss.get("root_alignment") or {}
+        miss_n = len(ss_ra.get("missing_from_initial_goal") or [])
+        text = (
+            f"\"{payload.get('chat_name')}\" ({payload.get('project_name')}, Turn {target_enriched['turn_index']}/{len(turns)}) — "
+            f"Root alignment: {ss_ra.get('alignment_status', 'on_track')} ({miss_n} missing). "
+            f"{ss_ov.get('headline', '')}"
+        ).strip()
+    else:
+        text = (
+            f"\"{payload.get('chat_name')}\" ({payload.get('project_name')}, Turn {target_enriched['turn_index']}/{len(turns)}) — "
+            f"Thought: {plain.get('drift_pct', 0)}% ({plain.get('headline')}) | "
+            f"Prompt: {p_plain.get('drift_pct', 0)}% ({p_plain.get('headline')}) | "
+            f"Work vs. Ask: {a_plain.get('drift_pct', 0)}% ({a_plain.get('headline')}). "
+            f"Pending drift-judge structured analysis."
+        )
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
         structuredContent=payload,
@@ -3514,11 +3503,20 @@ def view_drift_dashboard(
             payload["latest_turn"],
         )
         plain = sel_turn.get("plain_summary", {})
-        text = (
-            f"Thought Drift (Turn {sel_idx}, {len(payload['turns'])} turns) — {plain.get('headline', 'Ready')}: "
-            f"{plain.get('verdict_sentence', '')} "
-            "Use 'Explain why step-by-step' in the side panel to drill down or ask the AI Guide."
-        )
+        ss = payload.get("structured_story") if isinstance(payload.get("structured_story"), dict) else None
+        if ss:
+            ss_ov = (ss.get("story") or {}).get("overall_flow") or {}
+            ss_ra = ss.get("root_alignment") or {}
+            text = (
+                f"Thought Drift · \"{payload.get('chat_name')}\" (Turn {sel_idx}/{len(payload['turns'])}) — "
+                f"{ss_ov.get('headline') or plain.get('headline', 'Ready')} "
+                f"[Root alignment: {ss_ra.get('alignment_status', 'on_track')}]."
+            )
+        else:
+            text = (
+                f"Thought Drift · \"{payload.get('chat_name')}\" (Turn {sel_idx}/{len(payload['turns'])}) — "
+                f"{plain.get('headline', 'Ready')} ({plain.get('drift_pct', 0)}% drift; pending drift-judge structured story)."
+            )
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
         structuredContent=payload,
